@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#121619"><meta name="description" content="Southwest Shoot brings models and photographers together. Explore shoots, watch films, and connect with the Arizona creative community.">
+<title>Southwest Shoot — Create something out here.</title>
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="styles.css">
+<script src="app.js" defer></script><script src="account.js" defer></script><link rel="stylesheet" href="account.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="header">
+<a class="brand" href="#home" aria-label="Southwest Shoot home"><img src="assets/logo.png" alt="Southwest Shoot" width="158" height="84"></a>
+<nav class="desktop-nav" aria-label="Main navigation"><a href="#home" data-route="home">Discover</a><a href="#shoots" data-route="shoots">The shoots</a><a href="#members" data-route="members">Creatives</a><a href="#about" data-route="about">Our community</a></nav>
+<div class="header-actions"><a class="saved-link" href="#saved" aria-label="Saved shoots"><span aria-hidden="true">♡</span><span class="saved-count">0</span></a><span id="account-actions"></span><button class="menu-toggle" aria-expanded="false" aria-controls="mobile-nav" aria-label="Open menu">☰</button></div>
+</header>
+<nav id="mobile-nav" class="mobile-nav" aria-label="Mobile navigation" hidden><a href="#home">Discover</a><a href="#shoots">The shoots</a><a href="#members">Models & photographers</a><a href="#about">Our community</a><a href="#dashboard">My workspace</a><a href="#login">Sign in</a><a href="#saved">Saved shoots</a></nav>
+<main id="main" tabindex="-1"></main>
+<footer><a href="#home" class="footer-brand">SOUTHWEST <span>SHOOT.</span></a><p>Good people. Great light. Better together.</p><div><a href="https://www.instagram.com/southwestshoot" target="_blank" rel="noopener">Instagram ↗</a><a href="https://www.facebook.com/groups/527100766643260" target="_blank" rel="noopener">Facebook ↗</a><a href="mailto:southwestshoot@gmail.com">Email us ↗</a><a href="#admin">Admin</a></div><small>© <span id="year"></span> Southwest Shoot</small></footer>
+<dialog id="inquiry" aria-labelledby="inquiry-title"><button class="close" data-close aria-label="Close inquiry">×</button><p class="eyebrow">LET’S MAKE SOMETHING</p><h2 id="inquiry-title">Find your<br><em>next shoot.</em></h2><p>Tell us a little about yourself. We’ll open an email to the Southwest Shoot team with your details.</p><form id="inquiry-form"><label>Your name<input name="name" autocomplete="name" required maxlength="100" placeholder="First and last name"></label><label>I’m a<select name="role"><option>Photographer</option><option>Model</option><option>Creative / collaborator</option></select></label><label>Your message<textarea name="message" rows="3" required maxlength="2000" placeholder="Tell us what you’d like to be part of…"></textarea></label><button class="button" type="submit">Continue to email <span>↗</span></button><small>Opens your email app. Nothing is submitted or stored here.</small></form></dialog>
+<dialog id="media-dialog" aria-label="Media viewer"><button class="close" data-close aria-label="Close media viewer">×</button><div id="media-content"></div></dialog>
+<dialog id="request-dialog" aria-labelledby="request-title"><button class="close" data-close aria-label="Close attendance request">×</button><p class="eyebrow">MAKE YOUR NEXT CONNECTION</p><h2 id="request-title">Request a place</h2><div id="request-content"></div></dialog>
+<div class="toast" role="status" aria-live="polite"></div>
+</body></html>

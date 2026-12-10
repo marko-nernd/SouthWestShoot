@@ -1,15 +1,83 @@
 # SouthWestShoot
 
-Basic Model Escape-inspired Next.js starter with charcoal and pink styling and responsive placeholder pages. No database, payments, real authentication, private data or credentials are included.
+The Southwest Shoot platform: original orange/charcoal branding, videos and flyers, an admin workspace, and accounts for models and photographers. Gallery remains removed.
 
 ## Development
-Use Node.js 22.13 or newer. Run `npm install`, then `npm run dev` and open http://localhost:3000.
 
-## SiteGround Node.js deployment
-Connect this repository, branch `main`, using the Next.js preset, Node 22, and npm. Set the build command to `npm run build` (enter only `run build` if the interface already supplies npm). The start script is `npm run start` / `next start`; the hosting platform supplies the runtime port.
+Requires Node.js **22.13 or newer**.
 
-This project uses a standard Next.js server build in `.next`, NOT a static export. Do not publish an `out` folder or enable `output: 'export'` while using this Node.js deployment. After changing settings, choose Save and Deploy and inspect deployment/runtime logs if startup fails.
+```sh
+npm ci
+npm run dev
+```
 
-No environment variables or database are required for this starter. Leave the lockfile option off until a package-lock.json is committed.
+Open http://localhost:3000. The existing Next.js deployment commands are preserved:
 
-Pages: Home, Events, Models, Photographers, Host, Membership, Sign in. These are starting templates; bookings, accounts, payments and submissions are not implemented.
+```sh
+npm run build
+npm start
+```
+
+This is a standard `.next` server build, not a static export. On SiteGround retain the **Next.js preset**, Node 22+, npm, and `npm run build`. The platform supplies the runtime `PORT`. A `package-lock.json` is now included, so `npm ci` / lockfile installs are supported.
+
+## Environment variables
+
+Actual secrets belong in hosting settings or an ignored `.env.local`, never in GitHub. `.env.example` contains names and non-secret examples only.
+
+| Variable | Purpose |
+| --- | --- |
+| `DATABASE_URL` | Optional PostgreSQL connection string. Leave blank until ready to configure it. Both `postgresql://` and `postgres://` URLs are accepted. When set, the app uses PostgreSQL and creates its tables on first access. |
+| `APP_ORIGIN` | Exact browser origin, e.g. `https://southwestshoot.com`. Required for browser write requests in production. Use the actual temporary project origin while testing there. |
+| `DATA_DIR` | Absolute private persistent directory for uploaded images. When `DATABASE_URL` is blank, it also holds the SQLite fallback database. Defaults to `./data` locally. |
+| `NODE_ENV` | Managed by Next.js (`development` / `production`). Existing name retained. |
+| `PORT` | Supplied by SiteGround / the hosting platform. No production port is hardcoded. |
+| `HOST` | Retained for the optional standalone `node server.mjs` runner. Next.js uses its standard listening-host behavior. |
+
+**Database selection:** a non-empty `DATABASE_URL` selects PostgreSQL. An empty/unset URL selects SQLite. A configured PostgreSQL connection failure returns a storage error; the app does not silently switch to a different database. Adding a URL starts a new database; it does not automatically copy existing SQLite accounts or records. Plan that migration before switching an existing live site.
+
+The app uses the connection string as supplied, including its TLS settings. For remote production databases, configure verified TLS according to your database provider (for example, `sslmode=verify-full` with the appropriate trusted certificate). Do not put the real connection URL in `.env.example`.
+
+Uploaded images remain filesystem-backed even when PostgreSQL is enabled, so **`DATA_DIR` must persist across redeployments**. This source is not ready for an ephemeral-filesystem host such as Cloud Run without durable media storage changes. A blank `DATABASE_URL` also requires persistent disk for SQLite; use a single app instance in that mode.
+
+## Accounts and administration
+
+- Admin: `/#admin` — member review, approval/suspension, event editing and publication, capacity-aware attendance decisions, website copy settings, password resets, and audit history.
+- Signup: `/#signup` — models and photographers apply for membership.
+- Member workspace: `/#dashboard` — profiles, portfolio images, availability, public visibility, and shoot requests.
+- Directory: `/#members` — approved members who opt into publishing their profiles.
+
+Original paths such as `/events`, `/models`, `/photographers`, `/login`, and `/admin` redirect into the working app.
+
+No account database, passwords, private uploads, `.env` files, WordPress backups, or local admin-access notes are committed. Provision the hosting admin separately, with the same database environment used by the running app:
+
+```sh
+node --env-file=.env.local scripts/create-admin.mjs --email owner@example.com --output /absolute/private/path/admin-access.txt
+```
+
+If using hosting-injected variables, omit `--env-file`. The generated access note must stay outside the public web root. The provisioner uses `DATABASE_URL` when set, or the SQLite fallback otherwise. It does not create a hardcoded default admin password.
+
+Account recovery (including admin recovery):
+
+```sh
+node --env-file=.env.local scripts/reset-account.mjs --email owner@example.com --output /absolute/private/path/reset-access.txt
+```
+
+Email delivery and payments are not connected. Reset links must be privately supplied by the administrator. Member approval does not verify email or identity documents.
+
+## Validation
+
+```sh
+npm run check
+npm test
+npm run build
+```
+
+The integration suite uses an isolated SQLite database by default. To exercise PostgreSQL, point `TEST_DATABASE_URL` at a **fresh, disposable test database**. Never use a live database: the suite creates test accounts and requests.
+
+```sh
+TEST_DATABASE_URL=postgresql://USER:PASSWORD@HOST:5432/disposable_test npm test
+```
+
+For optional standalone HTTP-server development, use `node server.mjs`; the production SiteGround setup continues to use `npm start` / Next.js.
+
+Original media provenance is in `asset-sources.json`. The WordPress archive and local account data remain outside this repository.

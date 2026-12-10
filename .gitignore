@@ -2,4 +2,13 @@ node_modules/
 .next/
 out/
 .env*
+!.env.example
 .DS_Store
+data/
+backups/
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.zip
+*admin-access*
+*reset-access*

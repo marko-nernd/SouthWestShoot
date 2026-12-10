@@ -28,6 +28,7 @@ Actual secrets belong in hosting settings or an ignored `.env.local`, never in G
 | --- | --- |
 | `DATABASE_URL` | Optional PostgreSQL connection string. Leave blank until ready to configure it. Both `postgresql://` and `postgres://` URLs are accepted. When set, the app uses PostgreSQL and creates its tables on first access. |
 | `APP_ORIGIN` | Exact browser origin, e.g. `https://southwestshoot.com`. Required for browser write requests in production. Use the actual temporary project origin while testing there. |
+| `APP_ALLOWED_ORIGINS` | Optional comma-separated list of additional browser origins, such as a www alias or the SiteGround preview URL. Checkout returns to the canonical `APP_ORIGIN`. |
 | `DATA_DIR` | Absolute private persistent directory for uploaded images. When `DATABASE_URL` is blank, it also holds the SQLite fallback database. Defaults to `./data` locally. |
 | `NODE_ENV` | Managed by Next.js (`development` / `production`). Existing name retained. |
 | `PORT` | Supplied by SiteGround / the hosting platform. No production port is hardcoded. |
@@ -62,7 +63,29 @@ Account recovery (including admin recovery):
 node --env-file=.env.local scripts/reset-account.mjs --email owner@example.com --output /absolute/private/path/reset-access.txt
 ```
 
-Email delivery and payments are not connected. Reset links must be privately supplied by the administrator. Member approval does not verify email or identity documents.
+Email delivery is not connected. Reset links must be privately supplied by the administrator. Member approval does not verify email or identity documents.
+
+## Stripe event payments
+
+Set a USD admission price in **Admin → Manage shoots**. An approved attendance
+request reserves a place. The member can open Stripe Checkout from **My shoot
+requests**. Free shoots retain the approval-only flow.
+
+Set `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` in the hosting environment.
+Use a Stripe test key and a test-mode webhook for the first run. Use
+`APP_ORIGIN` for the exact public URL. The app also accepts Model Escape's
+`NEXT_PUBLIC_SITE_URL` as a fallback when `APP_ORIGIN` is unset.
+
+Create a Stripe snapshot webhook at
+`https://<your-app-host>/api/billing/webhook` and subscribe to
+`checkout.session.completed`, `checkout.session.expired`, and `charge.refunded`.
+Use that endpoint's signing secret. Stripe's signed events update the
+payment ledger. A return from Checkout alone does not mark a request paid.
+
+**Admin → Payments** shows amounts, checkout status, and refunds. Issue refunds
+in Stripe using the payment link. A request with an open checkout or an
+unrefunded payment must be resolved before the reserved place can be released.
+This flow handles one-time card admission in USD for a single Stripe account.
 
 ## Validation
 

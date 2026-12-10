@@ -14,9 +14,10 @@
   },
   "dependencies": {
     "next": "16.2.11",
+    "pg": "8.22.0",
     "react": "19.2.6",
     "react-dom": "19.2.6",
-    "pg": "8.22.0"
+    "stripe": "^22.6.2"
   },
   "type": "module"
 }

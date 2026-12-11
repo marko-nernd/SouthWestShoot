@@ -85,20 +85,73 @@ function requestPayment(request) {
  if(request.automatic&&request.status==='pending'&&payment?.status==='expired')return `<button class="button small" data-rebook="${esc(request.event_id)}">Request the spot again ↗</button>`;
  return `<button class="button small" data-checkout="${esc(request.id)}">Pay ${formatPrice(amount)} ↗</button><p>${serviceFeeNote}</p>`;
 }
+const transactionDate=new Intl.DateTimeFormat('en-US',{
+ dateStyle:'medium',timeStyle:'short',timeZone:'America/Phoenix'
+});
+function transactionTime(value) {
+ const date=new Date(value);
+ return value&&Number.isFinite(date.getTime())?`<time datetime="${date.toISOString()}">${esc(transactionDate.format(date))} AZ</time>`:'';
+}
+function invoiceQr(request) {
+ if(!request.invoiceQr)return '';
+ return `<figure class="transaction-qr">
+  <img src="${esc(request.invoiceQr)}" alt="QR code to open this invoice" width="132" height="132" loading="lazy">
+  <figcaption>Scan to open your invoice. Sign-in is required.</figcaption>
+ </figure>`;
+}
+function transactionDetails(request) {
+ const {event,payment}=request;
+ const refunded=Number(payment.refunded_cents);
+ const paid=payment.status==='paid';
+ const fields=[
+  ['Amount',formatPrice(payment.amount_cents)+' USD'],
+  ['Payment status',esc(paymentLabel(payment))],
+  ['Admission',esc(roleLabel(currentUser.role))],
+  ['Booking status',badge(request.status)],
+  ['Checkout started',transactionTime(payment.created)],
+  ['Last updated',transactionTime(payment.updated)],
+  ['Booking reference',esc(request.id)]
+ ];
+ if(refunded>0)fields.splice(2,0,['Refunded',formatPrice(refunded)+' USD'],['Net paid',formatPrice(payment.amount_cents-refunded)+' USD']);
+ if(event.location)fields.splice(2,0,['Location',esc(event.location)]);
+ return `<div class="transaction-details">
+  <div>${eventScheduleMarkup(event)}${event.description?`<p class="transaction-description">${esc(event.description)}</p>`:''}
+   <dl class="transaction-facts">${fields.filter(([,value])=>value).map(([label,value])=>`<div><dt>${label}</dt><dd>${value}</dd></div>`).join('')}</dl>
+   ${paid?'':requestPayment(request)}
+  </div>
+  ${invoiceQr(request)}
+ </div>`;
+}
+function memberPayments(requests) {
+ const transactions=requests.filter(request=>request.payment).sort((a,b)=>Date.parse(b.payment.created)-Date.parse(a.payment.created));
+ return `<section class="work-panel"><h2>Payments &amp; transactions</h2>
+  ${transactions.length?`<div class="transaction-list">${transactions.map(request=>{
+   const {event,payment}=request;
+   return `<details class="transaction" ${payment.status==='paid'?'open':''}>
+    <summary><span><span class="eyebrow">${esc(event.category||'Shoot')}${Number(payment.live_mode)===0?' · Stripe test':''}</span><strong>${esc(event.title)}</strong></span>
+    <span><strong>${formatPrice(payment.amount_cents)}</strong><small>${esc(paymentLabel(payment))}</small></span></summary>
+    <div class="transaction-body">${transactionDetails(request)}<a class="text-button" href="#invoice/${esc(request.id)}">Open invoice ↗</a></div>
+   </details>`;
+  }).join('')}</div>`:'<div class="empty"><h3>No transactions yet</h3><p>Payments for your shoots will appear here.</p><a href="#shoots" class="button">Explore shoots ↗</a></div>'}
+ </section>`;
+}
 function requestStatusPage(request) {
  const {event,status,payment,admissionCents}=request;
  const amount=payment?.amount_cents??admissionCents;
  const paid=payment?.status==='paid';
- const title=amount>0&&(status==='approved'||request.automatic)?'Event invoice':'Shoot request';
- const paymentStatus=paid?paymentLabel(payment):amount===0?'Free admission':request.automatic&&payment?.status==='expired'?'Reservation expired':status==='approved'||request.automatic?'Unpaid':'Awaiting approval';
+ const title=paid?'Payment details':amount>0&&(status==='approved'||request.automatic)?'Event invoice':'Shoot request';
+ const paymentStatus=amount===0?'Free admission':request.automatic&&payment?.status==='expired'?'Reservation expired':status==='approved'||request.automatic?'Unpaid':'Awaiting approval';
+ const testMode=payment?Number(payment.live_mode)===0:request.paymentsTestMode;
  return page(title,'SOUTHWEST SHOOT',`<section class="account-narrow work-panel">
-  <h2>${esc(event.title)}</h2><div>${eventScheduleMarkup(event)}</div>${event.location?`<p>${esc(event.location)}</p>`:''}
-  <p>Request status ${badge(status)}</p>
-  ${request.paymentsTestMode&&amount>0?'<p>Stripe test mode. No money is collected.</p>':''}
-  ${status==='approved'||paid||request.automatic?`<p>Payment status <strong>${paymentStatus}</strong>${amount?` · ${formatPrice(amount)}`:''}</p>`:''}
-  ${paid?'':requestPayment(request)}
+  <h2>${esc(event.title)}</h2>
+  ${testMode&&amount>0?'<p class="panel-intro">Stripe test mode. No money is collected.</p>':''}
+  ${paid?transactionDetails(request):`<div>${eventScheduleMarkup(event)}</div>${event.location?`<p>${esc(event.location)}</p>`:''}
+   <p>Request status ${badge(status)}</p>
+   ${status==='approved'||request.automatic?`<p>Payment status <strong>${paymentStatus}</strong>${amount?` · ${formatPrice(amount)}`:''}</p>`:''}
+   ${requestPayment(request)}`}
   ${payment?.status==='pending'?'<button class="quiet-button" type="button" data-refresh-request>Refresh payment status</button>':''}
-  <a class="text-button" href="#dashboard/requests">All my shoot requests ↗</a>
+  <div class="invoice-links"><a class="text-button" href="#dashboard/payments">My payments ↗</a>
+  <a class="text-button" href="#dashboard/requests">My shoot requests ↗</a></div>
  </section>`);
 }
 async function verificationPanel() {
@@ -152,7 +205,7 @@ function netCollected(payments, liveMode) {
  return payments.filter(payment => payment.live_mode === liveMode)
   .reduce((total, payment) => total + payment.amount_cents - payment.refunded_cents, 0);
 }
-function workspaceShell(active,body,admin=false){const tabs=admin?[['overview','Overview'],['members','Members & approvals'],['shoots','Manage shoots'],['requests','Attendance requests'],['payments','Payments'],['website','Website content'],['media','Media'],['settings','Settings'],['activity','Activity log'],['security','My password']]:[['profile','My profile'],['portfolio','Portfolio'],['requests','My shoot requests'],['security','Account security']];return `<section class="workspace"><aside class="workspace-nav"><div class="workspace-person">${avatar(currentUser)}<strong>${esc(currentUser.name)}</strong><span>${roleLabel(currentUser.role)}</span>${badge(currentUser.status)}</div><nav aria-label="${admin?'Admin':'Member'} workspace">${tabs.map(([id,label])=>`<a href="#${admin?'admin':'dashboard'}/${id}" ${active===id?'aria-current="page"':''}>${label}<span>↗</span></a>`).join('')}</nav><button data-logout class="quiet-button">Sign out</button></aside><div class="workspace-main">${currentUser.status==='pending'?'<div class="notice">Your account is awaiting admin review. You can prepare your profile and portfolio while you wait.</div>':''}${body}</div></section>`;}
+function workspaceShell(active,body,admin=false){const tabs=admin?[['overview','Overview'],['members','Members & approvals'],['shoots','Manage shoots'],['requests','Attendance requests'],['payments','Payments'],['website','Website content'],['media','Media'],['settings','Settings'],['activity','Activity log'],['security','My password']]:[['profile','My profile'],['portfolio','Portfolio'],['requests','My shoot requests'],['payments','Payments'],['security','Account security']];return `<section class="workspace"><aside class="workspace-nav"><div class="workspace-person">${avatar(currentUser)}<strong>${esc(currentUser.name)}</strong><span>${roleLabel(currentUser.role)}</span>${badge(currentUser.status)}</div><nav aria-label="${admin?'Admin':'Member'} workspace">${tabs.map(([id,label])=>`<a href="#${admin?'admin':'dashboard'}/${id}" ${active===id?'aria-current="page"':''}>${label}<span>↗</span></a>`).join('')}</nav><button data-logout class="quiet-button">Sign out</button></aside><div class="workspace-main">${currentUser.status==='pending'?'<div class="notice">Your account is awaiting admin review. You can prepare your profile and portfolio while you wait.</div>':''}${body}</div></section>`;}
 const socialIcons={
  instagram:'<rect x="3" y="3" width="18" height="18" rx="5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor"/>',
  x:'<path fill="currentColor" d="M18.9 2H22l-6.8 7.8L23.2 22h-6.3l-4.9-7.5L5.4 22H2.2l7.3-8.5L1.8 2h6.5l4.5 6.9L18.9 2ZM17.8 20h1.7L7.4 3.9H5.6L17.8 20Z"/>',
@@ -376,7 +429,17 @@ async function renderAccountPage(hash){const version=++accountPageVersion;const 
  }
  if(view==='dashboard'){
   if(currentUser.role==='admin'){show(page('Your admin <em>workspace.</em>','WELCOME BACK',`<section class="section"><a class="button" href="#admin">Open admin workspace ↗</a></section>`));return;}
-  const active=['profile','portfolio','requests','security'].includes(sub)?sub:'profile';let content=active==='profile'?profileForm():active==='portfolio'?portfolioPanel():active==='security'?passwordForm()+await verificationPanel():requestRows((await api('/api/my-requests')).requests);show(page('Your creative <em>workspace.</em>','KEEP THE MOMENTUM',workspaceShell(active,content)));return;
+  const active=['profile','portfolio','requests','payments','security'].includes(sub)?sub:'profile';
+  let content;
+  if(active==='profile')content=profileForm();
+  else if(active==='portfolio')content=portfolioPanel();
+  else if(active==='security')content=passwordForm()+await verificationPanel();
+  else {
+   const {requests}=await api('/api/my-requests');
+   content=active==='payments'?memberPayments(requests):requestRows(requests);
+  }
+  show(page('Your creative <em>workspace.</em>','KEEP THE MOMENTUM',workspaceShell(active,content)));
+  return;
  }
  if(view==='admin'){
   if(currentUser.role!=='admin'){show(page('Admin access <em>only.</em>','WORKSPACE ACCESS',`<section class="section"><p>Your member account cannot manage the website.</p><a class="button" href="#dashboard">Open my workspace ↗</a></section>`));return;}

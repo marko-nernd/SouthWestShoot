@@ -78,3 +78,28 @@ test('profile cropping bounds output, compresses the selected crop, and falls ba
  await compressProfileCrop(image,original,false);
  assert.deepEqual(draws.at(-1),[0,0,4000,3000,0,0,1600,1200]);
 });
+
+test('members can open Payments and see transaction details and the invoice QR',async()=>{
+ const request={
+  id:'booking-fixture',status:'approved',invoiceQr:'/api/my-requests/booking-fixture/qr',
+  event:{title:'Desert shoot',category:'Outside',location:'Phoenix, AZ'},
+  payment:{amount_cents:100,status:'paid',refunded_cents:0,live_mode:0,created:'2026-12-11T16:00:00Z',updated:'2026-12-11T16:03:00Z'}
+ };
+ const main={innerHTML:''};
+ const context={
+  main,location:{hash:'#dashboard/payments'},member:{role:'model',name:'Fixture',status:'approved'},
+  escapeHTML:String,formatPrice:cents=>'$'+(cents/100).toFixed(2),eventScheduleMarkup:()=>'<time>March 13, 10 AM AZ</time>',
+  document:{addEventListener(){}},
+  fetch:async path=>{assert.equal(path,'/api/my-requests');return {ok:true,json:async()=>({requests:[request]})};}
+ };
+ const script=readFileSync(new URL('../public/account.js',import.meta.url),'utf8');
+ await runInNewContext(script+'\ncurrentUser=member;renderAccountPage("dashboard/payments")',context);
+ assert.match(main.innerHTML,/href="#dashboard\/payments" aria-current="page"/);
+ assert.match(main.innerHTML,/Desert shoot/);
+ assert.match(main.innerHTML,/Phoenix, AZ/);
+ assert.match(main.innerHTML,/March 13, 10 AM AZ/);
+ assert.match(main.innerHTML,/\$1\.00 USD/);
+ assert.match(main.innerHTML,/Stripe test/);
+ assert.match(main.innerHTML,/src="\/api\/my-requests\/booking-fixture\/qr"/);
+ assert.match(main.innerHTML,/href="#invoice\/booking-fixture"/);
+});

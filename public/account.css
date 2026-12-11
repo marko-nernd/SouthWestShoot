@@ -107,3 +107,26 @@
 .partner-edit-preview img { width: 100%; height: 58px; object-fit: contain; }
 .partner-edit-row .upload-label { margin-top: 8px; }
 @media(max-width:520px) { .partner-edit-row { grid-template-columns: 60px minmax(0,1fr); } .partner-edit-preview { width: 60px; } .partner-edit-row > button { grid-column: 2; justify-self: start; } }
+
+.transaction-list { display: grid; gap: 12px; margin-top: 18px; }
+.transaction { border: 1px solid var(--line); overflow-wrap: anywhere; }
+.transaction summary { display: grid; grid-template-columns: minmax(0,1fr) auto auto; align-items: center; gap: 12px; padding: 14px; cursor: pointer; }
+.transaction summary::after { content: "⌄"; color: var(--orange); }
+.transaction[open] summary::after { transform: rotate(180deg); }
+.transaction summary > span:nth-child(2) { text-align: right; }
+.transaction summary small { display: block; color: var(--muted); }
+.transaction summary .eyebrow { margin: 0 0 3px; color: var(--orange); }
+.transaction-body { padding: 14px; border-top: 1px solid var(--line); }
+.transaction-body > a { display: inline-block; margin-top: 12px; }
+.transaction-details { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 16px; align-items: start; }
+.transaction-description { color: var(--muted); white-space: pre-line; }
+.transaction-facts { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,145px),1fr)); gap: 10px 14px; margin: 14px 0; }
+.transaction-facts dt { font-size: .8rem; color: var(--muted); }
+.transaction-facts dd { margin: 2px 0 0; overflow-wrap: anywhere; }
+.transaction-qr { width: 145px; margin: 0; }
+.transaction-qr img { display: block; width: 132px; height: 132px; background: white; image-rendering: pixelated; }
+.transaction-qr figcaption { margin-top: 6px; color: var(--muted); font-size: .8rem; }
+.invoice-links { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 18px; }
+@media(max-width:560px) {
+ .transaction-details { grid-template-columns: minmax(0,1fr); }
+}

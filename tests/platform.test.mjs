@@ -8,10 +8,23 @@ import {hashPassword,id} from '../lib/auth.mjs';
 import {connectStore} from '../lib/store.mjs';
 process.env.DATABASE_URL=process.env.TEST_DATABASE_URL||'';
 let app,dir,base,admin,model,photographer,shoot,upload,modelId,photoId;
+const outgoing=[];
+const mailOptions={
+ username:"southwest@example.test",appPassword:"test only app password",
+ createTransport(options){
+  assert.equal(options.host,"smtp.gmail.com");
+  assert.equal(options.port,587);
+  assert.equal(options.requireTLS,true);
+  return {async sendMail(message){
+   outgoing.push(message);
+   if(message.to.address==="delivery-fails@example.test")throw Object.assign(new Error("Fixture delivery error"),{code:"EENVELOPE"});
+  }};
+ }
+};
 const password='A test-only password 2026!';
 async function call(route,method='GET',body,session='',headers={}){const response=await fetch(base+route,{method,headers:{...(method==='GET'?{}:{'Content-Type':'application/json','X-SW-Request':'1'}),...(session?{Cookie:session}:{}),...headers},...(body===undefined?{}:{body:JSON.stringify(body)})});let data;try{data=await response.json();}catch{data=null;}return {status:response.status,data,cookie:response.headers.get('set-cookie')?.split(';')[0]};}
 async function login(email){const r=await call('/api/login','POST',{email,password});assert.equal(r.status,200);return r.cookie;}
-before(async()=>{dir=await mkdtemp(path.join(os.tmpdir(),'sw-platform-test-'));app=await createApp({dataDir:dir,origin:' https://southwestshoot.com/ ',additionalOrigins:'https://preview.example.test/',production:true});await new Promise(r=>app.server.listen(0,'127.0.0.1',r));base='http://127.0.0.1:'+app.server.address().port;const uid=id();await app.store.run("INSERT INTO users(id,email,name,role,password,status,created) VALUES(?,?,?,'admin',?,'approved',?)",uid,'admin@example.test','Admin',await hashPassword(password),new Date().toISOString());admin=await login('admin@example.test');});
+before(async()=>{dir=await mkdtemp(path.join(os.tmpdir(),'sw-platform-test-'));app=await createApp({dataDir:dir,origin:' https://southwestshoot.com/ ',additionalOrigins:'https://preview.example.test/',production:true,mailOptions});await new Promise(r=>app.server.listen(0,'127.0.0.1',r));base='http://127.0.0.1:'+app.server.address().port;const uid=id();await app.store.run("INSERT INTO users(id,email,name,role,password,status,created) VALUES(?,?,?,'admin',?,'approved',?)",uid,'admin@example.test','Admin',await hashPassword(password),new Date().toISOString());admin=await login('admin@example.test');});
 after(async()=>{await new Promise(r=>app.server.close(r));const persisted=await connectStore(dir);assert.ok(await persisted.one('SELECT 1 FROM users WHERE email=?','admin@example.test'));assert.ok(await persisted.one('SELECT 1 FROM events WHERE id=?',shoot));await persisted.db.close();await rm(dir,{recursive:true,force:true});});
 test('public archive is seeded and database is not served as a static file',async()=>{const r=await call('/api/public');assert.equal(r.status,200);assert.equal(r.data.events.length,3);assert.ok(r.data.events.every(e=>e.status==='archived'));assert.equal((await call('/data/southwest.sqlite')).status,404);});
 test('public signup cannot create an admin; new members are pending',async()=>{assert.equal((await call('/api/signup','POST',{name:'Bad admin',email:'bad@example.test',role:'admin',password})).status,400);let r=await call('/api/signup','POST',{name:'Test Model',email:'model@example.test',role:'model',password});assert.equal(r.status,201);model=r.cookie;modelId=r.data.user.id;assert.equal(r.data.user.status,'pending');assert.equal(r.data.user.profile.published,true);assert.equal(r.data.user.password,undefined);r=await call('/api/signup','POST',{name:'Test Photographer',email:'photo@example.test',role:'photographer',password,published:false});assert.equal(r.data.user.profile.published,false);photographer=r.cookie;photoId=r.data.user.id;assert.equal((await call('/api/members')).data.members.length,0);});
@@ -37,4 +50,22 @@ test('attendance requests are unique, owned by the member, and capacity enforced
 test('unpublishing a profile immediately hides its images and suspending revokes sessions',async()=>{assert.equal((await call('/api/profile','PATCH',{name:'Test Model',published:false,avatar:upload,portfolio:[upload]},model)).status,200);assert.equal((await fetch(base+'/media/'+upload)).status,404);assert.equal((await call('/api/members')).data.members.length,0);assert.equal((await call('/api/admin/users/'+modelId,'PATCH',{status:'suspended'},admin)).status,200);assert.equal((await call('/api/me','GET',undefined,model)).data.user,null);assert.equal((await call('/api/login','POST',{email:'model@example.test',password})).status,403);});
 test('password reset links expire, work once, and invalidate sessions',async()=>{const r=await call('/api/admin/reset/'+photoId,'POST',{},admin);assert.equal(r.status,200);let token=r.data.path.split('/')[1];await app.store.run('UPDATE resets SET expires=0 WHERE user_id=?',photoId);assert.equal((await call('/api/reset-password','POST',{token,password:'New test password 2026!'})).status,400);token=(await call('/api/admin/reset/'+photoId,'POST',{},admin)).data.path.split('/')[1];assert.equal((await call('/api/reset-password','POST',{token,password:'New test password 2026!'})).status,200);assert.equal((await call('/api/reset-password','POST',{token,password})).status,400);assert.equal((await call('/api/me','GET',undefined,photographer)).data.user,null);assert.equal((await call('/api/login','POST',{email:'photo@example.test',password})).status,401);assert.equal((await call('/api/login','POST',{email:'photo@example.test',password:'New test password 2026!'})).status,200);});
 test('temporary admin password cannot manage the site until changed',async()=>{const uid=id();await app.store.run("INSERT INTO users(id,email,name,role,password,status,must_change,created) VALUES(?,?,?,'admin',?,'approved',1,?)",uid,'newadmin@example.test','New admin',await hashPassword(password),new Date().toISOString());const cookie=await login('newadmin@example.test');assert.equal((await call('/api/admin/overview','GET',undefined,cookie)).status,403);const r=await call('/api/password','POST',{current:password,password:'My new test password 2026!'},cookie);assert.equal(r.status,200);assert.equal((await call('/api/admin/overview','GET',undefined,r.cookie)).status,200);assert.equal((await call('/api/me','GET',undefined,cookie)).data.user,null);});
+test('signup and approval send the right notifications without blocking account changes',async()=>{
+ const modelMail=outgoing.filter(message=>message.to.address==='model@example.test');
+ assert.equal(modelMail.length,2);
+ assert.match(modelMail[0].text,/https:\/\/southwestshoot\.com\/#dashboard/);
+ assert.match(modelMail[1].text,/https:\/\/southwestshoot\.com\/#login/);
+ const alerts=outgoing.filter(message=>message.to.address==='pixbymarko@gmail.com');
+ assert.equal(alerts.length,2);
+ assert.match(alerts[0].text,/#admin\/members/);
+ assert.equal(alerts[0].from.address,'southwest@example.test');
+ const signup=await call('/api/signup','POST',{name:'Delivery fixture',email:'delivery-fails@example.test',role:'model',password});
+ assert.equal(signup.status,201);
+ const route='/api/admin/users/'+signup.data.user.id;
+ assert.equal((await call(route,'PATCH',{status:'approved'},admin)).status,200);
+ assert.equal((await call(route,'PATCH',{status:'approved'},admin)).status,200);
+ const failed=outgoing.filter(message=>message.to.address==='delivery-fails@example.test');
+ assert.equal(failed.length,2);
+ assert.equal((await call('/api/me','GET',undefined,signup.cookie)).data.user.status,'approved');
+});
 test('admin website changes persist and logout invalidates its session',async()=>{const settings=(await call('/api/public')).data.settings;assert.equal((await call('/api/admin/settings','PATCH',{...settings,headline:'Updated test headline'},admin)).status,200);assert.equal((await call('/api/public')).data.settings.headline,'Updated test headline');assert.equal((await call('/api/logout','POST',{},admin)).status,200);assert.equal((await call('/api/admin/overview','GET',undefined,admin)).status,401);});

@@ -45,6 +45,19 @@ Actual secrets belong in hosting settings or an ignored `.env.local`, never in G
 
 **Database selection:** a non-empty `DATABASE_URL` selects PostgreSQL. An empty/unset URL selects SQLite. A configured PostgreSQL connection failure prevents startup; the app does not silently switch to a different database. Adding a URL starts a new database; it does not automatically copy existing SQLite accounts or records. Plan that migration before switching an existing live site.
 
+## Signup and approval email
+
+In SiteGround **Site Tools → Node.js → Deployment Options**, set `SMTP_USER` to
+the full sending Gmail address and `SMTP_APP_PASSWORD` to a Google App Password
+created with 2-Step Verification. `ADMIN_NOTIFICATION_EMAIL` defaults to
+`pixbymarko@gmail.com`. Keep `APP_ORIGIN` set to the live HTTPS URL for the links in
+emails. Save and deploy. No database migration is needed.
+
+New signups get a confirmation and the admin gets a review alert. An approval
+made in the admin workspace emails the applicant. Delivery failures are logged
+without interrupting signup or approval. Use a new account with an inbox you
+control to test both steps.
+
 The app uses the connection string as supplied, including its TLS settings. For remote production databases, configure verified TLS according to your database provider (for example, `sslmode=verify-full` with the appropriate trusted certificate). Do not put the real connection URL in `.env.example`.
 
 Uploaded images remain filesystem-backed even when PostgreSQL is enabled, so **`DATA_DIR` must persist across redeployments**. This source is not ready for an ephemeral-filesystem host such as Cloud Run without durable media storage changes. A blank `DATABASE_URL` also requires persistent disk for SQLite; use a single app instance in that mode.

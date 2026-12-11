@@ -78,8 +78,56 @@ function nextBanner(){return `<div class="next-banner"><div><strong>Your next sh
 function cta(){return `<section class="cta-strip"><div><h2>You bring the vision.<br>We’ll find the light.</h2><p>Models, photographers, and good company. There’s room for you here.</p></div><button class="button" data-inquire>Let’s create together ${arrow}</button></section>`;}
 function community(){return `<section class="section"><div class="community"><div class="community-image"><img src="assets/studio.jpg" alt="Photography studio with an infinity wall" loading="lazy"><span>BUILT AROUND THE PEOPLE BEHIND THE WORK</span></div><div class="community-copy"><p class="eyebrow"><span class="dot"></span> THIS IS SOUTHWEST SHOOT</p><h2>${escapeHTML(siteSettings.communityTitle)}<br><em>${escapeHTML(siteSettings.communityAccent)}</em></h2><p>${escapeHTML(siteSettings.communityCopy)}</p><p>Come to create content, learn more about photography, or connect with people who share your passion. From studio sets to desert light, it starts with showing up.</p><a class="text-button" href="#members">Find your people ${arrow}</a></div></div>${partners()}</section>`;}
 function home(){return `<section class="hero" aria-label="Southwest Shoot highlights"><video class="hero-media" poster="assets/hero.jpg" src="assets/hero.mp4" muted loop playsinline preload="metadata" aria-label="South Mountain landscape"></video><div class="hero-shade"></div><div class="hero-copy"><p class="eyebrow"><span class="dot"></span><span id="hero-eyebrow">${slides[0].eyebrow}</span></p><h1 id="hero-title">${slides[0].title}</h1><p>${escapeHTML(siteSettings.intro)}</p><div class="hero-buttons"><a class="button" href="#shoots">Explore the shoots ${arrow}</a><button class="text-button" data-media="mountain"><span aria-hidden="true">▷</span> Watch the film</button></div></div><span class="hero-side">MODELS + PHOTOGRAPHERS + COMMUNITY</span><div class="hero-bottom"><span class="hero-caption" id="hero-caption">${slides[0].caption}</span><div class="hero-controls"><button class="slide-dot active" data-slide="0" aria-label="Show South Mountain" aria-pressed="true">01</button><button class="slide-dot" data-slide="1" aria-label="Show poolside" aria-pressed="false">02</button><button id="video-toggle" aria-label="Play background video">▶</button></div></div></section><div class="ticker"><span>MADE IN THE SOUTHWEST</span><b aria-hidden="true">✳</b><span>BUILT FOR THE CREATIVE COMMUNITY</span><b aria-hidden="true">✳</b><span>MAKE YOUR NEXT CONNECTION</span></div><section class="section light"><div class="section-head"><div><p class="eyebrow">GOOD LIGHT. GOOD COMPANY.</p><h2>Every shoot has a story.</h2></div><p>A look back at the shoots that brought us together. Find your inspiration for the next one.</p></div><div class="event-grid">${[...events].sort((a,b)=>Number(isOpen(b))-Number(isOpen(a))).slice(0,3).map(card).join('')}</div>${nextBanner()}</section>${community()}${cta()}`;}
-function shoots(isSaved=false){return `<section class="page-heading"><p class="eyebrow"><span class="dot"></span> ${isSaved?'YOUR COLLECTION':'SHOOTS & EXPERIENCES'}</p><h1>${isSaved?'Keep the inspiration.':'Find your next <em>shoot.</em>'}</h1><p>${isSaved?'Your saved shoots, kept on this device. Revisit a flyer or reach out about a future production.':'Explore upcoming shoots, request a spot, and revisit past productions.'}</p></section><section class="section light" style="padding-top:35px"><div class="toolbar"><div class="filters" aria-label="Filter shoots">${['All shoots',...new Set(events.map(e=>e.category))].map(c=>`<button class="chip ${category===c?'active':''}" data-category="${escapeHTML(c)}" aria-pressed="${category===c}">${escapeHTML(c)}</button>`).join('')}</div><label><span class="visually-hidden">Search shoots</span><input class="search" type="search" placeholder="Search the shoots…" value="" id="event-search"></label></div><div class="event-grid" id="event-results"></div>${nextBanner()}</section>${cta()}`;}
-function renderEvents(){const list=events.filter(e=>(route!=='saved'||saved.has(e.id))&&(category==='All shoots'||e.category===category)&&e.title.toLowerCase().includes(search.toLowerCase())).sort((a,b)=>Number(isOpen(b))-Number(isOpen(a)));$('#event-results').innerHTML=list.length?list.map(card).join(''):`<div class="empty"><h2>${route==='saved'&&!saved.size?'A little inspiration, saved.':'No shoots found.'}</h2><p>${route==='saved'&&!saved.size?'Tap the heart on a shoot to keep it here.':'Try another search or filter.'}</p><a class="button" href="#shoots">Browse all shoots ${arrow}</a></div>`;}
+const archivePageSize=6;
+let archivesOpen=false,archivePage=1;
+function shootEnd(event) {
+ return [event.endsAt,event.startsAt,`${event.year}-12-31T23:59:59-07:00`].map(value=>Date.parse(value)).find(Number.isFinite)??NaN;
+}
+function isArchivedShoot(event,now=new Date()) {
+ const cutoff=new Date(now),month=cutoff.getUTCMonth();
+ cutoff.setUTCFullYear(cutoff.getUTCFullYear()-1);
+ if(cutoff.getUTCMonth()!==month)cutoff.setUTCDate(0);
+ return shootEnd(event)<=cutoff.getTime();
+}
+function archiveSection() {
+ return `<div class="shoot-archive"><button class="chip archive-toggle" type="button" data-archive-toggle aria-expanded="${archivesOpen}" aria-controls="shoot-archives">Archives <span aria-hidden="true">⌄</span></button>
+ <section id="shoot-archives" aria-labelledby="shoot-archive-title" ${archivesOpen?'':'hidden'}>
+  <h2 id="shoot-archive-title" tabindex="-1">Archived shoots</h2>
+  <div class="event-grid" id="archived-event-results"></div>
+  <div id="archive-pagination"></div>
+ </section></div>`;
+}
+function shoots(isSaved=false){return `<section class="page-heading"><p class="eyebrow"><span class="dot"></span> ${isSaved?'YOUR COLLECTION':'SHOOTS & EXPERIENCES'}</p><h1>${isSaved?'Keep the inspiration.':'Find your next <em>shoot.</em>'}</h1><p>${isSaved?'Your saved shoots, kept on this device. Revisit a flyer or reach out about a future production.':'Explore upcoming shoots, request a spot, and revisit past productions.'}</p></section><section class="section light" style="padding-top:35px"><div class="toolbar"><div class="filters" aria-label="Filter shoots">${['All shoots',...new Set(events.map(e=>e.category))].map(c=>`<button class="chip ${category===c?'active':''}" data-category="${escapeHTML(c)}" aria-pressed="${category===c}">${escapeHTML(c)}</button>`).join('')}</div><label><span class="visually-hidden">Search shoots</span><input class="search" type="search" placeholder="Search the shoots…" value="" id="event-search"></label></div><div class="event-grid" id="event-results"></div>${!isSaved&&events.some(event=>isArchivedShoot(event))?archiveSection():''}${nextBanner()}</section>${cta()}`;}
+function matchesShootFilters(event) {
+ return (category==='All shoots'||event.category===category)&&event.title.toLowerCase().includes(search.trim().toLowerCase());
+}
+function archiveSlice(list,page) {
+ const ordered=[...list].sort((a,b)=>shootEnd(b)-shootEnd(a));
+ const pages=Math.max(1,Math.ceil(ordered.length/archivePageSize));
+ const current=Math.min(Math.max(1,page),pages);
+ return {current,pages,items:ordered.slice((current-1)*archivePageSize,current*archivePageSize)};
+}
+function renderArchiveResults() {
+ const results=$('#archived-event-results');
+ if(!results||!archivesOpen)return;
+ const list=events.filter(event=>isArchivedShoot(event)&&matchesShootFilters(event));
+ const {current,pages,items}=archiveSlice(list,archivePage);
+ archivePage=current;
+ results.innerHTML=items.length?items.map(card).join(''):'<div class="empty"><p>No archived shoots match your search.</p></div>';
+ $('#archive-pagination').innerHTML=pages>1?`<nav class="archive-pagination" aria-label="Archive pages">
+  <button class="chip" type="button" data-archive-page="${current-1}" ${current===1?'disabled':''}>Previous</button>
+  <span aria-live="polite">Page ${current} of ${pages}</span>
+  <button class="chip" type="button" data-archive-page="${current+1}" ${current===pages?'disabled':''}>Next</button>
+ </nav>`:'';
+}
+function renderEvents() {
+ const list=events.filter(event=>matchesShootFilters(event)&&(route==='saved'?saved.has(event.id):!isArchivedShoot(event)))
+  .sort((a,b)=>Number(isOpen(b))-Number(isOpen(a)));
+ const emptyHeading=route==='saved'&&!saved.size?'A little inspiration, saved.':'No shoots found.';
+ const emptyCopy=route==='saved'&&!saved.size?'Tap the heart on a shoot to keep it here.':route==='shoots'&&events.some(event=>isArchivedShoot(event)&&matchesShootFilters(event))?'Browse the archives below for older shoots.':'Try another search or filter.';
+ $('#event-results').innerHTML=list.length?list.map(card).join(''):`<div class="empty"><h2>${emptyHeading}</h2><p>${emptyCopy}</p>${route==='saved'?`<a class="button" href="#shoots">Browse all shoots ${arrow}</a>`:''}</div>`;
+ if(route==='shoots')renderArchiveResults();
+}
 function updateCount(){$$('.saved-count').forEach(e=>e.textContent=saved.size);}
 function render(){const hash=location.hash.slice(1)||'home',next=hash.split('/')[0];route=['home','shoots','about','saved','login','signup','dashboard','admin','members','member','reset','forgot-password','verify-email','invoice'].includes(next)?next:'home';heroIndex=0;
 updateAccountHeader();
@@ -130,12 +178,23 @@ document.addEventListener('click',e=>{if(e.target.closest('[data-view-admission]
  if(b.matches('[data-save]')){const id=b.dataset.save;saved.has(id)?saved.delete(id):saved.add(id);try{localStorage.setItem('sw-saved',JSON.stringify([...saved]));}catch{notify('Browser storage unavailable. Saved for this visit.');}updateCount();if(route==='saved')renderEvents();else $$(`[data-save="${id}"]`).forEach(el=>{el.textContent=saved.has(id)?'♥':'♡';el.setAttribute('aria-pressed',String(saved.has(id)));el.setAttribute('aria-label',`${saved.has(id)?'Unsave':'Save'} ${events.find(x=>x.id===id).title}`);});notify(saved.has(id)?'Added to your saved shoots':'Removed from saved shoots');}
  if(b.matches('[data-event]'))openMedia(events.find(x=>x.id===b.dataset.event),true);
  if(b.matches('[data-media]'))openMedia(media.find(x=>x.id===b.dataset.media));
- if(b.matches('[data-category]')){category=b.dataset.category;$$('[data-category]').forEach(el=>{el.classList.toggle('active',el===b);el.setAttribute('aria-pressed',String(el===b));});renderEvents();}
+ if(b.matches('[data-archive-toggle]')){
+  archivesOpen=!archivesOpen;
+  b.setAttribute('aria-expanded',String(archivesOpen));
+  $('#shoot-archives').hidden=!archivesOpen;
+  if(archivesOpen)renderArchiveResults();
+ }
+ if(b.matches('[data-archive-page]')){
+  archivePage=Number(b.dataset.archivePage);
+  renderArchiveResults();
+  $('#shoot-archive-title').focus();
+ }
+ if(b.matches('[data-category]')){archivePage=1;category=b.dataset.category;$$('[data-category]').forEach(el=>{el.classList.toggle('active',el===b);el.setAttribute('aria-pressed',String(el===b));});renderEvents();}
  if(b.matches('[data-slide]'))showSlide(Number(b.dataset.slide));
  if(b.id==='video-toggle'){const v=$('.hero-media');if(v.paused)playHero();else{v.pause();b.textContent='▶';b.setAttribute('aria-label','Play background video');}}
  if(b.matches('.menu-toggle')){const open=$('#mobile-nav').hidden;$('#mobile-nav').hidden=!open;b.setAttribute('aria-expanded',String(open));}
 });
-document.addEventListener('input',e=>{if(e.target.id==='event-search'){search=e.target.value;renderEvents();}});
+document.addEventListener('input',e=>{if(e.target.id==='event-search'){archivePage=1;search=e.target.value;renderEvents();}});
 $('#inquiry-form').addEventListener('submit',e=>{e.preventDefault();const data=new FormData(e.target);const body=`Name: ${data.get('name')}\nRole: ${data.get('role')}\n\n${data.get('message')}`;location.href=`mailto:${siteSettings.contactEmail}?subject=${encodeURIComponent('Southwest Shoot — '+data.get('role')+' inquiry')}&body=${encodeURIComponent(body)}`;notify('Continue in your email app to send your inquiry.');});
 $$('dialog').forEach(d=>{d.addEventListener('click',e=>{if(e.target===d){const r=d.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)d.close();}});d.addEventListener('close',()=>{if(d.id==='media-dialog'){$('video',d)?.pause();$('#media-content').innerHTML='';}});});
 window.addEventListener('hashchange',()=>{render();window.scrollTo(0,0);main.focus({preventScroll:true});});

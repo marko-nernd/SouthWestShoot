@@ -1,6 +1,6 @@
 import {test,before,after} from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtemp,rm} from 'node:fs/promises';
+import {access,mkdtemp,rm} from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import {createApp} from '../server.mjs';
@@ -176,6 +176,25 @@ test('free bookings confirm immediately and cannot exceed the role limit',async(
  assert.equal(data.request.status,'approved');
  assert.equal(data.request.payment,undefined);
  assert.equal((await call('/api/requests','POST',{eventId:event.id},photographer)).status,400);
+});
+test('removing a photo deletes its upload row and file after its last profile reference',async()=>{
+ const image='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aN1sAAAAASUVORK5CYII=';
+ const created=await call('/api/uploads','POST',{data:image,purpose:'profile'},model);
+ assert.equal(created.status,201);
+ const removed=created.data.id;
+ const file=await app.store.one('SELECT filename FROM uploads WHERE id=?',removed);
+ const diskPath=path.join(dir,'uploads',file.filename);
+ const profile=body=>call('/api/profile','PATCH',body,model);
+ assert.equal((await profile({avatar:removed,portfolio:[removed,upload]})).status,200);
+ assert.equal((await profile({portfolio:[upload]})).status,200);
+ await access(diskPath);
+ assert.equal((await fetch(base+'/media/'+removed)).status,200);
+ assert.equal((await profile({avatar:upload})).status,200);
+ await assert.rejects(access(diskPath),{code:'ENOENT'});
+ assert.equal(await app.store.one('SELECT 1 FROM uploads WHERE id=?',removed),undefined);
+ assert.equal(await app.store.one('SELECT 1 FROM upload_deletions WHERE filename=?',file.filename),undefined);
+ assert.equal((await fetch(base+'/media/'+removed)).status,404);
+ assert.equal((await fetch(base+'/media/'+upload)).status,200);
 });
 test('unpublishing a profile immediately hides its images and suspending revokes sessions',async()=>{assert.equal((await call('/api/profile','PATCH',{name:'Test Model',published:false,avatar:upload,portfolio:[upload]},model)).status,200);assert.equal((await fetch(base+'/media/'+upload)).status,404);assert.ok(!(await call('/api/members')).data.members.some(member=>member.id===modelId));assert.equal((await call('/api/admin/users/'+modelId,'PATCH',{status:'suspended'},admin)).status,200);assert.equal((await call('/api/me','GET',undefined,model)).data.user,null);assert.equal((await call('/api/login','POST',{email:'model@example.test',password})).status,403);});
 test('password reset links expire, work once, and invalidate sessions',async()=>{const r=await call('/api/admin/reset/'+photoId,'POST',{},admin);assert.equal(r.status,200);let token=r.data.path.split('/')[1];await app.store.run('UPDATE resets SET expires=0 WHERE user_id=?',photoId);assert.equal((await call('/api/reset-password','POST',{token,password:'Reset123'})).status,400);token=(await call('/api/admin/reset/'+photoId,'POST',{},admin)).data.path.split('/')[1];assert.equal((await call('/api/reset-password','POST',{token,password:'Seven77'})).status,400);assert.equal((await call('/api/reset-password','POST',{token,password:'Reset123'})).status,200);assert.equal((await call('/api/reset-password','POST',{token,password})).status,400);assert.equal((await call('/api/me','GET',undefined,photographer)).data.user,null);assert.equal((await call('/api/login','POST',{email:'photo@example.test',password})).status,401);assert.equal((await call('/api/login','POST',{email:'photo@example.test',password:'Reset123'})).status,200);});

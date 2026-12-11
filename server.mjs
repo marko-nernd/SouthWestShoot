@@ -60,7 +60,16 @@ export async function createApp(options = {}) {
  });
  const server = http.createServer(app);
  server.requestTimeout = 30000;
- server.on('close', () => store.db.close());
+ let cleanupTimer;
+ server.on('listening',()=>{
+  void api.cleanupUploads();
+  cleanupTimer=setInterval(api.cleanupUploads,60_000);
+  cleanupTimer.unref();
+ });
+ server.on('close',()=>{
+  clearInterval(cleanupTimer);
+  store.db.close();
+ });
  return {server, store};
 }
 

@@ -85,3 +85,11 @@
 .shoot-schedule { display: grid; gap: 6px; list-style: none; margin: 0; padding: 0; }
 .shoot-schedule li { display: flex; flex-wrap: wrap; column-gap: 12px; }
 .shoot-schedule li span { font-size: .86em; }
+
+.shoot-archive { margin-top: 32px; padding-top: 24px; border-top: 1px solid #c7c4bb; }
+.shoot-archive .archive-toggle { font-size: .9rem; min-width: 130px; display: inline-flex; align-items: center; justify-content: space-between; gap: 16px; }
+.archive-toggle[aria-expanded=true] span { transform: rotate(180deg); }
+#shoot-archives h2 { margin: 24px 0 22px; }
+.archive-pagination { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 12px; margin-top: 24px; }
+.archive-pagination button:disabled { opacity: .45; }
+.archive-pagination span { font-size: .85rem; }

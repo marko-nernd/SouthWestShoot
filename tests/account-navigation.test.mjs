@@ -24,3 +24,57 @@ test('admin sign-in on the admin URL replaces the form with the password change 
  assert.equal(context.location.hash,'#admin');
  assert.match(main.innerHTML,/Choose your own password/);
 });
+
+test('password reset displays live strength feedback without rejecting a valid short password', async ()=>{
+ const listeners=new Map(),main={innerHTML:''};
+ const context={
+  main,location:{hash:'#reset/example'},escapeHTML:String,
+  document:{addEventListener(event,handler){listeners.set(event,handler);}}
+ };
+ const source=readFileSync(new URL('../public/account.js',import.meta.url),'utf8');
+ const strength=runInNewContext(source+'\npasswordStrength',context);
+ await runInNewContext('renderAccountPage("reset/example")',context);
+ assert.match(main.innerHTML,/<meter min="0" max="4"/);
+ assert.match(main.innerHTML,/aria-describedby="reset-strength-label reset-strength-hint"/);
+ assert.match(main.innerHTML,/minlength="8"/);
+ assert.equal(strength(''),0);
+ assert.equal(strength('12345678'),1);
+ assert.equal(strength('QuietTrail45'),3);
+ const label={},attributes={};
+ const progress={setAttribute(name,value){attributes[name]=value;}};
+ const meter={dataset:{passwordStrength:'0'}};
+ context.$=selector=>selector==='[data-password-strength]'?meter:selector==='meter'?progress:label;
+ listeners.get('input')({target:{value:'Copper!Desert-Orbit47',matches:selector=>selector.includes('reset')}});
+ assert.equal(progress.value,4);
+ assert.equal(attributes['aria-valuetext'],'Very strong');
+ assert.equal(label.textContent,'Very strong');
+});
+
+test('profile cropping bounds output, compresses the selected crop, and falls back to JPEG', async ()=>{
+ const draws=[],encodes=[];
+ const canvas={width:0,height:0,getContext:()=>({
+  fillRect(){draws.push(['background']);},
+  drawImage(_image,...rect){draws.push(rect);}
+ }),toBlob(callback,type,quality){
+  encodes.push({type,quality,width:this.width,height:this.height});
+  const blob=type==='image/webp'?{type:'image/png',size:600000}:{type,size:quality>.8?600000:110000};
+  callback(blob);
+ }};
+ const script=readFileSync(new URL('../public/image-editor.js',import.meta.url),'utf8');
+ const ctx={document:{createElement:()=>canvas}};
+ const {cropBounds,compressProfileCrop}=runInNewContext(script+'\n({cropBounds,compressProfileCrop})',ctx);
+ const image={width:4000,height:3000};
+ const square=cropBounds(image.width,image.height,1,2,1,0);
+ assert.deepEqual([...Object.values(square)],[2500,0,1500,1500]);
+ const cropped=await compressProfileCrop(image,square,true);
+ assert.equal(cropped.type,'image/jpeg');
+ assert.ok(cropped.size<=250*1024);
+ assert.deepEqual(encodes.map(encode=>[encode.type,encode.width,encode.height]),[
+  ['image/webp',512,512],['image/jpeg',512,512],['image/jpeg',512,512]
+ ]);
+ assert.deepEqual(draws[0],[2500,0,1500,1500,0,0,512,512]);
+ assert.deepEqual(draws[1],['background']);
+ const original=cropBounds(image.width,image.height,image.width/image.height,1,.5,.5);
+ await compressProfileCrop(image,original,false);
+ assert.deepEqual(draws.at(-1),[0,0,4000,3000,0,0,1600,1200]);
+});

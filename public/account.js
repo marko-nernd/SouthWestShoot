@@ -53,8 +53,10 @@ function socialFields(profile) {
 function authPage(kind){const signup=kind==='signup';return `<section class="auth-layout"><div class="auth-story"><p class="eyebrow"><span class="dot"></span> THE SOUTHWEST SHOOT COMMUNITY</p><h1>${signup?'Your people.<br>Your next <em>chapter.</em>':'Back to<br><em>creating.</em>'}</h1><p>${signup?'A space for models and photographers to connect, build a portfolio, and join the next shoot.':'Your profile, shoot requests, and creative connections. Right where you left them.'}</p><img src="assets/hero.jpg" alt="South Mountain, Arizona"><span>ROOTED IN ARIZONA. BUILT AROUND YOU.</span></div><div class="auth-card"><p class="eyebrow">${signup?'MAKE YOURSELF AT HOME':'WELCOME BACK'}</p><h2>${signup?'Join the community.':'Sign in.'}</h2><form class="platform-form" data-form="${kind}">${signup?`<div class="form-grid">${nameFields(undefined,true)}</div>`:''}${field('Email address','email','','email','autocomplete="email" required')}${signup?`<label>I’m joining as<select name="role" required><option value="model">Model</option><option value="photographer">Photographer</option></select></label>`:''}${field('Password','password','','password',`autocomplete="${signup?'new-password':'current-password'}" minlength="${signup?8:1}" maxlength="200" required`)}${signup?'<small>Use at least 8 characters. An admin reviews every new account.</small><label class="check-label"><input type="checkbox" name="published" checked> Show my profile on Creatives after admin approval</label>':''}${formMessage}<button class="button" type="submit">${signup?'Create my account':'Sign in'} ↗</button></form><p class="auth-switch">${signup?'Already part of the community? <a href="#login">Sign in</a>':'New around here? <a href="#signup">Create an account</a>'}</p>${signup?'':`<p class="help-copy">Forgot your password? <a href="#forgot-password">Send a reset link</a>.</p>`}</div></section>`;}
 function profileForm() {
  const p=currentUser.profile??{},model=currentUser.role==='model';
- return `<section class="work-panel"><div class="panel-heading"><div><p class="eyebrow">YOUR PUBLIC PROFILE</p><h2>Make your introduction.</h2></div>${avatar(currentUser)}</div>
+ return `<section class="work-panel"><div class="panel-heading"><div><p class="eyebrow">YOUR PUBLIC PROFILE</p><h2>Make your introduction.</h2></div><div data-profile-avatar>${avatar(currentUser)}</div></div>
   <p class="panel-intro">You choose when your profile is public. Admin approval is also required before it appears in the directory.</p>
+  <label class="upload-label">Change profile photo<input type="file" accept="image/jpeg,image/png,image/webp" data-upload="avatar"></label>
+  <p class="form-message" id="upload-status" role="status"></p>
   <form class="platform-form" data-form="profile">
    <div class="form-grid">${nameFields(currentUser)}${field('Location','location',p.location,'text','maxlength="120" placeholder="Phoenix, AZ"')}${model?'':field('Camera / equipment','camera',p.camera,'text','maxlength="120"')}</div>
    ${specialtyFields(p)}${area('About you','bio',p.bio,'maxlength="2500"')}${model?modelSizeFields(p):''}
@@ -64,7 +66,7 @@ function profileForm() {
    ${formMessage}<button class="button" type="submit">Save my profile ↗</button>
   </form></section>`;
 }
-function portfolioPanel(){const p=currentUser.profile||{};return `<section class="work-panel"><p class="eyebrow">THE WORK SPEAKS</p><h2>Your portfolio.</h2><p class="panel-intro">One profile photo and up to six portfolio images. JPEG, PNG, or WebP, up to 5 MB each. Images become public only when your profile is approved and published.</p><div class="avatar-editor">${avatar(currentUser)}<label class="upload-label">Upload profile photo<input type="file" accept="image/jpeg,image/png,image/webp" data-upload="avatar"></label>${p.avatar?'<button class="quiet-button" data-remove-avatar>Remove photo</button>':''}</div><div class="portfolio-grid">${(p.portfolio||[]).map(ref=>`<div><img src="/media/${esc(ref)}" alt="Your portfolio work"><button data-remove-portfolio="${esc(ref)}" aria-label="Remove portfolio image">×</button></div>`).join('')}</div>${(p.portfolio||[]).length<6?'<label class="upload-label">+ Add portfolio image<input type="file" accept="image/jpeg,image/png,image/webp" data-upload="portfolio"></label>':'<p class="help-copy">Your six portfolio slots are filled. Remove an image to add another.</p>'}<p class="form-message" id="upload-status" role="status"></p></section>`;}
+function portfolioPanel(){const p=currentUser.profile||{};return `<section class="work-panel"><p class="eyebrow">THE WORK SPEAKS</p><h2>Your portfolio.</h2><p class="panel-intro">One profile photo and up to six portfolio images. Crop JPEG, PNG, or WebP photos up to 30 MB before upload. Your saved images are resized and compressed. They appear publicly when your profile is approved and published.</p><div class="avatar-editor">${avatar(currentUser)}<label class="upload-label">Upload profile photo<input type="file" accept="image/jpeg,image/png,image/webp" data-upload="avatar"></label>${p.avatar?'<button class="quiet-button" data-remove-avatar>Remove photo</button>':''}</div><div class="portfolio-grid">${(p.portfolio||[]).map(ref=>`<div><img src="/media/${esc(ref)}" alt="Your portfolio work"><button data-remove-portfolio="${esc(ref)}" aria-label="Remove portfolio image">×</button></div>`).join('')}</div>${(p.portfolio||[]).length<6?'<label class="upload-label">+ Add portfolio image<input type="file" accept="image/jpeg,image/png,image/webp" data-upload="portfolio"></label>':'<p class="help-copy">Your six portfolio slots are filled. Remove an image to add another.</p>'}<p class="form-message" id="upload-status" role="status"></p></section>`;}
 function paymentLabel(payment) {
  if (payment.status === 'paid') {
   if (payment.refunded_cents === payment.amount_cents) return 'Refunded';
@@ -242,6 +244,29 @@ function adminShoots(d){return `<div class="panel-heading"><div><p class="eyebro
 function adminRequests(d){return `<section class="work-panel"><p class="eyebrow">BUILD YOUR CREW</p><h2>Attendance requests.</h2><p class="panel-intro">Approve or decline each request. Approvals count toward the limit for each role.</p>${d.requests.length?d.requests.map(r=>`<article class="attendance-row"><div><h3>${esc(r.name)}</h3><p>${roleLabel(r.role)} · ${esc(r.eventTitle)}</p><small>${esc(r.email)}</small>${r.note?`<p class="request-note">${esc(r.note)}</p>`:''}</div><div>${badge(r.status)}${r.status!=='withdrawn'?`<div class="decision-actions"><button class="quiet-button" data-request-decision="${esc(r.id)}" data-status="approved">Approve</button><button class="quiet-button danger" data-request-decision="${esc(r.id)}" data-status="declined">Decline</button></div>`:''}</div></article>`).join(''):'<div class="empty"><h2>No requests waiting.</h2><p>Publish a future shoot so approved members can request a spot.</p></div>'}</section>`;}
 function adminWebsite(s){return `<section class="work-panel"><p class="eyebrow">MAKE IT YOURS</p><h2>Website content.</h2><p class="panel-intro">Update your home screen and community introduction. Text is saved as plain text; the original logo, orange palette, and videos stay in place.</p><form class="platform-form" data-form="settings"><div class="form-grid">${field('Home headline','headline',s.headline,'text','maxlength="80" required')}${field('Home accent line','accent',s.accent,'text','maxlength="80" required')}</div>${area('Home introduction','intro',s.intro,'maxlength="500"')}<div class="form-grid">${field('Community heading','communityTitle',s.communityTitle,'text','maxlength="80" required')}${field('Community accent line','communityAccent',s.communityAccent,'text','maxlength="80"')}</div>${area('Community introduction','communityCopy',s.communityCopy,'maxlength="2000"')}${field('Public contact email','contactEmail',s.contactEmail,'email','required')}${formMessage}<button class="button" type="submit">Save website content ↗</button></form></section>`;}
 function adminActivity(d){return `<section class="work-panel"><p class="eyebrow">A CLEAR RECORD</p><h2>Recent activity.</h2><p class="panel-intro">The latest 100 account, profile, website, and shoot-management actions.</p><div class="audit-list">${d.audit.map(a=>`<article><strong>${esc(a.action.replaceAll('.',' · '))}</strong><p>${esc(a.detail)}</p><small>${esc(d.users.find(u=>u.id===a.actor)?.name||'Account')} · ${esc(new Date(a.created).toLocaleString())}</small></article>`).join('')}</div></section>`;}
+const passwordStrengthLabels=['Enter a password','Weak','Fair','Strong','Very strong'];
+function passwordStrength(value) {
+ if(!value)return 0;
+ const common=/^(?:password|passw0rd|qwerty|letmein|welcome|admin|iloveyou|abcdefgh|abcd1234|123456789?)(?:[\d!@#$%&*_+-]*)$/i;
+ const distinct=new Set(value.toLowerCase()).size;
+ if(value.length<8||distinct<5||common.test(value))return 1;
+ const variety=[/[a-z]/,/[A-Z]/,/\d/,/[^a-zA-Z0-9]/].filter(pattern=>pattern.test(value)).length;
+ if((value.length>=16&&distinct>=8&&variety>=3)||(value.length>=22&&distinct>=10))return 4;
+ if((value.length>=12&&variety>=3)||(value.length>=16&&distinct>=8))return 3;
+ return 2;
+}
+function resetPasswordForm(token) {
+ return `<section class="account-narrow work-panel"><form class="platform-form" data-form="reset" data-token="${esc(token||'')}">
+  ${field('New password','password','','password','minlength="8" maxlength="200" autocomplete="new-password" aria-describedby="reset-strength-label reset-strength-hint" required')}
+  <div class="password-strength" data-password-strength="0">
+   <div><span>Password strength</span><strong id="reset-strength-label" role="status">Enter a password</strong></div>
+   <meter min="0" max="4" value="0" aria-label="Password strength" aria-valuetext="Enter a password"></meter>
+   <small id="reset-strength-hint">Use at least 8 characters. A longer, unique passphrase is stronger.</small>
+  </div>
+  ${field('Confirm password','confirm','','password','minlength="8" maxlength="200" autocomplete="new-password" required')}
+  ${formMessage}<button class="button" type="submit">Reset password ↗</button>
+ </form></section>`;
+}
 async function renderAccountPage(hash){const version=++accountPageVersion;const [view,sub]=hash.split('/');main.innerHTML='<section class="section"><p class="eyebrow" role="status">LOADING YOUR WORKSPACE…</p></section>';const show=html=>{if(version===accountPageVersion&&location.hash.slice(1)===hash)main.innerHTML=html;};try{
  if(view==='login'||view==='signup'){show(currentUser?page('You’re signed in.','WELCOME BACK',`<section class="section"><a class="button" href="#${currentUser.role==='admin'?'admin':'dashboard'}">Open my workspace ↗</a><button class="quiet-button" data-logout>Sign out</button></section>`):authPage(view));return;}
  if(view==='forgot-password'){
@@ -255,7 +280,7 @@ async function renderAccountPage(hash){const version=++accountPageVersion;const 
    <form class="platform-form" data-form="verify-email" data-token="${esc(sub||'')}"><p>Confirm this is the email address you use for Southwest Shoot.</p>${formMessage}<button class="button">Verify email ↗</button></form>
   </section>`));return;
  }
- if(view==='reset'){show(page('A fresh <em>start.</em>','ACCOUNT RECOVERY',`<section class="account-narrow work-panel"><form class="platform-form" data-form="reset" data-token="${esc(sub||'')}">${field('New password','password','','password','minlength="8" maxlength="200" autocomplete="new-password" required')}${field('Confirm password','confirm','','password','minlength="8" autocomplete="new-password" required')}${formMessage}<button class="button">Reset password ↗</button></form></section>`));return;}
+ if(view==='reset'){show(page('A fresh <em>start.</em>','ACCOUNT RECOVERY',resetPasswordForm(sub)));return;}
  if(view==='members'){const d=await api('/api/members');directoryMembers=d.members;directoryRole='all';show(directory(d.members));return;}
  if(view==='member'){const d=await api('/api/members/'+encodeURIComponent(sub));show(memberProfile(d.member));return;}
  if(!currentUser){show(authPage('login'));return;}
@@ -402,6 +427,17 @@ document.addEventListener('toggle',e=>{
  if(member&&fields&&!fields.firstElementChild)fields.innerHTML=memberEditForm(member);
 },true);
 document.addEventListener('input',e=>{
+ if(e.target.matches('[data-form="reset"] [name="password"]')){
+  const meter=$('[data-password-strength]',e.target.form);
+  const score=passwordStrength(e.target.value),label=passwordStrengthLabels[score];
+  if(meter.dataset.passwordStrength!==String(score)){
+   meter.dataset.passwordStrength=String(score);
+   const progress=$('meter',meter);
+   progress.value=score;
+   progress.setAttribute('aria-valuetext',label);
+   $('#reset-strength-label',meter).textContent=label;
+  }
+ }
  if(e.target.matches('[name=modelSpots],[name=photographerSpots]')){
   const form=e.target.form;
   const models=form.elements.modelSpots.value,photographers=form.elements.photographerSpots.value;
@@ -410,9 +446,53 @@ document.addEventListener('input',e=>{
  if(e.target.id==='member-search')filterMembers();
  if(e.target.id==='admin-member-search')filterAdminMembers();
 });
+const imageDataUrl=blob=>new Promise((resolve,reject)=>{
+ const reader=new FileReader();
+ reader.onload=()=>resolve(reader.result);
+ reader.onerror=()=>reject(new Error('Unable to read this image.'));
+ reader.readAsDataURL(blob);
+});
+let profileUploadInProgress=false;
 document.addEventListener('change',async e=>{
  const input=e.target;
  if(input.matches('#admin-member-role,#admin-member-status'))filterAdminMembers();
  if(input.matches('[data-member-status]')){input.disabled=true;try{await api('/api/admin/users/'+input.dataset.memberStatus,'PATCH',{status:input.value});await renderAccountPage(location.hash.slice(1));notify('Member status updated.');}catch(err){notify(err.message);input.disabled=false;}}
- if(input.matches('[data-upload]')&&input.files?.length){const purpose=input.dataset.upload,status=$(purpose==='event'?'#event-upload-status':'#upload-status');input.disabled=true;try{const file=input.files[0];if(file.size>5*1024*1024)throw new Error('Choose an image smaller than 5 MB.');if(status)status.textContent='Uploading image…';const data=await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=()=>reject(new Error('Unable to read this image.'));r.readAsDataURL(file);});const upload=await api('/api/uploads','POST',{data,purpose:purpose==='event'?'event':'profile'});if(purpose==='event'){const option=new Option('Uploaded event flyer',upload.url,true,true);$('#event-image').add(option);status.textContent='Flyer uploaded. Save the shoot to use it.';}else{const p=profilePayload();if(purpose==='avatar')p.avatar=upload.id;else p.portfolio=[...(p.portfolio||[]),upload.id].slice(0,6);currentUser=(await api('/api/profile','PATCH',p)).user;await renderAccountPage(location.hash.slice(1));notify('Portfolio updated.');}}catch(err){if(status)status.textContent=err.message;notify(err.message);}finally{input.disabled=false;input.value='';}}
+ if(!input.matches('[data-upload]')||!input.files?.length)return;
+ const purpose=input.dataset.upload,eventFlyer=purpose==='event';
+ if(!eventFlyer&&profileUploadInProgress){input.value='';notify('Finish the current photo first.');return;}
+ const status=$(eventFlyer?'#event-upload-status':'#upload-status');
+ input.disabled=true;
+ if(!eventFlyer)profileUploadInProgress=true;
+ if(status)status.textContent='';
+ try {
+  const file=input.files[0];
+  if(eventFlyer&&file.size>5*1024*1024)throw new Error('Choose an image smaller than 5 MB.');
+  const image=eventFlyer?file:await cropProfileImage(file,purpose);
+  if(!image)return;
+  if(status)status.textContent='Uploading image…';
+  const data=await imageDataUrl(image);
+  const upload=await api('/api/uploads','POST',{data,purpose:eventFlyer?'event':'profile'});
+  if(eventFlyer){
+   const option=new Option('Uploaded event flyer',upload.url,true,true);
+   $('#event-image').add(option);
+   if(status)status.textContent='Flyer uploaded. Save the shoot to use it.';
+   return;
+  }
+  const profile=profilePayload();
+  if(purpose==='avatar')profile.avatar=upload.id;
+  else profile.portfolio=[...profile.portfolio,upload.id].slice(0,6);
+  currentUser=(await api('/api/profile','PATCH',profile)).user;
+  const avatarHolder=$('[data-profile-avatar]');
+  if(avatarHolder&&purpose==='avatar')avatarHolder.innerHTML=avatar(currentUser);
+  else await renderAccountPage(location.hash.slice(1));
+  if(status)status.textContent='';
+  notify(purpose==='avatar'?'Profile photo saved.':'Portfolio image saved.');
+ }catch(error){
+  if(status)status.textContent=error.message;
+  notify(error.message);
+ }finally{
+  if(!eventFlyer)profileUploadInProgress=false;
+  input.disabled=false;
+  input.value='';
+ }
 });

@@ -11,14 +11,23 @@ npm ci
 npm run dev
 ```
 
-Open http://localhost:3000. The existing Next.js deployment commands are preserved:
+Open http://localhost:3000. Validate and start the production server with:
 
 ```sh
 npm run build
 npm start
 ```
 
-This is a standard `.next` server build, not a static export. On SiteGround retain the **Next.js preset**, Node 22+, npm, and `npm run build`. The platform supplies the runtime `PORT`. A `package-lock.json` is now included, so `npm ci` / lockfile installs are supported.
+The Express server serves the existing HTML, CSS, scripts, and assets directly.
+`npm run build` validates source syntax. There is no compiled output directory.
+
+In SiteGround **Site Tools → Node.js → Deployment Options**, select the
+**Express** framework preset, Node 22.13+, npm, and **Use lock file from repository**.
+Set the build command to `npm run build` (enter `run build` if SiteGround already
+shows the npm prefix). The `start` script launches `server.mjs` on the platform's
+port. Update the preset before deploying this version. Keep the existing
+`DATABASE_URL`, `DATA_DIR`, and Stripe settings. Use the deployed HTTPS URL for
+`APP_ORIGIN`.
 
 ## Environment variables
 
@@ -30,11 +39,11 @@ Actual secrets belong in hosting settings or an ignored `.env.local`, never in G
 | `APP_ORIGIN` | Exact browser origin, e.g. `https://southwestshoot.com`. Required for browser write requests in production. Use the actual temporary project origin while testing there. |
 | `APP_ALLOWED_ORIGINS` | Optional comma-separated list of additional browser origins, such as a www alias or the SiteGround preview URL. Checkout returns to the canonical `APP_ORIGIN`. |
 | `DATA_DIR` | Absolute private persistent directory for uploaded images. When `DATABASE_URL` is blank, it also holds the SQLite fallback database. Defaults to `./data` locally. |
-| `NODE_ENV` | Managed by Next.js (`development` / `production`). Existing name retained. |
+| `NODE_ENV` | Defaults to `development` with `npm run dev` and `production` with `npm start`. |
 | `PORT` | Supplied by SiteGround / the hosting platform. No production port is hardcoded. |
-| `HOST` | Retained for the optional standalone `node server.mjs` runner. Next.js uses its standard listening-host behavior. |
+| `HOST` | Optional bind address. Defaults to `0.0.0.0` in production and `127.0.0.1` in development. |
 
-**Database selection:** a non-empty `DATABASE_URL` selects PostgreSQL. An empty/unset URL selects SQLite. A configured PostgreSQL connection failure returns a storage error; the app does not silently switch to a different database. Adding a URL starts a new database; it does not automatically copy existing SQLite accounts or records. Plan that migration before switching an existing live site.
+**Database selection:** a non-empty `DATABASE_URL` selects PostgreSQL. An empty/unset URL selects SQLite. A configured PostgreSQL connection failure prevents startup; the app does not silently switch to a different database. Adding a URL starts a new database; it does not automatically copy existing SQLite accounts or records. Plan that migration before switching an existing live site.
 
 The app uses the connection string as supplied, including its TLS settings. For remote production databases, configure verified TLS according to your database provider (for example, `sslmode=verify-full` with the appropriate trusted certificate). Do not put the real connection URL in `.env.example`.
 
@@ -100,7 +109,5 @@ The integration suite uses an isolated SQLite database by default. To exercise P
 ```sh
 TEST_DATABASE_URL=postgresql://USER:PASSWORD@HOST:5432/disposable_test npm test
 ```
-
-For optional standalone HTTP-server development, use `node server.mjs`; the production SiteGround setup continues to use `npm start` / Next.js.
 
 Original media provenance is in `asset-sources.json`. The WordPress archive and local account data remain outside this repository.

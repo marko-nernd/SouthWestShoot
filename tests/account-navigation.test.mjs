@@ -14,6 +14,7 @@ test('admin sign-in on the admin URL replaces the form with the password change 
   $:selector=>selector==='button[type="submit"]'?{}:null,
   FormData:class{*[Symbol.iterator](){yield ['email','fixture@example.test'];}},
   notify(){},
+  async loadPublic(){},
   escapeHTML:String
  };
  const script=readFileSync(new URL('../public/account.js',import.meta.url),'utf8');

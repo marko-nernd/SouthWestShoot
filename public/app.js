@@ -25,12 +25,23 @@ function partners() {return `<div class="partners"><span>IN GOOD COMPANY</span><
 const escapeHTML=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const asset=v=>v?.startsWith('/')?v:'assets/'+v;
 let siteSettings={headline:'Create something',accent:'out here.',intro:'Bring your camera. Bring your ideas. Find your people in the Southwest.',communityTitle:'Less scrolling.',communityAccent:'More creating.',communityCopy:'A place for models and photographers to meet, make work, and build something together.',contactEmail:'southwestshoot@gmail.com'};
-async function loadPublic(){const data=await api('/api/public');events=data.events;siteSettings=data.settings;slides[0].title=escapeHTML(siteSettings.headline)+'<br><em>'+escapeHTML(siteSettings.accent)+'</em>';}
+let priceRole=null;
+async function loadPublic(){const data=await api('/api/public');events=data.events;priceRole=data.priceRole;siteSettings=data.settings;slides[0].title=escapeHTML(siteSettings.headline)+'<br><em>'+escapeHTML(siteSettings.accent)+'</em>';}
 const usd = new Intl.NumberFormat('en-US', {style:'currency',currency:'USD'});
 const formatPrice = cents => usd.format(Number(cents)/100);
 const eventDate=e=>e.startsAt?new Intl.DateTimeFormat('en-US',{dateStyle:'medium',timeStyle:'short',timeZone:'America/Phoenix'}).format(new Date(e.startsAt))+' AZ':e.year;
 const admissionPrice = (event, role) => (role === 'photographer' ? event.photographerPriceCents : event.modelPriceCents) ?? event.priceCents ?? 0;
 const admissionLabel = cents => cents ? formatPrice(cents) : 'Free';
+const serviceFeeNote = 'A future service fee will help offset payment processing costs.';
+function shootAdmission(event) {
+ if (!currentUser) return '<p><a class="text-button" href="#login" data-view-admission>Sign in to see your admission price</a></p>';
+ if (priceRole !== currentUser.role) return '<p>Admission pricing is temporarily unavailable.</p>';
+ if (currentUser.role === 'admin') {
+  return `<p>Photographers <strong>${admissionLabel(admissionPrice(event, 'photographer'))}</strong> · Models <strong>${admissionLabel(admissionPrice(event, 'model'))}</strong></p>`;
+ }
+ if (!Number.isInteger(event.admissionCents)) return '<p>Admission pricing is temporarily unavailable.</p>';
+ return `<p>${roleLabel(currentUser.role)} admission <strong>${admissionLabel(event.admissionCents)}</strong></p>${event.admissionCents ? `<p>${serviceFeeNote}</p>` : ''}`;
+}
 const eventDateMarkup = event => event.startsAt
  ? `<time datetime="${escapeHTML(event.startsAt)}">${escapeHTML(eventDate(event))}</time>`
  : escapeHTML(event.year);
@@ -73,7 +84,7 @@ function openMedia(item, isEvent = false) {
   <div class="shoot-dialog-details">
    <p>${escapeHTML(item.description)}</p>
    ${open ? `<p>${spots} of ${item.capacity} spots available. Approval required.</p>
-   <p>Photographers <strong>${admissionLabel(admissionPrice(item, 'photographer'))}</strong> · Models <strong>${admissionLabel(admissionPrice(item, 'model'))}</strong></p>` : '<p>Past event. Dates and prices on this flyer are historical.</p>'}
+   ${shootAdmission(item)}` : '<p>Past event. Dates and prices on this flyer are historical.</p>'}
   </div>${mediaMarkup}`;
  } else {
   holder.innerHTML = `${mediaMarkup}${title}<p>${escapeHTML(item.caption)}</p>`;
@@ -84,7 +95,7 @@ function openMedia(item, isEvent = false) {
 }
 function inquiry(title=''){ $('#media-dialog').close();$('#inquiry').showModal();if(title)$('[name=message]').value=`Hi! I’d like to hear about upcoming ${title} shoots.`; }
 function showSlide(index){heroIndex=index;const s=slides[index],v=$('.hero-media');v.pause();v.poster=`assets/${s.image}`;v.src=`assets/${s.video}`;v.setAttribute('aria-label',s.caption);$('#hero-title').innerHTML=s.title;$('#hero-eyebrow').textContent=s.eyebrow;$('#hero-caption').textContent=s.caption;$$('[data-slide]').forEach(b=>{b.classList.toggle('active',Number(b.dataset.slide)===index);b.setAttribute('aria-pressed',String(Number(b.dataset.slide)===index));});$('#video-toggle').textContent='▶';$('#video-toggle').setAttribute('aria-label','Play background video');if(!matchMedia('(prefers-reduced-motion: reduce)').matches)playHero();}
-document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+document.addEventListener('click',e=>{if(e.target.closest('[data-view-admission]'))$('#media-dialog').close();const b=e.target.closest('button');if(!b)return;
  if(b.matches('[data-inquire]')){inquiry();return;}
  if(b.matches('[data-close]')){b.closest('dialog').close();return;}
  if(b.matches('[data-save]')){const id=b.dataset.save;saved.has(id)?saved.delete(id):saved.add(id);try{localStorage.setItem('sw-saved',JSON.stringify([...saved]));}catch{notify('Browser storage unavailable. Saved for this visit.');}updateCount();if(route==='saved')renderEvents();else $$(`[data-save="${id}"]`).forEach(el=>{el.textContent=saved.has(id)?'♥':'♡';el.setAttribute('aria-pressed',String(saved.has(id)));el.setAttribute('aria-label',`${saved.has(id)?'Unsave':'Save'} ${events.find(x=>x.id===id).title}`);});notify(saved.has(id)?'Added to your saved shoots':'Removed from saved shoots');}

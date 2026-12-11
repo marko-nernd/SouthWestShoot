@@ -68,3 +68,8 @@
 .password-strength meter::-webkit-meter-bar { background: #343c37; border: 0; border-radius: 0; }
 .password-strength meter::-webkit-meter-optimum-value { background: var(--orange); }
 .password-strength meter::-moz-meter-bar { background: var(--orange); }
+
+.location-picker { position: relative; min-width: 0; }
+.location-options { position: absolute; z-index: 5; inset: 100% 0 auto; max-height: 240px; overflow: auto; border: 1px solid #616662; background: #1c2223; }
+.location-options button { display: block; width: 100%; padding: 9px 12px; border: 0; background: transparent; text-align: left; }
+.location-options button:hover, .location-options button[aria-selected=true] { background: var(--orange); color: var(--ink); }

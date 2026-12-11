@@ -6,7 +6,7 @@
     "dev": "node --env-file-if-exists=.env.local --watch server.mjs --dev",
     "build": "npm run check",
     "start": "node --env-file-if-exists=.env.local server.mjs",
-    "check": "node --check server.mjs && node --check lib/api.mjs && node --check lib/store.mjs && node --check lib/postgres-store.mjs && node --check lib/payments.mjs && node --check lib/mail.mjs && node --check lib/email-templates.mjs && node --check public/app.js && node --check public/image-editor.js && node --check public/account.js",
+    "check": "node --check server.mjs && node --check lib/api.mjs && node --check lib/locations.mjs && node --check lib/store.mjs && node --check lib/postgres-store.mjs && node --check lib/payments.mjs && node --check lib/mail.mjs && node --check lib/email-templates.mjs && node --check public/app.js && node --check public/image-editor.js && node --check public/location-picker.js && node --check public/account.js",
     "test": "node --test tests/*.test.mjs"
   },
   "engines": {

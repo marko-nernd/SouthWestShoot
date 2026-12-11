@@ -25,8 +25,8 @@ function partners() {return `<div class="partners"><span>IN GOOD COMPANY</span><
 const escapeHTML=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const asset=v=>v?.startsWith('/')?v:'assets/'+v;
 let siteSettings={headline:'Create something',accent:'out here.',intro:'Bring your camera. Bring your ideas. Find your people in the Southwest.',communityTitle:'Less scrolling.',communityAccent:'More creating.',communityCopy:'A place for models and photographers to meet, make work, and build something together.',contactEmail:'southwestshoot@gmail.com'};
-let priceRole=null;
-async function loadPublic(){const data=await api('/api/public');events=data.events;priceRole=data.priceRole;siteSettings=data.settings;slides[0].title=escapeHTML(siteSettings.headline)+'<br><em>'+escapeHTML(siteSettings.accent)+'</em>';}
+let priceRole=null,sitePaymentsEnabled=false;
+async function loadPublic(){const data=await api('/api/public');events=data.events;priceRole=data.priceRole;sitePaymentsEnabled=data.paymentsEnabled;siteSettings=data.settings;slides[0].title=escapeHTML(siteSettings.headline)+'<br><em>'+escapeHTML(siteSettings.accent)+'</em>';}
 const usd = new Intl.NumberFormat('en-US', {style:'currency',currency:'USD'});
 const formatPrice = cents => usd.format(Number(cents)/100);
 const eventDate=e=>e.startsAt?new Intl.DateTimeFormat('en-US',{dateStyle:'medium',timeStyle:'short',timeZone:'America/Phoenix'}).format(new Date(e.startsAt))+' AZ':e.year;
@@ -112,7 +112,7 @@ function openMedia(item, isEvent = false) {
   </div>
   <div class="shoot-dialog-details">
    <p>${escapeHTML(item.description)}</p>
-   ${open ? `${shootAvailability(item)}<p>Approval required.</p>
+   ${open ? `${shootAvailability(item)}<p>Approved members can book instantly. Paid spots are confirmed after checkout.</p>
    ${shootAdmission(item)}${confirmedModelCircles(item)}` : '<p>Past event. Dates and prices on this flyer are historical.</p>'}
   </div>${mediaMarkup}`;
  } else {
@@ -144,6 +144,6 @@ $('#year').textContent=new Date().getFullYear();
 window.addEventListener('DOMContentLoaded',async()=>{try{await Promise.all([loadPublic(),loadSession()]);}catch{notify('Unable to connect. Account features need the Node.js server.');}render();
  if(new URLSearchParams(location.search).get('checkout')==='returned'){
   history.replaceState(null,'',location.pathname+location.hash);
-  notify('Checkout complete. Refresh your requests if the payment is still processing.');
+  notify('Waiting for Stripe confirmation. Refresh shortly if your booking still shows as pending.');
  }
 },{once:true});

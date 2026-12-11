@@ -81,7 +81,7 @@ test('shoot prices are scoped to the signed-in role and new categories are saved
  }
 });
 test('approval exposes only opted-in public profile fields, without email or credentials',async()=>{for(const uid of [modelId,photoId])assert.equal((await call('/api/admin/users/'+uid,'PATCH',{status:'approved'},admin)).status,200);model=await login('model@example.test');photographer=await login('photo@example.test');const result=await call('/api/profile','PATCH',{name:'Test Model',published:true,avatar:upload,portfolio:[upload]},model);assert.equal(result.status,200);const r=await call('/api/members');assert.equal(r.data.members.length,1);assert.equal(r.data.members[0].email,undefined);assert.equal(r.data.members[0].password,undefined);assert.equal((await fetch(base+'/media/'+upload)).status,200);});
-test('attendance requests are unique, owned by the member, and capacity enforced under concurrent decisions',async()=>{let r=await call('/api/requests','POST',{eventId:shoot,note:'Model note'},model);assert.equal(r.status,201);assert.equal((await call('/api/requests','POST',{eventId:shoot},model)).status,400);assert.equal((await call('/api/requests','POST',{eventId:shoot},photographer)).status,201);const mr=(await call('/api/my-requests','GET',undefined,model)).data.requests[0],pr=(await call('/api/my-requests','GET',undefined,photographer)).data.requests[0];assert.equal(mr.admissionCents,0);assert.equal(pr.admissionCents,3200);assert.ok(!Object.hasOwn(mr.event,'photographerPriceCents'));assert.ok(!Object.hasOwn(pr.event,'modelPriceCents'));assert.equal((await call('/api/requests/'+mr.id,'PATCH',{},photographer)).status,404);const decisions=await Promise.all([mr,pr].map(r=>call('/api/admin/requests/'+r.id,'PATCH',{status:'approved'},admin)));assert.equal(decisions.filter(r=>r.status===200).length,1);assert.ok(decisions.some(r=>[400,409].includes(r.status)));assert.equal((await call('/api/public')).data.events.find(e=>e.id===shoot).availability.remaining,0);});
+test('attendance requests are unique, owned by the member, and capacity enforced under concurrent decisions',async()=>{const now=new Date().toISOString();for(const uid of [modelId,photoId])await app.store.run('INSERT INTO requests VALUES(?,?,?,?,?,?,?)',id(),shoot,uid,'pending','',now,now);assert.equal((await call('/api/requests','POST',{eventId:shoot},model)).status,400);const mr=(await call('/api/my-requests','GET',undefined,model)).data.requests[0],pr=(await call('/api/my-requests','GET',undefined,photographer)).data.requests[0];assert.equal(mr.admissionCents,0);assert.equal(pr.admissionCents,3200);assert.ok(!Object.hasOwn(mr.event,'photographerPriceCents'));assert.ok(!Object.hasOwn(pr.event,'modelPriceCents'));assert.equal((await call('/api/requests/'+mr.id,'PATCH',{},photographer)).status,404);const decisions=await Promise.all([mr,pr].map(r=>call('/api/admin/requests/'+r.id,'PATCH',{status:'approved'},admin)));assert.equal(decisions.filter(r=>r.status===200).length,1);assert.ok(decisions.some(r=>[400,409].includes(r.status)));assert.equal((await call('/api/public')).data.events.find(e=>e.id===shoot).availability.remaining,0);});
 test('role limits control approvals and public availability only counts down below six',async()=>{
  const payload={title:'Role limits',status:'published',startsAt:'2099-01-01T10:00:00-07:00',location:'Phoenix',image:'/assets/hero.jpg',modelSpots:1,photographerSpots:6};
  const created=await call('/api/admin/events','POST',payload,admin);
@@ -94,7 +94,7 @@ test('role limits control approvals and public availability only counts down bel
  const hash=await hashPassword(password);
  await app.store.run("INSERT INTO users(id,email,name,role,password,status,created) VALUES(?,?,?,'model',?,'approved',?)",otherModel,'other-model@example.test','Other model',hash,now);
  const alternate=await login('other-model@example.test');
- for(const session of [model,photographer,alternate])assert.equal((await call('/api/requests','POST',{eventId},session)).status,201);
+ for(const uid of [modelId,photoId,otherModel])await app.store.run('INSERT INTO requests VALUES(?,?,?,?,?,?,?)',id(),eventId,uid,'pending','',now,now);
  const request=async session=>(await call('/api/my-requests','GET',undefined,session)).data.requests.find(r=>r.event_id===eventId);
  const approve=async session=>call('/api/admin/requests/'+(await request(session)).id,'PATCH',{status:'approved'},admin);
  assert.equal((await approve(model)).status,200);
@@ -139,7 +139,9 @@ test('six live paid models unlock public circles, with private profiles anonymiz
 test('paid attendance approval emails an invoice QR and preserves the price for the owner',async()=>{
  const payload={title:'Private invoice test',status:'published',startsAt:'2099-06-01T10:00:00-07:00',location:'Phoenix',image:'/assets/hero.jpg',modelSpots:4,photographerSpots:4,photographerPriceCents:3500};
  const event=(await call('/api/admin/events','POST',payload,admin)).data.event;
- assert.equal((await call('/api/requests','POST',{eventId:event.id},photographer)).status,201);
+ assert.equal((await call('/api/requests','POST',{eventId:event.id},photographer)).status,503);
+ const now=new Date().toISOString();
+ await app.store.run('INSERT INTO requests VALUES(?,?,?,?,?,?,?)',id(),event.id,photoId,'pending','',now,now);
  const request=(await call('/api/my-requests','GET',undefined,photographer)).data.requests.find(row=>row.event_id===event.id);
  const invoiceRoute='/api/my-requests/'+request.id;
  const decide=status=>call('/api/admin/requests/'+request.id,'PATCH',{status},admin);
@@ -163,6 +165,17 @@ test('paid attendance approval emails an invoice QR and preserves the price for 
  assert.equal(owned.data.request.status,'approved');
  assert.equal((await decide('declined')).status,200);
  assert.ok(outgoing.some(message=>message.subject==='Your Southwest Shoot request was declined'&&message.text.includes(request.id)));
+});
+test('free bookings confirm immediately and cannot exceed the role limit',async()=>{
+ const event=(await call('/api/admin/events','POST',{title:'Free booking',status:'published',startsAt:'2099-05-15',location:'Phoenix',image:'/assets/hero.jpg',modelSpots:1,photographerSpots:0},admin)).data.event;
+ const booked=await call('/api/requests','POST',{eventId:event.id},model);
+ assert.equal(booked.status,201);
+ assert.equal(booked.data.status,'approved');
+ assert.equal(booked.data.url,undefined);
+ const {data}=await call('/api/my-requests/'+booked.data.requestId,'GET',undefined,model);
+ assert.equal(data.request.status,'approved');
+ assert.equal(data.request.payment,undefined);
+ assert.equal((await call('/api/requests','POST',{eventId:event.id},photographer)).status,400);
 });
 test('unpublishing a profile immediately hides its images and suspending revokes sessions',async()=>{assert.equal((await call('/api/profile','PATCH',{name:'Test Model',published:false,avatar:upload,portfolio:[upload]},model)).status,200);assert.equal((await fetch(base+'/media/'+upload)).status,404);assert.ok(!(await call('/api/members')).data.members.some(member=>member.id===modelId));assert.equal((await call('/api/admin/users/'+modelId,'PATCH',{status:'suspended'},admin)).status,200);assert.equal((await call('/api/me','GET',undefined,model)).data.user,null);assert.equal((await call('/api/login','POST',{email:'model@example.test',password})).status,403);});
 test('password reset links expire, work once, and invalidate sessions',async()=>{const r=await call('/api/admin/reset/'+photoId,'POST',{},admin);assert.equal(r.status,200);let token=r.data.path.split('/')[1];await app.store.run('UPDATE resets SET expires=0 WHERE user_id=?',photoId);assert.equal((await call('/api/reset-password','POST',{token,password:'Reset123'})).status,400);token=(await call('/api/admin/reset/'+photoId,'POST',{},admin)).data.path.split('/')[1];assert.equal((await call('/api/reset-password','POST',{token,password:'Seven77'})).status,400);assert.equal((await call('/api/reset-password','POST',{token,password:'Reset123'})).status,200);assert.equal((await call('/api/reset-password','POST',{token,password})).status,400);assert.equal((await call('/api/me','GET',undefined,photographer)).data.user,null);assert.equal((await call('/api/login','POST',{email:'photo@example.test',password})).status,401);assert.equal((await call('/api/login','POST',{email:'photo@example.test',password:'Reset123'})).status,200);});
@@ -223,7 +236,7 @@ test('admin can list and edit members without exposing private fields or changin
  assert.equal((await call(route,'PATCH',{name:'Unauthorized',email:'member-edit@example.test'},signup.cookie)).status,403);
  const code=outgoing.findLast(message=>message.to.address==='member-edit@example.test'&&message.subject==='Verify your Southwest Shoot email address').text.match(/#verify-email\/([a-f0-9]+)/)[1];
  assert.equal((await call('/api/verify-email','POST',{token:code})).status,200);
- const form={name:'Updated member',email:'member-edit-new@example.test',role:'photographer',bio:'Updated bio',location:'Phoenix'};
+ const form={name:'Updated member',email:'member-edit-new@example.test',role:'photographer',bio:'Updated bio',location:'Phoenix, AZ'};
  assert.equal((await call(route,'PATCH',{...form,role:'admin'},admin)).status,400);
  assert.equal((await call(route,'PATCH',{...form,email:'admin@example.test'},admin)).status,409);
  assert.equal((await call(route,'PATCH',form,admin)).status,200);
@@ -299,7 +312,7 @@ test('existing profile names, measurements and social links survive the profile 
  const signup=await call('/api/signup','POST',{name:'Legacy Model',email:'old-profile-fields@example.test',role:'model',password,published:false});
  const old={height:'178 cm',measurements:'Custom sizing',specialties:'Glamour, Creative Portraits',instagram:'https://instagram.com/old.model/',experience:5};
  await app.store.run('UPDATE users SET profile=? WHERE id=?',JSON.stringify(old),signup.data.user.id);
- const result=await call('/api/profile','PATCH',{location:'Phoenix',heightFeet:'',heightInches:'',bustInches:'',waistInches:'',hipsInches:''},signup.cookie);
+ const result=await call('/api/profile','PATCH',{location:'Phoenix, AZ',heightFeet:'',heightInches:'',bustInches:'',waistInches:'',hipsInches:''},signup.cookie);
  assert.equal(result.status,200);
  const p=result.data.user.profile;
  assert.equal(p.firstName,'Legacy');
@@ -309,5 +322,19 @@ test('existing profile names, measurements and social links survive the profile 
  assert.deepEqual(p.specialtyList,['Glamour','Creative Portraits']);
  assert.equal(p.instagramHandle,'old.model');
  assert.ok(!Object.hasOwn(p,'experience'));
+});
+test('location suggestions rank large metros and validate member city selections',async()=>{
+ const popular=(await call('/api/locations')).data.locations;
+ assert.deepEqual(popular.slice(0,4),['New York, NY','Los Angeles, CA','Chicago, IL','Dallas, TX']);
+ assert.deepEqual((await call('/api/locations?q=phoenix%2C%20ari')).data.locations,['Phoenix, AZ']);
+ assert.ok((await call('/api/locations?q=Andover%2C%20MA')).data.locations.includes('Andover, MA'));
+ const uid=id(),address='location-fixture@example.test';
+ await app.store.run("INSERT INTO users(id,email,name,role,password,created) VALUES(?,?,?,'model',?,?)",uid,address,'City Model',await hashPassword(password),new Date().toISOString());
+ const session=await login(address);
+ assert.equal((await call('/api/profile','PATCH',{location:'invented city, TX'},session)).status,400);
+ const saved=await call('/api/profile','PATCH',{location:'phoenix az'},session);
+ assert.equal(saved.data.user.profile.location,'Phoenix, AZ');
+ const changed=await call('/api/admin/members/'+uid,'PATCH',{name:'City Model',email:address,location:'Elsewhere'},admin);
+ assert.equal(changed.status,400);
 });
 test('admin website changes persist and logout invalidates its session',async()=>{const settings=(await call('/api/public')).data.settings;assert.equal((await call('/api/admin/settings','PATCH',{...settings,headline:'Updated test headline'},admin)).status,200);assert.equal((await call('/api/public')).data.settings.headline,'Updated test headline');assert.equal((await call('/api/logout','POST',{},admin)).status,200);assert.equal((await call('/api/admin/overview','GET',undefined,admin)).status,401);});

@@ -27,7 +27,7 @@ test('approved paid shoot checkout, signed reconciliation and out-of-order refun
  const base='http://127.0.0.1:'+server.address().port;
  const now=new Date().toISOString();
  const hash=await hashPassword('Test only fixture password');
- for(const [id,role] of [['member','model'],['photographer','photographer'],['admin','admin']]){
+ for(const [id,role] of [['member','model'],['second-model','model'],['photographer','photographer'],['admin','admin']]){
   await store.run("INSERT INTO users(id,email,name,role,password,status,created) VALUES(?,?,?,?,?,'approved',?)",id,id+'@example.test',id,role,hash,now);
  }
  await store.run('INSERT INTO events VALUES(?,?)','paid-shoot',JSON.stringify({
@@ -80,4 +80,46 @@ test('approved paid shoot checkout, signed reconciliation and out-of-order refun
  assert.equal(created.line_items[0].price_data.unit_amount,4750);
  assert.match(created.success_url,/#invoice\/photo-apply$/);
  assert.equal((await store.one('SELECT amount_cents FROM event_payments WHERE request_id=?','apply')).amount_cents,2500);
+
+ await t.test('checkout holds a role spot and only the matching Stripe payment confirms it',async()=>{
+  await store.run('INSERT INTO events VALUES(?,?)','direct-booking',JSON.stringify({
+   id:'direct-booking',title:'Direct booking',status:'published',startsAt:'2099-01-01',capacity:2,modelSpots:1,photographerSpots:1,modelPriceCents:2600,photographerPriceCents:4900
+  }));
+  const secondModel=await login('second-model');
+  const book=cookie=>post('/api/requests',{eventId:'direct-booking'},cookie);
+  const getRequest=(id,cookie)=>fetch(base+'/api/my-requests/'+id,{headers:{Cookie:cookie}}).then(response=>response.json()).then(data=>data.request);
+  session.id='cs_test_first_reservation';
+  const first=await book(member);
+  assert.equal(first.status,201);
+  const reservation=await first.json();
+  assert.equal(reservation.url,checkoutUrl);
+  assert.equal(created.line_items[0].price_data.unit_amount,2600);
+  assert.ok(created.expires_at>Date.now()/1000+30*60);
+  const expiry={id:session.id,metadata:created.metadata};
+  const pending=await getRequest(reservation.requestId,member);
+  assert.equal(pending.status,'pending');
+  assert.equal(pending.automatic,true);
+  assert.equal((await book(secondModel)).status,400);
+  const blockedAdmin=await fetch(base+'/api/admin/requests/'+reservation.requestId,{method:'PATCH',headers:{Cookie:admin,Origin:origin,'Content-Type':'application/json','X-SW-Request':'1'},body:JSON.stringify({status:'approved'})});
+  assert.equal(blockedAdmin.status,409);
+  session.id='cs_test_direct_photographer';
+  assert.equal((await book(photographer)).status,201);
+  assert.equal(created.line_items[0].price_data.unit_amount,4900);
+  assert.equal((await webhook('checkout.session.expired',expiry)).status,200);
+  assert.equal((await getRequest(reservation.requestId,member)).payment.status,'expired');
+  session.id='cs_test_second_reservation';
+  const second=await (await book(secondModel)).json();
+  assert.equal(second.url,checkoutUrl);
+  const paid={id:session.id,metadata:created.metadata,payment_status:'paid',currency:'usd',amount_total:2600,payment_intent:'pi_test_direct'};
+  assert.equal((await webhook('checkout.session.completed',{...paid,amount_total:1})).status,200);
+  assert.equal((await getRequest(second.requestId,secondModel)).status,'pending');
+  assert.equal((await webhook('checkout.session.completed',paid)).status,200);
+  assert.equal((await webhook('checkout.session.completed',paid)).status,200);
+  assert.equal((await getRequest(second.requestId,secondModel)).status,'approved');
+  assert.equal((await getRequest(second.requestId,secondModel)).payment.status,'paid');
+  assert.equal((await book(member)).status,400);
+  const audit=await store.all("SELECT * FROM audit WHERE action='attendance.payment-confirmed' AND detail=?",second.requestId);
+  assert.equal(audit.length,1);
+ });
+
 });

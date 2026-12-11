@@ -87,13 +87,15 @@ Account recovery (including admin recovery):
 node --env-file=.env.local scripts/reset-account.mjs --email owner@example.com --output /absolute/private/path/reset-access.txt
 ```
 
-Email delivery is not connected. Reset links must be privately supplied by the administrator. Member approval does not verify email or identity documents.
+Members can request an emailed reset link when SMTP is configured. Admins can also generate a reset link. Member approval and email verification are separate actions.
 
 ## Stripe event payments
 
-Set a USD admission price in **Admin → Manage shoots**. An approved attendance
-request reserves a place. The member can open Stripe Checkout from **My shoot
-requests**. Free shoots retain the approval-only flow.
+Set a USD admission price in **Admin → Manage shoots**. An approved member can
+book directly from The Shoots page. Paid bookings hold a spot for Stripe
+Checkout and confirm after Stripe reports payment. The expiration webhook
+releases unpaid holds. Free bookings confirm immediately. Previously approved
+requests can still pay from **My shoot requests**.
 
 Set `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` in the hosting environment.
 Use a Stripe test key and a test-mode webhook for the first run. Use
@@ -104,7 +106,7 @@ Create a Stripe snapshot webhook at
 `https://<your-app-host>/api/billing/webhook` and subscribe to
 `checkout.session.completed`, `checkout.session.expired`, and `charge.refunded`.
 Use that endpoint's signing secret. Stripe's signed events update the
-payment ledger. A return from Checkout alone does not mark a request paid.
+payment ledger and confirm direct bookings. A return from Checkout alone does not mark a request paid.
 
 **Admin → Payments** shows amounts, checkout status, and refunds. Issue refunds
 in Stripe using the payment link. A request with an open checkout or an
@@ -126,3 +128,12 @@ TEST_DATABASE_URL=postgresql://USER:PASSWORD@HOST:5432/disposable_test npm test
 ```
 
 Original media provenance is in `asset-sources.json`. The WordPress archive and local account data remain outside this repository.
+
+## Profile locations
+
+The bundled U.S. city and town picker uses the [2026 Census Gazetteer places
+and legal county subdivisions](https://www.census.gov/geographies/reference-files/time-series/geo/gazetteer-files.2026.html),
+ordered using [2025 city and town](https://www.census.gov/data/datasets/time-series/demo/popest/2020s-total-cities-and-towns.html)
+and [metro population estimates](https://www.census.gov/data/datasets/time-series/demo/popest/2020s-total-metro-and-micro-statistical-areas.html).
+Regenerate the index with `scripts/build-us-locations.py` and the national ZIP
+and CSV files from those sources. Event venues remain free-form.

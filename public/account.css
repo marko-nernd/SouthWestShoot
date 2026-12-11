@@ -14,3 +14,34 @@
  .shoot-day-row { grid-template-columns: repeat(2,minmax(0,1fr)); }
  .shoot-day-row > :first-child { grid-column: 1/-1; }
 }
+
+.member-filters { margin-bottom: 22px; }
+.member-list-heading, .member-review summary {
+ display: grid;
+ grid-template-columns: minmax(120px,1.3fr) minmax(86px,.65fr) minmax(120px,1.4fr) auto 45px;
+ align-items: center;
+ gap: 12px;
+}
+.member-list-heading { padding-bottom: 10px; color: var(--muted); font-size: .78rem; border-bottom: 1px solid var(--line); }
+.member-review summary { list-style: none; }
+.member-review summary::-webkit-details-marker { display: none; }
+.member-review summary .member-avatar { width: 40px; height: 40px; aspect-ratio: 1; flex: 0 0 40px; font-size: 15px; }
+.member-summary-person { display: flex; gap: 9px; align-items: center; }
+.member-summary-person strong, .member-summary-email { overflow-wrap: anywhere; }
+.member-summary-email, .member-summary-role, .member-summary-edit { font-size: .88rem; }
+.member-summary-edit { color: var(--orange); justify-self: end; }
+.member-review-content .platform-form { margin-top: 0; }
+.email-template { border-top: 1px solid var(--line); }
+.email-template summary { cursor: pointer; padding: 16px 0; font-weight: 700; }
+.email-template summary span { margin-left: 8px; color: var(--muted); font-size: .8rem; font-weight: 400; }
+.email-template form { margin: 0 0 22px; }
+.email-template textarea { min-height: 140px; }
+.email-template code { display: inline-block; margin: 0 4px; color: var(--paper); }
+@media(max-width:900px) {
+ .member-list-heading { display: none; }
+ .member-review summary { grid-template-columns: minmax(0,1fr) auto auto; gap: 8px 12px; }
+ .member-summary-role { grid-column: 1; grid-row: 2; }
+ .member-summary-email { grid-column: 1/-1; grid-row: 3; }
+ .member-review summary > .status { grid-column: 2; grid-row: 1; }
+ .member-summary-edit { grid-column: 3; grid-row: 1; }
+}

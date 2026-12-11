@@ -13,6 +13,7 @@ test('approved paid shoot checkout, signed reconciliation and out-of-order refun
  const origin='http://localhost:3000', stripeKey='sk_test_fixture', secret='whsec_fixture';
  const stripeSdk=new Stripe(stripeKey);
  let created, calls=0, connectionError;
+ const publishableKey='pk_test_fixture';
  const checkoutUrl='https://checkout.stripe.com/c/pay/test';
  const session={id:'cs_test_fixture',url:checkoutUrl,status:'open'};
  const stripe={webhooks:stripeSdk.webhooks,accounts:{retrieve:async()=>{
@@ -20,10 +21,11 @@ test('approved paid shoot checkout, signed reconciliation and out-of-order refun
   return {id:'acct_fixture',business_profile:{name:'Test business'}};
  }},checkout:{sessions:{
   list:async()=>{if(connectionError)throw connectionError;return {data:[]};},
-  create:async(input)=>{created=input;calls++;return session;},
-  retrieve:async()=>session
+  create:async(input)=>{created=input;calls++;return checkoutSession();},
+  retrieve:async()=>checkoutSession()
  }}};
- const {server,store}=await createApp({dataDir:directory,origin,paymentOptions:{stripeKey,webhookSecret:secret,stripe}});
+ const checkoutSession=()=>created?.ui_mode==='embedded_page'?{...session,url:null,client_secret:'fixture_client_secret'}:session;
+ const {server,store}=await createApp({dataDir:directory,origin,paymentOptions:{stripeKey,publishableKey,webhookSecret:secret,stripe}});
  t.after(async()=>{
   await new Promise(resolve=>server.close(resolve));
   await rm(directory,{recursive:true,force:true});
@@ -48,8 +50,8 @@ test('approved paid shoot checkout, signed reconciliation and out-of-order refun
  const start=()=>post('/api/billing/checkout',{requestId:'apply',amount:1},member);
  assert.equal((await start()).status,404);
  await store.run("UPDATE requests SET status='approved' WHERE id=?",'apply');
- assert.equal((await(await start()).json()).url,checkoutUrl);
- assert.equal((await(await start()).json()).url,checkoutUrl);
+ assert.equal((await(await start()).json()).clientSecret,'fixture_client_secret');
+ assert.equal((await(await start()).json()).clientSecret,'fixture_client_secret');
  assert.equal(calls,1);
  assert.equal(created.line_items[0].price_data.unit_amount,2500);
  const webhook=(type,object,valid=true)=>{
@@ -92,7 +94,7 @@ test('approved paid shoot checkout, signed reconciliation and out-of-order refun
  const result=await post('/api/billing/checkout',{requestId:'photo-apply',amount:1},photographer);
  assert.equal(result.status,200);
  assert.equal(created.line_items[0].price_data.unit_amount,4750);
- assert.match(created.success_url,/#invoice\/photo-apply$/);
+ assert.match(created.return_url,/#invoice\/photo-apply$/);
  assert.equal((await store.one('SELECT amount_cents FROM event_payments WHERE request_id=?','apply')).amount_cents,2500);
 
  await t.test('checkout holds a role spot and only the matching Stripe payment confirms it',async()=>{
@@ -106,7 +108,7 @@ test('approved paid shoot checkout, signed reconciliation and out-of-order refun
   const first=await book(member);
   assert.equal(first.status,201);
   const reservation=await first.json();
-  assert.equal(reservation.url,checkoutUrl);
+  assert.equal(reservation.clientSecret,'fixture_client_secret');
   assert.deepEqual(created.line_items.map(item=>item.price_data.unit_amount),[2600,250]);
   assert.ok(created.expires_at>Date.now()/1000+30*60);
   const expiry={id:session.id,metadata:created.metadata};
@@ -123,7 +125,7 @@ test('approved paid shoot checkout, signed reconciliation and out-of-order refun
   assert.equal((await getRequest(reservation.requestId,member)).payment.status,'expired');
   session.id='cs_test_second_reservation';
   const second=await (await book(secondModel)).json();
-  assert.equal(second.url,checkoutUrl);
+  assert.equal(second.clientSecret,'fixture_client_secret');
   const paid={id:session.id,metadata:created.metadata,payment_status:'paid',currency:'usd',amount_total:2850,payment_intent:'pi_test_direct'};
   assert.equal((await webhook('checkout.session.completed',{...paid,amount_total:1})).status,200);
   assert.equal((await getRequest(second.requestId,secondModel)).status,'pending');
@@ -188,7 +190,7 @@ test('a secret key alone can verify checkout without trusting the browser return
   },
   async retrieve(id){return {...sessions.get(id)};}
  }}};
- const {server,store}=await createApp({dataDir:directory,origin,paymentOptions:{stripeKey,stripe,webhookSecret:''}});
+ const {server,store}=await createApp({dataDir:directory,origin,paymentOptions:{stripeKey,publishableKey:'pk_test_fixture',stripe,webhookSecret:''}});
  t.after(async()=>{await new Promise(resolve=>server.close(resolve));await rm(directory,{recursive:true,force:true});});
  await new Promise((resolve,reject)=>server.once('error',reject).listen(0,'127.0.0.1',resolve));
  const base='http://127.0.0.1:'+server.address().port,now=new Date().toISOString(),password='Fixture passphrase';
@@ -203,7 +205,7 @@ test('a secret key alone can verify checkout without trusting the browser return
  assert.equal(publicStatus.paymentsTestMode,true);
  assert.equal((await post('/api/billing/webhook',{})).status,503);
  const booking=await (await post('/api/requests',{eventId:'checkout-test'},owner)).json();
- assert.ok(booking.url);
+ assert.ok(booking.clientSecret);
  const endpoint=base+'/api/my-requests/'+booking.requestId;
  const show=async()=>(await (await fetch(endpoint,{headers:{Cookie:owner}})).json()).request;
  assert.equal((await fetch(endpoint,{headers:{Cookie:alternate}})).status,404);
@@ -216,7 +218,7 @@ test('a secret key alone can verify checkout without trusting the browser return
  assert.equal((await show()).status,'approved');
  assert.equal((await store.all("SELECT 1 FROM audit WHERE action='attendance.payment-confirmed' AND detail=?",booking.requestId)).length,1);
  const other=await (await post('/api/requests',{eventId:'checkout-test'},alternate)).json();
- assert.ok(other.url);
+ assert.ok(other.clientSecret);
  const provider=createPayments(store,{origin,stripeKey,stripe});
  assert.deepEqual(await provider.pendingCheckouts(),[other.requestId]);
  await provider.refresh(other.requestId);

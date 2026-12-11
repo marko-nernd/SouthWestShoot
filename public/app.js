@@ -78,7 +78,12 @@ function shootAdmission(event) {
   return `<p>Photographers <strong>${admissionLabel(admissionPrice(event, 'photographer'))}</strong> · Models <strong>${admissionLabel(admissionPrice(event, 'model'))}</strong></p>`;
  }
  if (!Number.isInteger(event.admissionCents)) return '<p>Admission pricing is temporarily unavailable.</p>';
- return `<p>${roleLabel(currentUser.role)} admission <strong>${admissionLabel(event.admissionCents)}</strong></p>${event.admissionCents ? `<p>Service fee ${formatPrice(shootServiceFee)} · Total ${formatPrice(event.admissionCents+shootServiceFee)}</p>` : ''}`;
+ const admission=event.admissionCents;
+ return `<dl class="shoot-price">
+  <div class="shoot-price-admission"><dt>${roleLabel(currentUser.role)} admission</dt><dd>${admissionLabel(admission)}</dd></div>
+  ${admission?`<div><dt>Service fee</dt><dd>${formatPrice(shootServiceFee)}</dd></div>
+  <div class="shoot-price-total"><dt>Total</dt><dd>${formatPrice(admission+shootServiceFee)}</dd></div>`:''}
+ </dl>`;
 }
 const eventDateMarkup = event => event.startsAt
  ? `<time datetime="${escapeHTML(event.startsAt)}">${escapeHTML(eventDate(event))}</time>`

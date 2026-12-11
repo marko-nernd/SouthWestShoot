@@ -159,7 +159,7 @@ function checkoutPage(request) {
  return page('Complete your <em>booking.</em>','CHECKOUT',`<section class="booking-checkout">
   <div class="work-panel booking-summary"><p class="eyebrow">YOUR RESERVATION</p><h2>${esc(event.title)}</h2>
    <div>${eventScheduleMarkup(event)}</div>${event.location?`<p>${esc(event.location)}</p>`:''}
-   <dl><div><dt>${esc(roleLabel(currentUser.role))} admission</dt><dd>${formatPrice(total-fee)}</dd></div>
+   <dl><div class="booking-admission"><dt>${esc(roleLabel(currentUser.role))} admission</dt><dd>${formatPrice(total-fee)}</dd></div>
    ${fee?`<div><dt>Service fee</dt><dd>${formatPrice(fee)}</dd></div>`:''}
    <div class="booking-total"><dt>Total</dt><dd>${formatPrice(total)} USD</dd></div></dl>
    <p>${request.automatic?'Your spot is held during checkout and confirmed when payment succeeds.':'Your booking is awaiting payment.'}</p>
@@ -179,15 +179,7 @@ async function mountBookingCheckout(requestId,hash) {
  try{
   const checkout=await api('/api/billing/checkout','POST',{requestId});
   if(!target.isConnected)return;
-  if(checkout.url){
-   status.textContent='Pay securely on Stripe. You’ll return here to see your confirmation.';
-   const link=document.createElement('a');
-   link.href=checkout.url;
-   link.className='button';
-   link.textContent='Continue to secure payment ↗';
-   target.replaceChildren(link);
-   return;
-  }
+  if(!checkout.publishableKey||!checkout.clientSecret)throw new Error('On-site checkout is temporarily unavailable.');
   const Stripe=await loadStripeJs();
   if(!target.isConnected)return;
   const embedded=await Stripe(checkout.publishableKey).initEmbeddedCheckout({

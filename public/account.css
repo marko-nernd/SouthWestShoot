@@ -144,3 +144,6 @@
 .checkout-config { margin: 12px 0; }
 .checkout-config summary { cursor: pointer; font-weight: 700; }
 .checkout-config form { max-width: 540px; margin-top: 8px; }
+.booking-summary .booking-admission dd { color: var(--orange); font-size: clamp(1.9rem, 5vw, 2.65rem); font-weight: 800; line-height: 1; }
+.booking-summary .booking-admission { align-items: baseline; }
+.booking-summary .booking-total { font-size: 1.15rem; }

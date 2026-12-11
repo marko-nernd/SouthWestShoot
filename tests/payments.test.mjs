@@ -27,7 +27,7 @@ test('approved paid shoot checkout, signed reconciliation and out-of-order refun
  const base='http://127.0.0.1:'+server.address().port;
  const now=new Date().toISOString();
  const hash=await hashPassword('Test only fixture password');
- for(const [id,role] of [['member','model'],['admin','admin']]){
+ for(const [id,role] of [['member','model'],['photographer','photographer'],['admin','admin']]){
   await store.run("INSERT INTO users(id,email,name,role,password,status,created) VALUES(?,?,?,?,?,'approved',?)",id,id+'@example.test',id,role,hash,now);
  }
  await store.run('INSERT INTO events VALUES(?,?)','paid-shoot',JSON.stringify({
@@ -65,4 +65,16 @@ test('approved paid shoot checkout, signed reconciliation and out-of-order refun
  assert.equal(ledger.transactions.length,1);
  assert.equal(ledger.transactions[0].status,'paid');
  assert.equal(ledger.transactions[0].refunded_cents,2500);
+
+ const event=JSON.parse((await store.one('SELECT data FROM events WHERE id=?','paid-shoot')).data);
+ await store.run('UPDATE events SET data=? WHERE id=?',JSON.stringify({
+  ...event,photographerPriceCents:4750,modelPriceCents:0
+ }),event.id);
+ await store.run('INSERT INTO requests VALUES(?,?,?,?,?,?,?)','photo-apply',event.id,'photographer','approved','',now,now);
+ session.id='cs_test_photographer';
+ const photographer=await login('photographer');
+ const result=await post('/api/billing/checkout',{requestId:'photo-apply',amount:1},photographer);
+ assert.equal(result.status,200);
+ assert.equal(created.line_items[0].price_data.unit_amount,4750);
+ assert.equal((await store.one('SELECT amount_cents FROM event_payments WHERE request_id=?','apply')).amount_cents,2500);
 });

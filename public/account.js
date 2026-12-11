@@ -96,7 +96,21 @@ async function refreshAccount(){await Promise.all([loadSession(),loadPublic()]);
 async function busyForm(form,fn){const button=$('button[type="submit"]',form)||$('button',form),message=$('.form-message',form);if(button.disabled)return;button.disabled=true;if(message)message.textContent='Saving…';try{await fn();}catch(e){if(message){message.textContent=e.message;message.classList.add('error-copy');}else notify(e.message);}finally{button.disabled=false;}}
 document.addEventListener('submit',e=>{const form=e.target;if(!form.matches('[data-form]'))return;e.preventDefault();busyForm(form,async()=>{
  const data=Object.fromEntries(new FormData(form)),kind=form.dataset.form;
- if(kind==='signup'||kind==='login'){const result=await api('/api/'+kind,'POST',data);currentUser=result.user;updateAccountHeader();location.hash=currentUser.role==='admin'?'admin':'dashboard';notify(kind==='signup'?'Account created. Your application is awaiting review.':'Welcome back.');}
+ if(kind==='signup'||kind==='login'){
+  const result=await api('/api/'+kind,'POST',data);
+  currentUser=result.user;
+  updateAccountHeader();
+  const workspace=currentUser.role==='admin'?'admin':'dashboard';
+  const activeHash=location.hash.slice(1);
+  if(activeHash.split('/')[0]===workspace){
+   // Signing in from a protected route keeps its URL, so no hashchange fires.
+   await renderAccountPage(activeHash);
+   main.focus({preventScroll:true});
+  }else{
+   location.hash=workspace;
+  }
+  notify(kind==='signup'?'Account created. Your application is awaiting review.':'Welcome back.');
+ }
  if(kind==='profile'){currentUser=(await api('/api/profile','PATCH',profilePayload(form))).user;notify('Profile saved.');$('.form-message',form).textContent='Your profile is saved.';updateAccountHeader();}
  if(kind==='password'){if(data.password!==data.confirm)throw new Error('New passwords do not match.');await api('/api/password','POST',data);await refreshAccount();notify('Password changed. Other sessions have been signed out.');render();}
  if(kind==='reset'){if(data.password!==data.confirm)throw new Error('Passwords do not match.');await api('/api/reset-password','POST',{token:form.dataset.token,password:data.password});currentUser=null;location.hash='login';notify('Password reset. Sign in with your new password.');}

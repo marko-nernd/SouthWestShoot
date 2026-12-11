@@ -12,10 +12,14 @@ test('approved paid shoot checkout, signed reconciliation and out-of-order refun
  const directory=await mkdtemp(join(tmpdir(),'sw-payments-'));
  const origin='http://localhost:3000', stripeKey='sk_test_fixture', secret='whsec_fixture';
  const stripeSdk=new Stripe(stripeKey);
- let created, calls=0;
+ let created, calls=0, connectionError;
  const checkoutUrl='https://checkout.stripe.com/c/pay/test';
  const session={id:'cs_test_fixture',url:checkoutUrl,status:'open'};
- const stripe={webhooks:stripeSdk.webhooks,checkout:{sessions:{
+ const stripe={webhooks:stripeSdk.webhooks,accounts:{retrieve:async()=>{
+  if(connectionError)throw connectionError;
+  return {id:'acct_fixture',business_profile:{name:'Test business'}};
+ }},checkout:{sessions:{
+  list:async()=>{if(connectionError)throw connectionError;return {data:[]};},
   create:async(input)=>{created=input;calls++;return session;},
   retrieve:async()=>session
  }}};
@@ -66,6 +70,15 @@ test('approved paid shoot checkout, signed reconciliation and out-of-order refun
  assert.equal(ledger.transactions.length,1);
  assert.equal(ledger.transactions[0].status,'paid');
  assert.equal(ledger.transactions[0].refunded_cents,2500);
+ const checkConnection=Cookie=>fetch(base+'/api/admin/payments/connection',{method:'POST',
+  headers:{Cookie,Origin:origin,'Content-Type':'application/json','X-SW-Request':'1'},body:'{}'});
+ assert.equal((await checkConnection(member)).status,403);
+ assert.deepEqual(await(await checkConnection(admin)).json(),{
+  status:'connected',testMode:true,checkoutReadable:true,accountId:'acct_fixture',accountName:'Test business'
+ });
+ connectionError=Object.assign(new Error('Do not expose '+stripeKey),{statusCode:401});
+ assert.deepEqual(await(await checkConnection(admin)).json(),{status:'rejected',testMode:true,checkoutReadable:false});
+
 
  const event=JSON.parse((await store.one('SELECT data FROM events WHERE id=?','paid-shoot')).data);
  await store.run('UPDATE events SET data=? WHERE id=?',JSON.stringify({

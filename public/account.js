@@ -138,6 +138,7 @@ function adminMedia({media,page,pages,total}) {
 function adminPayments(data) {
  const received = data.transactions.filter(payment => payment.status === 'paid');
  return `<section class="work-panel"><h2>Event payments</h2>${data.configured ? '' : '<p class="notice">Stripe setup is required to accept payments.</p>'}
+ ${data.configured?'<button class="quiet-button" data-check-stripe>Check Stripe connection</button><p class="panel-intro" data-stripe-result role="status"></p>':''}
  <p class="panel-intro">${data.transactions.length} payment records. Open a transaction in Stripe to issue a refund.</p>
  ${received.length ? `<p class="panel-intro">Net collected · Live ${formatPrice(netCollected(received, 1))} · Test ${formatPrice(netCollected(received, 0))}</p>` : ''}
  ${data.transactions.map(payment => {
@@ -507,6 +508,21 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)r
   location.assign(url);
  });
  if(b.matches('[data-logout]'))accountAction(b,async()=>{await api('/api/logout','POST',{});currentUser=null;priceRole=null;location.hash='home';updateAccountHeader();render();notify('Signed out.');});
+ if(b.matches('[data-check-stripe]'))accountAction(b,async()=>{
+  const output=$('[data-stripe-result]',b.parentElement);
+  output.textContent='Checking Stripe…';
+  try{
+   const status=await api('/api/admin/payments/connection','POST',{});
+   const messages={
+    connected:`Stripe accepted the ${status.testMode?'test':'live'} key. ${status.checkoutReadable?'Checkout read access verified.':'Checkout read access could not be verified.'}`,
+    rejected:'Stripe rejected the configured key.',
+    restricted:'Stripe denied access with the configured key.',
+    unreachable:'The app could not reach Stripe.',
+    unconfigured:'No Stripe key is configured.'
+   };
+   output.textContent=messages[status.status]+(status.accountId?` Account: ${status.accountName?status.accountName+' · ':''}${status.accountId}.`:'');
+  }catch(error){output.textContent=error.message;}
+ });
  if(b.matches('[data-status-user]'))accountAction(b,async()=>{await api('/api/admin/users/'+b.dataset.statusUser,'PATCH',{status:b.dataset.status});await renderAccountPage(location.hash.slice(1));notify('Member approved.');});
  if(b.matches('[data-request-decision]'))accountAction(b,async()=>{await api('/api/admin/requests/'+b.dataset.requestDecision,'PATCH',{status:b.dataset.status});await loadPublic();await renderAccountPage(location.hash.slice(1));notify('Attendance request updated.');});
  if(b.matches('[data-withdraw]'))accountAction(b,async()=>{await api('/api/requests/'+b.dataset.withdraw,'PATCH',{});await loadPublic();await renderAccountPage(location.hash.slice(1));notify('Request withdrawn.');});

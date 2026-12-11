@@ -1,7 +1,7 @@
 let currentUser=null,accountPageVersion=0,adminData=null;
 async function api(url,method='GET',data){const response=await fetch(url,{method,credentials:'same-origin',headers:method==='GET'?{}:{'Content-Type':'application/json','X-SW-Request':'1'},...(data===undefined?{}:{body:JSON.stringify(data)})});const result=await response.json();if(!response.ok)throw Object.assign(new Error(result.error||'Request failed.'),{status:response.status});return result;}
 async function loadSession(){currentUser=(await api('/api/me')).user;}
-function updateAccountHeader(){const contact=$('footer a[href^="mailto:"]');if(contact)contact.href='mailto:'+siteSettings.contactEmail;const a=$('#account-actions');if(!a)return;a.innerHTML=currentUser?`<a class="account-nav" href="#${currentUser.role==='admin'?'admin':'dashboard'}">${currentUser.role==='admin'?'Admin workspace':'My workspace'} <span>↗</span></a>`:`<a class="account-nav" href="#login">Sign in</a><a class="button small" href="#signup">Join us ↗</a>`;}
+function updateAccountHeader(){updateFooterSocialIcons();const contact=$('footer a[href^="mailto:"]');if(contact)contact.href='mailto:'+siteSettings.contactEmail;const a=$('#account-actions');if(!a)return;a.innerHTML=currentUser?`<a class="account-nav" href="#${currentUser.role==='admin'?'admin':'dashboard'}">${currentUser.role==='admin'?'Admin workspace':'My workspace'} <span>↗</span></a>`:`<a class="account-nav" href="#login">Sign in</a><a class="button small" href="#signup">Join us ↗</a>`;}
 const esc=v=>escapeHTML(v);
 const field=(label,name,value='',type='text',extra='')=>`<label>${label}<input name="${name}" type="${type}" value="${esc(value)}" ${extra}></label>`;
 const area=(label,name,value='',extra='')=>`<label>${label}<textarea name="${name}" rows="4" ${extra}>${esc(value)}</textarea></label>`;
@@ -114,6 +114,27 @@ function requestRows(requests) {
   return `<article><div><p class="eyebrow">${esc(request.event.category)}</p><h3>${esc(request.event.title)}</h3><div>${eventScheduleMarkup(request.event)}</div>${request.note ? `<p class="request-note">${esc(request.note)}</p>` : ''}</div><div>${badge(request.status)}${requestPayment(request)}<a class="quiet-button" href="#invoice/${esc(request.id)}">View status ↗</a>${canWithdraw ? `<button class="quiet-button" data-withdraw="${esc(request.id)}">Withdraw request</button>` : ''}</div></article>`;
  }).join('')}</div>`;
 }
+function adminMedia({media,page,pages,total}) {
+ const purposes={profile:'Member photo',event:'Shoot flyer',partner:'Partner logo'};
+ return `<section class="work-panel"><h2>Media library</h2><p class="panel-intro">${total} uploaded ${total===1?'file':'files'}</p>
+  ${media.length?`<div class="admin-media-grid">${media.map(file=>{
+   const url='/media/'+encodeURIComponent(file.id);
+   const size=Number(file.size);
+   const fileSize=size>=1024*1024?(size/(1024*1024)).toFixed(1)+' MB':Math.max(1,Math.round(size/1024))+' KB';
+   const date=new Date(file.created).toLocaleDateString('en-US',{timeZone:'America/Phoenix'});
+   return `<article class="admin-media-item">
+    <a href="${url}" target="_blank" rel="noopener noreferrer" aria-label="Open ${esc(purposes[file.purpose]||'upload')} by ${esc(file.owner||'unknown uploader')}"><img src="${url}" alt="" loading="lazy" width="240" height="180"></a>
+    <strong>${esc(purposes[file.purpose]||'Upload')}</strong><span>${esc(file.owner||'Unknown uploader')}</span>
+    <small>${esc(fileSize)} · ${esc(date)} · ${esc(file.mime.replace('image/','').toUpperCase())}</small>
+   </article>`;
+  }).join('')}</div>`:'<p>Uploaded member photos, shoot flyers, and partner logos will appear here.</p>'}
+  ${pages>1?`<nav class="archive-pagination" aria-label="Media pages">
+   ${page>1?`<a class="chip" href="#admin/media/${page-1}">Previous</a>`:''}
+   <span>Page ${page} of ${pages}</span>
+   ${page<pages?`<a class="chip" href="#admin/media/${page+1}">Next</a>`:''}
+  </nav>`:''}
+ </section>`;
+}
 function adminPayments(data) {
  const received = data.transactions.filter(payment => payment.status === 'paid');
  return `<section class="work-panel"><h2>Event payments</h2>${data.configured ? '' : '<p class="notice">Stripe setup is required to accept payments.</p>'}
@@ -129,26 +150,39 @@ function netCollected(payments, liveMode) {
  return payments.filter(payment => payment.live_mode === liveMode)
   .reduce((total, payment) => total + payment.amount_cents - payment.refunded_cents, 0);
 }
-function workspaceShell(active,body,admin=false){const tabs=admin?[['overview','Overview'],['members','Members & approvals'],['shoots','Manage shoots'],['requests','Attendance requests'],['payments','Payments'],['website','Website content'],['settings','Settings'],['activity','Activity log'],['security','My password']]:[['profile','My profile'],['portfolio','Portfolio'],['requests','My shoot requests'],['security','Account security']];return `<section class="workspace"><aside class="workspace-nav"><div class="workspace-person">${avatar(currentUser)}<strong>${esc(currentUser.name)}</strong><span>${roleLabel(currentUser.role)}</span>${badge(currentUser.status)}</div><nav aria-label="${admin?'Admin':'Member'} workspace">${tabs.map(([id,label])=>`<a href="#${admin?'admin':'dashboard'}/${id}" ${active===id?'aria-current="page"':''}>${label}<span>↗</span></a>`).join('')}</nav><button data-logout class="quiet-button">Sign out</button></aside><div class="workspace-main">${currentUser.status==='pending'?'<div class="notice">Your account is awaiting admin review. You can prepare your profile and portfolio while you wait.</div>':''}${body}</div></section>`;}
+function workspaceShell(active,body,admin=false){const tabs=admin?[['overview','Overview'],['members','Members & approvals'],['shoots','Manage shoots'],['requests','Attendance requests'],['payments','Payments'],['website','Website content'],['media','Media'],['settings','Settings'],['activity','Activity log'],['security','My password']]:[['profile','My profile'],['portfolio','Portfolio'],['requests','My shoot requests'],['security','Account security']];return `<section class="workspace"><aside class="workspace-nav"><div class="workspace-person">${avatar(currentUser)}<strong>${esc(currentUser.name)}</strong><span>${roleLabel(currentUser.role)}</span>${badge(currentUser.status)}</div><nav aria-label="${admin?'Admin':'Member'} workspace">${tabs.map(([id,label])=>`<a href="#${admin?'admin':'dashboard'}/${id}" ${active===id?'aria-current="page"':''}>${label}<span>↗</span></a>`).join('')}</nav><button data-logout class="quiet-button">Sign out</button></aside><div class="workspace-main">${currentUser.status==='pending'?'<div class="notice">Your account is awaiting admin review. You can prepare your profile and portfolio while you wait.</div>':''}${body}</div></section>`;}
+const socialIcons={
+ instagram:'<rect x="3" y="3" width="18" height="18" rx="5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor"/>',
+ x:'<path fill="currentColor" d="M18.9 2H22l-6.8 7.8L23.2 22h-6.3l-4.9-7.5L5.4 22H2.2l7.3-8.5L1.8 2h6.5l4.5 6.9L18.9 2ZM17.8 20h1.7L7.4 3.9H5.6L17.8 20Z"/>',
+ youtube:'<rect x="1" y="4" width="22" height="16" rx="5" fill="currentColor"/><path d="m10 8 6 4-6 4z" fill="var(--social-icon-cutout)"/>',
+ facebook:'<path fill="currentColor" d="M24 12.1A12 12 0 1 0 10.1 24v-8.5H7.1V12h3V9.4c0-3 1.8-4.7 4.5-4.7 1.3 0 2.7.2 2.7.2v3h-1.5c-1.5 0-2 .9-2 1.9V12h3.4l-.5 3.5h-2.9V24A12 12 0 0 0 24 12.1Z"/>'
+};
+const socialIcon=key=>socialIcons[key]?'<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">'+socialIcons[key]+'</svg>':'';
+function updateFooterSocialIcons() {
+ for(const key of ['instagram','facebook']){
+  const link=$('footer a[href*="'+key+'.com"]');
+  if(link&&!link.querySelector('svg'))link.insertAdjacentHTML('afterbegin',socialIcon(key));
+ }
+}
 function socialLinks(profile,extras=false) {
  const socials=[['instagram','Instagram'],['x','X'],['youtube','YouTube']];
  if(extras)socials.push(['website','Website'],['portfolioUrl','Portfolio']);
  const links=socials.filter(([key])=>profile[key]);
- return links.length?`<div class="profile-links">${links.map(([key,label])=>`<a href="${esc(profile[key])}" target="_blank" rel="noopener noreferrer" class="text-button">${label} ↗</a>`).join('')}</div>`:'';
+ return links.length?`<div class="profile-links">${links.map(([key,label])=>`<a href="${esc(profile[key])}" target="_blank" rel="noopener noreferrer" class="text-button">${socialIcon(key)}${label} ↗</a>`).join('')}</div>`:'';
 }
-function blurredProfile() {
- return '<div class="profile-blur" aria-hidden="true"><span></span><span></span><span></span></div>';
+function blurredProfile(u) {
+ return `<div class="creative-image guest-preview" aria-hidden="true"><span class="guest-silhouette"></span>${u.preview?`<img src="${esc(u.preview)}" alt="" loading="lazy">`:''}</div>`;
 }
 function memberCard(u) {
- if(u.blurred)return `<article class="creative-card guest-profile">${blurredProfile()}${socialLinks(u.profile)}</article>`;
- return `<a href="#member/${esc(u.id)}" class="creative-card"><div class="creative-image">${u.profile.avatar?`<img src="/media/${esc(u.profile.avatar)}" alt="${esc(u.name)}" loading="lazy">`:`<span class="creative-initials">${esc(u.name.slice(0,1))}</span>`}${u.profile.available?'<span class="tag">Open to collaborate</span>':''}</div><p class="eyebrow">${roleLabel(u.role)} / ${esc(u.profile.location||'Southwest community')}</p><h3>${esc(u.name)} <span>↗</span></h3><p>${esc(u.profile.specialties||'Meet this creative')}</p></a>`;
+ if(u.blurred)return `<article class="creative-card guest-profile"><a href="#member/${esc(u.id)}" aria-label="Preview ${roleLabel(u.role).toLowerCase()} profile">${blurredProfile(u)}<p class="eyebrow">${roleLabel(u.role)}</p></a>${socialLinks(u.profile)}</article>`;
+ return `<a href="#member/${esc(u.id)}" class="creative-card"><div class="creative-image">${u.profile.avatar?`<img src="/media/${esc(u.profile.avatar)}" alt="${esc(u.name)}" loading="lazy">`:`<span class="creative-initials">${esc(u.name.slice(0,1))}</span>`}${u.profile.available?'<span class="tag">Open to collaborate</span>':''}</div><p class="eyebrow">${roleLabel(u.role)} / ${esc(u.profile.location||'Southwest community')}</p><h3>${esc(u.name)} <span>↗</span></h3>${u.profile.specialties?`<p class="eyebrow specialty-line">${esc(u.profile.specialties)}</p>`:''}</a>`;
 }
 function directory(members){return page('Find your <em>people.</em>','MODELS & PHOTOGRAPHERS',`<section class="section light directory-section"><div class="toolbar"><div class="filters" aria-label="Filter members"><button class="chip active" data-member-role="all" aria-pressed="true">Everyone</button><button class="chip" data-member-role="model" aria-pressed="false">Models</button><button class="chip" data-member-role="photographer" aria-pressed="false">Photographers</button></div>${currentUser?'<label><span class="visually-hidden">Search creatives</span><input class="search" id="member-search" type="search" placeholder="Search name or location…"></label>':'<a class="text-button" href="#login">Sign in to view profiles ↗</a>'}</div><div class="creative-grid" id="member-results">${members.length?members.map(memberCard).join(''):'<div class="empty"><h2>Make the first introduction.</h2><p>Approved members appear here when they choose to publish their profiles.</p><a href="#signup" class="button">Join the community ↗</a></div>'}</div></section>`,`Meet the models and photographers behind the work. Find your next creative connection.`);}
 let directoryMembers=[],directoryRole='all';
-function filterMembers(){const query=$('#member-search').value.toLowerCase();const rows=directoryMembers.filter(u=>(directoryRole==='all'||u.role===directoryRole)&&[u.name,u.profile.location,u.profile.specialties].filter(Boolean).join(' ').toLowerCase().includes(query));$('#member-results').innerHTML=rows.length?rows.map(memberCard).join(''):'<div class="empty"><h2>No matches yet.</h2><p>Try another name, location, or role.</p></div>';}
+function filterMembers(){const query=$('#member-search')?.value.toLowerCase()??'';const rows=directoryMembers.filter(u=>(directoryRole==='all'||u.role===directoryRole)&&[u.name,u.profile.location,u.profile.specialties].filter(Boolean).join(' ').toLowerCase().includes(query));$('#member-results').innerHTML=rows.length?rows.map(memberCard).join(''):'<div class="empty"><h2>No matches yet.</h2><p>Try another name, location, or role.</p></div>';}
 function memberProfile(u) {
  const p=u.profile;
- if(u.blurred)return page('Creative profile','SOUTHWEST SHOOT',`<section class="section profile-page"><div class="profile-cover guest-profile">${blurredProfile()}<div>${socialLinks(p)}<a class="button" href="#login">Sign in to view this profile ↗</a></div></div></section>`);
+ if(u.blurred)return page('Creative profile','SOUTHWEST SHOOT',`<section class="section profile-page"><div class="profile-cover guest-profile">${blurredProfile(u)}<div>${socialLinks(p)}<a class="button" href="#login">Sign in to view this profile ↗</a></div></div></section>`);
  const stats=[['Location',p.location],['Availability',p.available?'Open to collaborate':''],['Height',u.role==='model'?p.height:'']];
  if(u.role==='model'){
   const measurements=[['Bust',p.bustInches],['Waist',p.waistInches],['Hips',p.hipsInches]].filter(([,value])=>Number(value)>0);
@@ -159,7 +193,7 @@ function memberProfile(u) {
  return page(esc(u.name),'MEET THE CREATIVE',`<section class="section profile-page"><div class="profile-cover">${avatar(u,'large')}<div>
   <p class="eyebrow">${roleLabel(u.role)}</p><p>${esc(p.bio||'This creative is still writing their introduction.')}</p>
   ${facts.length?`<dl class="creative-stats">${facts.map(([label,value])=>`<div><dt>${label}</dt><dd>${esc(value)}</dd></div>`).join('')}</dl>`:''}
-  ${specialties.length?`<section class="creative-specialties"><h2>Specialties</h2><ul>${specialties.map(item=>`<li>${esc(item)}</li>`).join('')}</ul></section>`:''}
+  ${specialties.length?`<section class="creative-specialties"><h2 class="eyebrow">Specialties</h2><ul>${specialties.map(item=>`<li>${esc(item)}</li>`).join('')}</ul></section>`:''}
   ${socialLinks(p,true)}</div></div>
   ${p.portfolio?.length?`<h2 class="portfolio-title">Selected work.</h2><div class="public-portfolio">${p.portfolio.map(ref=>`<img src="/media/${esc(ref)}" alt="Portfolio work by ${esc(u.name)}" loading="lazy">`).join('')}</div>`:''}</section>`);
 }
@@ -316,7 +350,7 @@ function resetPasswordForm(token) {
   ${formMessage}<button class="button" type="submit">Reset password ↗</button>
  </form></section>`;
 }
-async function renderAccountPage(hash){const version=++accountPageVersion;const [view,sub]=hash.split('/');main.innerHTML='<section class="section"><p class="eyebrow" role="status">LOADING YOUR WORKSPACE…</p></section>';const show=html=>{if(version===accountPageVersion&&location.hash.slice(1)===hash)main.innerHTML=html;};try{
+async function renderAccountPage(hash){const version=++accountPageVersion;const [view,sub,tabPage]=hash.split('/');main.innerHTML='<section class="section"><p class="eyebrow" role="status">LOADING YOUR WORKSPACE…</p></section>';const show=html=>{if(version===accountPageVersion&&location.hash.slice(1)===hash)main.innerHTML=html;};try{
  if(view==='login'||view==='signup'){show(currentUser?page('You’re signed in.','WELCOME BACK',`<section class="section"><a class="button" href="#${currentUser.role==='admin'?'admin':'dashboard'}">Open my workspace ↗</a><button class="quiet-button" data-logout>Sign out</button></section>`):authPage(view));return;}
  if(view==='forgot-password'){
   show(page('Reset your <em>password.</em>','ACCOUNT RECOVERY',`<section class="account-narrow work-panel">
@@ -357,6 +391,11 @@ async function renderAccountPage(hash){const version=++accountPageVersion;const 
   if(sub==='settings'){
    const {templates}=await api('/api/admin/email-templates');
    show(page('Settings','SOUTHWEST SHOOT ADMIN',workspaceShell('settings',emailSettings(templates),true)));return;
+  }
+  if(sub==='media'){
+   const data=await api('/api/admin/media?page='+encodeURIComponent(tabPage||'1'));
+   show(page('Behind the <em>scenes.</em>','SOUTHWEST SHOOT ADMIN',workspaceShell('media',adminMedia(data),true)));
+   return;
   }
   if(sub==='payments'){
    const data=await api('/api/admin/payments');

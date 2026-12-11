@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {access,mkdtemp,rm} from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import sharp from 'sharp';
 import {createApp} from '../server.mjs';
 import {hashPassword,id} from '../lib/auth.mjs';
 import {connectStore} from '../lib/store.mjs';
@@ -43,7 +44,7 @@ test('configured production URLs normalize trailing slashes and allow explicit a
  })).status,403);
 });
 test('pending member can edit their own profile without elevating their role',async()=>{const r=await call('/api/profile','PATCH',{name:'Test Model',bio:'<script>alert(1)</script>',location:'Phoenix, AZ',published:true,available:true,role:'admin'},model);assert.equal(r.status,200);assert.equal(r.data.user.role,'model');assert.equal((await call('/api/members')).data.members.length,0);assert.equal((await call('/api/profile','PATCH',{name:'Test Model',website:'javascript:alert(1)'},model)).status,400);});
-test('private uploads stay private until profile publication and approval',async()=>{const image='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aN1sAAAAASUVORK5CYII=';let r=await call('/api/uploads','POST',{data:image,purpose:'profile'},model);assert.equal(r.status,201);upload=r.data.id;assert.equal((await fetch(base+'/media/'+upload)).status,404);assert.equal((await fetch(base+'/media/'+upload,{headers:{Cookie:photographer}})).status,404);assert.equal((await fetch(base+'/media/'+upload,{headers:{Cookie:model}})).status,200);assert.equal((await call('/api/uploads','POST',{data:'data:image/svg+xml;base64,PHN2Zz4=',purpose:'profile'},model)).status,400);assert.equal((await call('/api/profile','PATCH',{name:'Test Photographer',avatar:upload},photographer)).status,400);assert.equal((await call('/api/uploads','POST',{data:image,purpose:'event'},model)).status,403);});
+test('private uploads stay private until profile publication and approval',async()=>{const image='data:image/png;base64,'+await sharp({create:{width:200,height:240,channels:3,background:'#bc6345'}}).png().toBuffer().then(buffer=>buffer.toString('base64'));let r=await call('/api/uploads','POST',{data:image,purpose:'profile'},model);assert.equal(r.status,201);upload=r.data.id;assert.equal((await fetch(base+'/media/'+upload)).status,404);assert.equal((await fetch(base+'/media/'+upload,{headers:{Cookie:photographer}})).status,404);assert.equal((await fetch(base+'/media/'+upload,{headers:{Cookie:model}})).status,200);assert.equal((await call('/api/uploads','POST',{data:'data:image/svg+xml;base64,PHN2Zz4=',purpose:'profile'},model)).status,400);assert.equal((await call('/api/profile','PATCH',{name:'Test Photographer',avatar:upload},photographer)).status,400);assert.equal((await call('/api/uploads','POST',{data:image,purpose:'event'},model)).status,403);});
 test('admins can create drafts and publish validated future shoots',async()=>{const payload={title:'Test shoot',description:'Test fixture only',category:'Studio',status:'draft',capacity:1,priceCents:1800,image:'/assets/hero.jpg',location:'Phoenix',startsAt:new Date(Date.now()+86400000*2).toISOString()};let r=await call('/api/admin/events','POST',payload,admin);assert.equal(r.status,201);shoot=r.data.event.id;assert.equal(r.data.event.photographerPriceCents,1800);assert.equal(r.data.event.modelPriceCents,1800);assert.ok(!(await call('/api/public')).data.events.some(e=>e.id===shoot));assert.equal((await call('/api/requests','POST',{eventId:shoot},model)).status,403);r=await call('/api/admin/events/'+shoot,'PATCH',{...payload,status:'published',photographerPriceCents:3200,modelPriceCents:0},admin);assert.equal(r.status,200);assert.equal(r.data.event.photographerPriceCents,3200);assert.equal(r.data.event.modelPriceCents,0);assert.ok((await call('/api/public')).data.events.some(e=>e.id===shoot));});
 test('shoot schedules sort dates and compute capacity from both roles',async()=>{
  const first={date:'2099-03-15',startTime:'10:00',endTime:'12:00'};
@@ -99,7 +100,18 @@ test('guest creative profiles expose social links while member sessions see publ
  assert.deepEqual(full.profile.specialtyList,['Bikini']);
  assert.equal(full.email,undefined);
  assert.equal((await fetch(base+'/media/'+upload)).status,404);
+ const preview=await fetch(base+guest.preview);
+ assert.equal(preview.status,200);
+ assert.equal(preview.headers.get('content-type'),'image/webp');
+ const meta=await sharp(Buffer.from(await preview.arrayBuffer())).metadata();
+ assert.deepEqual([meta.width,meta.height],[12,15]);
  assert.equal((await fetch(base+'/media/'+upload,{headers:{Cookie:photographer}})).status,200);
+ assert.equal((await call('/api/admin/media')).status,401);
+ assert.equal((await call('/api/admin/media','GET',undefined,model)).status,403);
+ const {data:library}=await call('/api/admin/media?page=99','GET',undefined,admin);
+ assert.equal(library.page,library.pages);
+ assert.ok(library.media.some(file=>file.id===upload&&file.owner==='Test Model'&&!Object.hasOwn(file,'filename')));
+
 });
 test('attendance requests are unique, owned by the member, and capacity enforced under concurrent decisions',async()=>{const now=new Date().toISOString();for(const uid of [modelId,photoId])await app.store.run('INSERT INTO requests VALUES(?,?,?,?,?,?,?)',id(),shoot,uid,'pending','',now,now);assert.equal((await call('/api/requests','POST',{eventId:shoot},model)).status,400);const mr=(await call('/api/my-requests','GET',undefined,model)).data.requests[0],pr=(await call('/api/my-requests','GET',undefined,photographer)).data.requests[0];assert.equal(mr.admissionCents,0);assert.equal(pr.admissionCents,3200);assert.ok(!Object.hasOwn(mr.event,'photographerPriceCents'));assert.ok(!Object.hasOwn(pr.event,'modelPriceCents'));assert.equal((await call('/api/requests/'+mr.id,'PATCH',{},photographer)).status,404);const decisions=await Promise.all([mr,pr].map(r=>call('/api/admin/requests/'+r.id,'PATCH',{status:'approved'},admin)));assert.equal(decisions.filter(r=>r.status===200).length,1);assert.ok(decisions.some(r=>[400,409].includes(r.status)));assert.equal((await call('/api/public')).data.events.find(e=>e.id===shoot).availability.remaining,0);});
 test('role limits control approvals and public availability only counts down below six',async()=>{

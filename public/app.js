@@ -46,7 +46,24 @@ const eventDateMarkup = event => event.startsAt
  ? `<time datetime="${escapeHTML(event.startsAt)}">${escapeHTML(eventDate(event))}</time>`
  : escapeHTML(event.year);
 const isOpen=e=>e.status==='published'&&Date.parse(e.startsAt)>Date.now();
-function card(e){const past=!isOpen(e);return `<article class="event-card"><div class="event-image"><button data-event="${escapeHTML(e.id)}" aria-label="View ${escapeHTML(e.title)} details"><img src="${escapeHTML(asset(e.image))}" alt="${escapeHTML(e.title)} event flyer" loading="lazy"></button><span class="tag">${past?'Past shoot · '+escapeHTML(e.year):'Accepting requests'}</span><button class="save-button" data-save="${escapeHTML(e.id)}" aria-label="${saved.has(e.id)?'Unsave':'Save'} ${escapeHTML(e.title)}" aria-pressed="${saved.has(e.id)}">${saved.has(e.id)?'♥':'♡'}</button></div><div class="event-meta"><span>${escapeHTML(e.category)}${past?' / Archive':''}</span><span>${escapeHTML(e.location||'Southwest Shoot')}</span></div><p class="shoot-date">${eventDateMarkup(e)}</p><h3>${escapeHTML(e.title)}</h3><div class="event-bottom"><span>${past?'Models + photographers':Math.max(0,e.capacity-e.approved)+' places available'}</span><button data-event="${escapeHTML(e.id)}">${past?'View the flyer':'View shoot'} ↗</button></div></article>`;}
+function shootAvailability(event) {
+ const {remaining,modelFull,photographerFull}=event.availability??{};
+ return `<ul class="shoot-availability">
+  ${Number.isInteger(remaining) && remaining>0 ? `<li>${remaining} ${remaining===1?'spot':'spots'} left</li>` : ''}
+  ${modelFull ? '<li class="shoot-sold-out">No more model spots left.</li>' : ''}
+  ${photographerFull ? '<li class="shoot-sold-out">No more photographer spots left.</li>' : ''}
+ </ul>`;
+}
+function confirmedModelCircles(event) {
+ if (!event.paidModels?.length) return '';
+ return `<div class="confirmed-models"><div class="confirmed-model-circles">${event.paidModels.map(model=>{
+  if(!model)return '<span class="confirmed-model-circle" aria-label="Private profile" role="img">•</span>';
+  const name=escapeHTML(model.name);
+  const image=model.avatar ? `<img src="/media/${escapeHTML(model.avatar)}" alt="" loading="lazy">` : escapeHTML(model.name.slice(0,1).toUpperCase());
+  return `<a class="confirmed-model-circle" href="#member/${escapeHTML(model.id)}" aria-label="View ${name}’s profile" data-view-creative>${image}</a>`;
+ }).join('')}</div><span>Confirmed models</span></div>`;
+}
+function card(e){const past=!isOpen(e);return `<article class="event-card"><div class="event-image"><button data-event="${escapeHTML(e.id)}" aria-label="View ${escapeHTML(e.title)} details"><img src="${escapeHTML(asset(e.image))}" alt="${escapeHTML(e.title)} event flyer" loading="lazy"></button><span class="tag">${past?'Past shoot · '+escapeHTML(e.year):e.availability?.remaining===0?'Shoot is full':'Accepting requests'}</span><button class="save-button" data-save="${escapeHTML(e.id)}" aria-label="${saved.has(e.id)?'Unsave':'Save'} ${escapeHTML(e.title)}" aria-pressed="${saved.has(e.id)}">${saved.has(e.id)?'♥':'♡'}</button></div><div class="event-meta"><span>${escapeHTML(e.category)}${past?' / Archive':''}</span><span>${escapeHTML(e.location||'Southwest Shoot')}</span></div><p class="shoot-date">${eventDateMarkup(e)}</p><h3>${escapeHTML(e.title)}</h3><div class="event-bottom">${past?'<span>Models + photographers</span>':shootAvailability(e)}<button data-event="${escapeHTML(e.id)}">${past?'View the flyer':'View shoot'} ↗</button></div>${route==='shoots'?confirmedModelCircles(e):''}</article>`;}
 function nextBanner(){return `<div class="next-banner"><div><strong>Your next shoot starts here.</strong><p>New dates are announced by the team. Ask what’s coming up.</p></div><button class="button" data-inquire>Ask about the next shoot ${arrow}</button></div>`;}
 function cta(){return `<section class="cta-strip"><div><h2>You bring the vision.<br>We’ll find the light.</h2><p>Models, photographers, and good company. There’s room for you here.</p></div><button class="button" data-inquire>Let’s create together ${arrow}</button></section>`;}
 function community(){return `<section class="section"><div class="community"><div class="community-image"><img src="assets/studio.jpg" alt="Photography studio with an infinity wall" loading="lazy"><span>BUILT AROUND THE PEOPLE BEHIND THE WORK</span></div><div class="community-copy"><p class="eyebrow"><span class="dot"></span> THIS IS SOUTHWEST SHOOT</p><h2>${escapeHTML(siteSettings.communityTitle)}<br><em>${escapeHTML(siteSettings.communityAccent)}</em></h2><p>${escapeHTML(siteSettings.communityCopy)}</p><p>Come to create content, learn more about photography, or connect with people who share your passion. From studio sets to desert light, it starts with showing up.</p><a class="text-button" href="#members">Find your people ${arrow}</a></div></div>${partners()}</section>`;}
@@ -73,9 +90,11 @@ function openMedia(item, isEvent = false) {
  const title = `<h2 id="media-title">${escapeHTML(item.title)}</h2>`;
  if (isEvent) {
   const open = isOpen(item);
-  const spots = Math.max(0, item.capacity - item.approved);
+  const role=currentUser?.role;
+  const full=item.availability?.remaining===0;
+  const roleFull=(role==='model'&&item.availability?.modelFull)||(role==='photographer'&&item.availability?.photographerFull);
   const action = open
-   ? `<button class="button shoot-dialog-action" data-apply="${escapeHTML(item.id)}" ${spots ? '' : 'disabled'}>${spots ? `Request a Spot ${arrow}` : 'Shoot is full'}</button>`
+   ? `<button class="button shoot-dialog-action" data-apply="${escapeHTML(item.id)}" ${full||roleFull ? 'disabled' : ''}>${full ? 'Shoot is full' : roleFull ? `${roleLabel(role)} spots are full` : `Request a Spot ${arrow}`}</button>`
    : `<button class="button outline shoot-dialog-action" data-inquire>Ask about future shoots ${arrow}</button>`;
   holder.innerHTML = `<div class="shoot-dialog-head">
    <div>${title}<p class="shoot-date">${eventDateMarkup(item)}</p>${item.location ? `<p>${escapeHTML(item.location)}</p>` : ''}</div>
@@ -83,8 +102,8 @@ function openMedia(item, isEvent = false) {
   </div>
   <div class="shoot-dialog-details">
    <p>${escapeHTML(item.description)}</p>
-   ${open ? `<p>${spots} of ${item.capacity} spots available. Approval required.</p>
-   ${shootAdmission(item)}` : '<p>Past event. Dates and prices on this flyer are historical.</p>'}
+   ${open ? `${shootAvailability(item)}<p>Approval required.</p>
+   ${shootAdmission(item)}${confirmedModelCircles(item)}` : '<p>Past event. Dates and prices on this flyer are historical.</p>'}
   </div>${mediaMarkup}`;
  } else {
   holder.innerHTML = `${mediaMarkup}${title}<p>${escapeHTML(item.caption)}</p>`;
@@ -95,7 +114,7 @@ function openMedia(item, isEvent = false) {
 }
 function inquiry(title=''){ $('#media-dialog').close();$('#inquiry').showModal();if(title)$('[name=message]').value=`Hi! I’d like to hear about upcoming ${title} shoots.`; }
 function showSlide(index){heroIndex=index;const s=slides[index],v=$('.hero-media');v.pause();v.poster=`assets/${s.image}`;v.src=`assets/${s.video}`;v.setAttribute('aria-label',s.caption);$('#hero-title').innerHTML=s.title;$('#hero-eyebrow').textContent=s.eyebrow;$('#hero-caption').textContent=s.caption;$$('[data-slide]').forEach(b=>{b.classList.toggle('active',Number(b.dataset.slide)===index);b.setAttribute('aria-pressed',String(Number(b.dataset.slide)===index));});$('#video-toggle').textContent='▶';$('#video-toggle').setAttribute('aria-label','Play background video');if(!matchMedia('(prefers-reduced-motion: reduce)').matches)playHero();}
-document.addEventListener('click',e=>{if(e.target.closest('[data-view-admission]'))$('#media-dialog').close();const b=e.target.closest('button');if(!b)return;
+document.addEventListener('click',e=>{if(e.target.closest('[data-view-admission],[data-view-creative]')&&$('#media-dialog').open)$('#media-dialog').close();const b=e.target.closest('button');if(!b)return;
  if(b.matches('[data-inquire]')){inquiry();return;}
  if(b.matches('[data-close]')){b.closest('dialog').close();return;}
  if(b.matches('[data-save]')){const id=b.dataset.save;saved.has(id)?saved.delete(id):saved.add(id);try{localStorage.setItem('sw-saved',JSON.stringify([...saved]));}catch{notify('Browser storage unavailable. Saved for this visit.');}updateCount();if(route==='saved')renderEvents();else $$(`[data-save="${id}"]`).forEach(el=>{el.textContent=saved.has(id)?'♥':'♡';el.setAttribute('aria-pressed',String(saved.has(id)));el.setAttribute('aria-label',`${saved.has(id)?'Unsave':'Save'} ${events.find(x=>x.id===id).title}`);});notify(saved.has(id)?'Added to your saved shoots':'Removed from saved shoots');}

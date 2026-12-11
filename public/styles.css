@@ -40,3 +40,44 @@
  gap: 4px;
  margin: 12px 0 20px;
 }
+
+.shoot-availability {
+ display: grid;
+ gap: 4px;
+ list-style: none;
+ margin: 0;
+ padding: 0;
+ font-size: .875rem;
+ font-weight: 700;
+}
+.shoot-availability:empty { display: none; }
+.event-bottom { gap: 12px; }
+.event-bottom > button { margin-left: auto; flex-shrink: 0; }
+.shoot-sold-out { color: #ffad79; }
+.light .shoot-sold-out { color: #8c350c; }
+.confirmed-models, .confirmed-model-circles {
+ display: flex;
+ align-items: center;
+ flex-wrap: wrap;
+ gap: 8px;
+}
+.confirmed-models { margin-top: 8px; font-size: .8rem; }
+.confirmed-model-circle {
+ display: grid;
+ place-items: center;
+ flex: 0 0 30px;
+ width: 30px;
+ height: 30px;
+ overflow: hidden;
+ border-radius: 50%;
+ border: 1px solid #8a8576;
+ background: #283136;
+ color: var(--paper);
+ font-weight: 700;
+}
+.confirmed-model-circle img, #media-content .confirmed-model-circle img {
+ width: 100%;
+ height: 100%;
+ margin: 0;
+ object-fit: cover;
+}

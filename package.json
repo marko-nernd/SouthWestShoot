@@ -16,6 +16,7 @@
     "express": "^5.2.1",
     "nodemailer": "^10.6.6",
     "pg": "8.22.0",
+    "qrcode-generator": "2.0.4",
     "stripe": "^22.6.2"
   },
   "type": "module"

@@ -71,10 +71,13 @@ test('approved paid shoot checkout, signed reconciliation and out-of-order refun
   ...event,photographerPriceCents:4750,modelPriceCents:0
  }),event.id);
  await store.run('INSERT INTO requests VALUES(?,?,?,?,?,?,?)','photo-apply',event.id,'photographer','approved','',now,now);
+ await store.run('INSERT INTO event_invoices VALUES(?,?)','photo-apply',4750);
+ await store.run('UPDATE events SET data=? WHERE id=?',JSON.stringify({...event,photographerPriceCents:5200,modelPriceCents:0}),event.id);
  session.id='cs_test_photographer';
  const photographer=await login('photographer');
  const result=await post('/api/billing/checkout',{requestId:'photo-apply',amount:1},photographer);
  assert.equal(result.status,200);
  assert.equal(created.line_items[0].price_data.unit_amount,4750);
+ assert.match(created.success_url,/#invoice\/photo-apply$/);
  assert.equal((await store.one('SELECT amount_cents FROM event_payments WHERE request_id=?','apply')).amount_cents,2500);
 });

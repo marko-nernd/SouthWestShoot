@@ -53,10 +53,12 @@ created with 2-Step Verification. `ADMIN_NOTIFICATION_EMAIL` defaults to
 `pixbymarko@gmail.com`. Keep `APP_ORIGIN` set to the live HTTPS URL for the links in
 emails. Save and deploy. No database migration is needed.
 
-New signups get a confirmation and the admin gets a review alert. An approval
-made in the admin workspace emails the applicant. Delivery failures are logged
-without interrupting signup or approval. Use a new account with an inbox you
-control to test both steps.
+New signups get a confirmation and a verification link. The admin gets a review
+alert. Membership approvals and shoot request decisions email the applicant.
+Approved paid shoots include an invoice with a QR code that opens the member's
+private request and payment status. Checkout uses the invoiced amount. Members
+can also request a one-time password reset link from the sign-in page. Delivery
+failures are logged without interrupting account or attendance actions.
 
 The app uses the connection string as supplied, including its TLS settings. For remote production databases, configure verified TLS according to your database provider (for example, `sslmode=verify-full` with the appropriate trusted certificate). Do not put the real connection URL in `.env.example`.
 

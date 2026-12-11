@@ -45,6 +45,24 @@ test('configured production URLs normalize trailing slashes and allow explicit a
 test('pending member can edit their own profile without elevating their role',async()=>{const r=await call('/api/profile','PATCH',{name:'Test Model',bio:'<script>alert(1)</script>',location:'Phoenix, AZ',published:true,available:true,role:'admin'},model);assert.equal(r.status,200);assert.equal(r.data.user.role,'model');assert.equal((await call('/api/members')).data.members.length,0);assert.equal((await call('/api/profile','PATCH',{name:'Test Model',website:'javascript:alert(1)'},model)).status,400);});
 test('private uploads stay private until profile publication and approval',async()=>{const image='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aN1sAAAAASUVORK5CYII=';let r=await call('/api/uploads','POST',{data:image,purpose:'profile'},model);assert.equal(r.status,201);upload=r.data.id;assert.equal((await fetch(base+'/media/'+upload)).status,404);assert.equal((await fetch(base+'/media/'+upload,{headers:{Cookie:photographer}})).status,404);assert.equal((await fetch(base+'/media/'+upload,{headers:{Cookie:model}})).status,200);assert.equal((await call('/api/uploads','POST',{data:'data:image/svg+xml;base64,PHN2Zz4=',purpose:'profile'},model)).status,400);assert.equal((await call('/api/profile','PATCH',{name:'Test Photographer',avatar:upload},photographer)).status,400);assert.equal((await call('/api/uploads','POST',{data:image,purpose:'event'},model)).status,403);});
 test('admins can create drafts and publish validated future shoots',async()=>{const payload={title:'Test shoot',description:'Test fixture only',category:'Studio',status:'draft',capacity:1,priceCents:1800,image:'/assets/hero.jpg',location:'Phoenix',startsAt:new Date(Date.now()+86400000*2).toISOString()};let r=await call('/api/admin/events','POST',payload,admin);assert.equal(r.status,201);shoot=r.data.event.id;assert.equal(r.data.event.photographerPriceCents,1800);assert.equal(r.data.event.modelPriceCents,1800);assert.ok(!(await call('/api/public')).data.events.some(e=>e.id===shoot));assert.equal((await call('/api/requests','POST',{eventId:shoot},model)).status,403);r=await call('/api/admin/events/'+shoot,'PATCH',{...payload,status:'published',photographerPriceCents:3200,modelPriceCents:0},admin);assert.equal(r.status,200);assert.equal(r.data.event.photographerPriceCents,3200);assert.equal(r.data.event.modelPriceCents,0);assert.ok((await call('/api/public')).data.events.some(e=>e.id===shoot));});
+test('shoot schedules sort dates and compute capacity from both roles',async()=>{
+ const first={date:'2099-03-15',startTime:'10:00',endTime:'12:00'};
+ const second={date:'2099-03-16',startTime:'13:30',endTime:'16:00'};
+ const payload={title:'Schedule test',status:'published',location:'Phoenix',image:'/assets/hero.jpg',modelSpots:2,photographerSpots:5,capacity:99};
+ const create=schedule=>call('/api/admin/events','POST',{...payload,schedule},admin);
+ const single=await create([first]);
+ assert.equal(single.status,201);
+ assert.equal(single.data.event.capacity,7);
+ assert.equal(single.data.event.startsAt,'2099-03-15T10:00:00-07:00');
+ assert.equal(single.data.event.endsAt,'2099-03-15T12:00:00-07:00');
+ const multi=await create([second,first]);
+ assert.equal(multi.status,201);
+ assert.deepEqual(multi.data.event.schedule,[first,second]);
+ assert.equal(multi.data.event.endsAt,'2099-03-16T16:00:00-07:00');
+ assert.equal((await create([first,{...first,endTime:'13:00'}])).status,400);
+ assert.equal((await create([{...first,endTime:'09:59'}])).status,400);
+ assert.equal((await create([{...first,date:'2099-02-29'}])).status,400);
+});
 test('shoot prices are scoped to the signed-in role and new categories are saved',async()=>{
  for(const [session,price] of [['',undefined],[model,0],[photographer,3200]]){
   const {data}=await call('/api/public','GET',undefined,session);
@@ -118,11 +136,38 @@ test('six live paid models unlock public circles, with private profiles anonymiz
  await app.store.run('UPDATE event_payments SET refunded_cents=2500 WHERE request_id=?',lastRequest);
  assert.deepEqual(await circles(),[]);
 });
+test('paid attendance approval emails an invoice QR and preserves the price for the owner',async()=>{
+ const payload={title:'Private invoice test',status:'published',startsAt:'2099-06-01T10:00:00-07:00',location:'Phoenix',image:'/assets/hero.jpg',modelSpots:4,photographerSpots:4,photographerPriceCents:3500};
+ const event=(await call('/api/admin/events','POST',payload,admin)).data.event;
+ assert.equal((await call('/api/requests','POST',{eventId:event.id},photographer)).status,201);
+ const request=(await call('/api/my-requests','GET',undefined,photographer)).data.requests.find(row=>row.event_id===event.id);
+ const invoiceRoute='/api/my-requests/'+request.id;
+ const decide=status=>call('/api/admin/requests/'+request.id,'PATCH',{status},admin);
+ assert.equal((await decide('approved')).status,200);
+ assert.equal((await decide('approved')).status,200);
+ const invoices=outgoing.filter(message=>message.subject.includes('invoice: Private invoice test'));
+ assert.equal(invoices.length,1);
+ const invoice=invoices[0];
+ assert.equal(invoice.to.address,'photo@example.test');
+ assert.match(invoice.text,/Admission: \$35\.00/);
+ assert.ok(invoice.text.includes(`https://southwestshoot.com/#invoice/${request.id}`));
+ assert.match(invoice.html,/cid:invoice-status@southwestshoot.com/);
+ assert.equal(invoice.attachments[0].content.subarray(0,6).toString(),'GIF87a');
+ assert.equal((await call(invoiceRoute)).status,401);
+ assert.equal((await call(invoiceRoute,'GET',undefined,model)).status,404);
+ assert.equal((await call('/api/admin/events/'+event.id,'PATCH',{...payload,photographerPriceCents:4200},admin)).status,200);
+ const owned=await call(invoiceRoute,'GET',undefined,photographer);
+ assert.equal(owned.status,200);
+ assert.equal(owned.data.request.admissionCents,3500);
+ assert.equal(owned.data.request.status,'approved');
+ assert.equal((await decide('declined')).status,200);
+ assert.ok(outgoing.some(message=>message.subject==='Your Southwest Shoot request was declined'&&message.text.includes(request.id)));
+});
 test('unpublishing a profile immediately hides its images and suspending revokes sessions',async()=>{assert.equal((await call('/api/profile','PATCH',{name:'Test Model',published:false,avatar:upload,portfolio:[upload]},model)).status,200);assert.equal((await fetch(base+'/media/'+upload)).status,404);assert.ok(!(await call('/api/members')).data.members.some(member=>member.id===modelId));assert.equal((await call('/api/admin/users/'+modelId,'PATCH',{status:'suspended'},admin)).status,200);assert.equal((await call('/api/me','GET',undefined,model)).data.user,null);assert.equal((await call('/api/login','POST',{email:'model@example.test',password})).status,403);});
 test('password reset links expire, work once, and invalidate sessions',async()=>{const r=await call('/api/admin/reset/'+photoId,'POST',{},admin);assert.equal(r.status,200);let token=r.data.path.split('/')[1];await app.store.run('UPDATE resets SET expires=0 WHERE user_id=?',photoId);assert.equal((await call('/api/reset-password','POST',{token,password:'Reset123'})).status,400);token=(await call('/api/admin/reset/'+photoId,'POST',{},admin)).data.path.split('/')[1];assert.equal((await call('/api/reset-password','POST',{token,password:'Seven77'})).status,400);assert.equal((await call('/api/reset-password','POST',{token,password:'Reset123'})).status,200);assert.equal((await call('/api/reset-password','POST',{token,password})).status,400);assert.equal((await call('/api/me','GET',undefined,photographer)).data.user,null);assert.equal((await call('/api/login','POST',{email:'photo@example.test',password})).status,401);assert.equal((await call('/api/login','POST',{email:'photo@example.test',password:'Reset123'})).status,200);});
 test('temporary admin password cannot manage the site until changed',async()=>{const uid=id();await app.store.run("INSERT INTO users(id,email,name,role,password,status,must_change,created) VALUES(?,?,?,'admin',?,'approved',1,?)",uid,'newadmin@example.test','New admin',await hashPassword(password),new Date().toISOString());const cookie=await login('newadmin@example.test');assert.equal((await call('/api/admin/overview','GET',undefined,cookie)).status,403);assert.equal((await call('/api/password','POST',{current:password,password:'Seven77'},cookie)).status,400);const r=await call('/api/password','POST',{current:password,password:'Change12'},cookie);assert.equal(r.status,200);assert.equal((await call('/api/admin/overview','GET',undefined,r.cookie)).status,200);assert.equal((await call('/api/me','GET',undefined,cookie)).data.user,null);});
 test('signup and approval send the right notifications without blocking account changes',async()=>{
- const modelMail=outgoing.filter(message=>message.to.address==='model@example.test');
+ const modelMail=outgoing.filter(message=>message.to.address==='model@example.test'&&(/application$|account is approved$/.test(message.subject)));
  assert.equal(modelMail.length,2);
  assert.match(modelMail[0].text,/https:\/\/southwestshoot\.com\/#dashboard/);
  assert.match(modelMail[1].text,/https:\/\/southwestshoot\.com\/#login/);
@@ -138,8 +183,34 @@ test('signup and approval send the right notifications without blocking account 
  assert.equal((await call(route,'PATCH',{status:'approved'},admin)).status,200);
  assert.equal((await call(route,'PATCH',{status:'approved'},admin)).status,200);
  const failed=outgoing.filter(message=>message.to.address==='delivery-fails@example.test');
- assert.equal(failed.length,2);
+ assert.equal(failed.length,3);
  assert.match(failed[0].html,/Delivery &lt;fixture&gt;/);
  assert.equal((await call('/api/me','GET',undefined,signup.cookie)).data.user.status,'approved');
+});
+test('email verification and password recovery send scoped single-use links',async()=>{
+ const address='verify-flow@example.test';
+ const signup=await call('/api/signup','POST',{name:'Verify flow',email:address,role:'model',password});
+ assert.equal(signup.status,201);
+ const findToken=(subject,route)=>{
+  const message=outgoing.findLast(email=>email.to.address===address&&email.subject===subject);
+  return message.text.match(new RegExp(`#${route}/([a-f0-9]+)`))[1];
+ };
+ const original=findToken('Verify your Southwest Shoot email address','verify-email');
+ assert.equal((await call('/api/email-verification','GET',undefined,signup.cookie)).data.verified,false);
+ assert.equal((await call('/api/email-verification','POST',{},signup.cookie)).status,200);
+ const token=findToken('Verify your Southwest Shoot email address','verify-email');
+ assert.notEqual(original,token);
+ assert.equal((await call('/api/verify-email','POST',{token:original})).status,400);
+ assert.equal((await call('/api/reset-password','POST',{token,password:'Newpass1'})).status,400);
+ assert.equal((await call('/api/verify-email','POST',{token})).status,200);
+ assert.equal((await call('/api/verify-email','POST',{token})).status,400);
+ assert.equal((await call('/api/email-verification','GET',undefined,signup.cookie)).data.verified,true);
+ const recover=email=>call('/api/forgot-password','POST',{email});
+ assert.deepEqual((await recover(address)).data,(await recover('unknown-address@example.test')).data);
+ const reset=findToken('Reset your Southwest Shoot password','reset');
+ assert.equal((await call('/api/reset-password','POST',{token:reset,password:'Newpass1'})).status,200);
+ assert.equal((await call('/api/reset-password','POST',{token:reset,password:'Newpass2'})).status,400);
+ assert.equal((await call('/api/login','POST',{email:address,password:'Newpass1'})).status,200);
+ assert.ok(!outgoing.some(message=>message.to.address==='unknown-address@example.test'));
 });
 test('admin website changes persist and logout invalidates its session',async()=>{const settings=(await call('/api/public')).data.settings;assert.equal((await call('/api/admin/settings','PATCH',{...settings,headline:'Updated test headline'},admin)).status,200);assert.equal((await call('/api/public')).data.settings.headline,'Updated test headline');assert.equal((await call('/api/logout','POST',{},admin)).status,200);assert.equal((await call('/api/admin/overview','GET',undefined,admin)).status,401);});

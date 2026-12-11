@@ -12,7 +12,7 @@ const formMessage='<p class="form-message" role="status" aria-live="polite"></p>
 function avatar(user,size=''){const p=user.profile||{};return p.avatar?`<img class="member-avatar ${size}" src="/media/${esc(p.avatar)}" alt="${esc(user.name)}">`:`<span class="member-avatar initials ${size}" aria-hidden="true">${esc(user.name?.split(' ').map(n=>n[0]).join('').slice(0,2).toUpperCase()||'SW')}</span>`;}
 function page(title,eyebrow,content,description=''){return `<section class="page-heading account-heading"><p class="eyebrow"><span class="dot"></span> ${eyebrow}</p><h1>${title}</h1>${description?`<p>${description}</p>`:''}</section>${content}`;}
 function passwordForm(required=false){return `<section class="work-panel"><p class="eyebrow">ACCOUNT SECURITY</p><h2>${required?'Choose your own password.':'Change your password.'}</h2><p class="panel-intro">${required?'Your account uses a temporary password. Choose a new password to continue.':'Changing your password signs out all other sessions.'}</p><form data-form="password" class="platform-form">${field('Current password','current','','password','autocomplete="current-password" required')}${field('New password','password','','password','autocomplete="new-password" minlength="8" maxlength="200" required')}${field('Confirm new password','confirm','','password','autocomplete="new-password" minlength="8" required')}${formMessage}<button class="button" type="submit">Save new password ↗</button></form></section>`;}
-function authPage(kind){const signup=kind==='signup';return `<section class="auth-layout"><div class="auth-story"><p class="eyebrow"><span class="dot"></span> THE SOUTHWEST SHOOT COMMUNITY</p><h1>${signup?'Your people.<br>Your next <em>chapter.</em>':'Back to<br><em>creating.</em>'}</h1><p>${signup?'A space for models and photographers to connect, build a portfolio, and join the next shoot.':'Your profile, shoot requests, and creative connections. Right where you left them.'}</p><img src="assets/hero.jpg" alt="South Mountain, Arizona"><span>ROOTED IN ARIZONA. BUILT AROUND YOU.</span></div><div class="auth-card"><p class="eyebrow">${signup?'MAKE YOURSELF AT HOME':'WELCOME BACK'}</p><h2>${signup?'Join the community.':'Sign in.'}</h2><form class="platform-form" data-form="${kind}">${signup?field('Your name','name','','text','autocomplete="name" maxlength="100" required'):''}${field('Email address','email','','email','autocomplete="email" required')}${signup?`<label>I’m joining as<select name="role" required><option value="model">Model</option><option value="photographer">Photographer</option></select></label>`:''}${field('Password','password','','password',`autocomplete="${signup?'new-password':'current-password'}" minlength="${signup?8:1}" maxlength="200" required`)}${signup?'<small>Use at least 8 characters. An admin reviews every new account.</small><label class="check-label"><input type="checkbox" name="published" checked> Show my profile on Creatives after admin approval</label>':''}${formMessage}<button class="button" type="submit">${signup?'Create my account':'Sign in'} ↗</button></form><p class="auth-switch">${signup?'Already part of the community? <a href="#login">Sign in</a>':'New around here? <a href="#signup">Create an account</a>'}</p>${signup?'':`<p class="help-copy">Forgot your password? <a href="mailto:${esc(siteSettings.contactEmail)}?subject=Account%20recovery">Ask the team for a reset link</a>.</p>`}</div></section>`;}
+function authPage(kind){const signup=kind==='signup';return `<section class="auth-layout"><div class="auth-story"><p class="eyebrow"><span class="dot"></span> THE SOUTHWEST SHOOT COMMUNITY</p><h1>${signup?'Your people.<br>Your next <em>chapter.</em>':'Back to<br><em>creating.</em>'}</h1><p>${signup?'A space for models and photographers to connect, build a portfolio, and join the next shoot.':'Your profile, shoot requests, and creative connections. Right where you left them.'}</p><img src="assets/hero.jpg" alt="South Mountain, Arizona"><span>ROOTED IN ARIZONA. BUILT AROUND YOU.</span></div><div class="auth-card"><p class="eyebrow">${signup?'MAKE YOURSELF AT HOME':'WELCOME BACK'}</p><h2>${signup?'Join the community.':'Sign in.'}</h2><form class="platform-form" data-form="${kind}">${signup?field('Your name','name','','text','autocomplete="name" maxlength="100" required'):''}${field('Email address','email','','email','autocomplete="email" required')}${signup?`<label>I’m joining as<select name="role" required><option value="model">Model</option><option value="photographer">Photographer</option></select></label>`:''}${field('Password','password','','password',`autocomplete="${signup?'new-password':'current-password'}" minlength="${signup?8:1}" maxlength="200" required`)}${signup?'<small>Use at least 8 characters. An admin reviews every new account.</small><label class="check-label"><input type="checkbox" name="published" checked> Show my profile on Creatives after admin approval</label>':''}${formMessage}<button class="button" type="submit">${signup?'Create my account':'Sign in'} ↗</button></form><p class="auth-switch">${signup?'Already part of the community? <a href="#login">Sign in</a>':'New around here? <a href="#signup">Create an account</a>'}</p>${signup?'':`<p class="help-copy">Forgot your password? <a href="#forgot-password">Send a reset link</a>.</p>`}</div></section>`;}
 function profileForm(){const p=currentUser.profile||{},model=currentUser.role==='model';return `<section class="work-panel"><div class="panel-heading"><div><p class="eyebrow">YOUR PUBLIC PROFILE</p><h2>Make your introduction.</h2></div>${avatar(currentUser)}</div><p class="panel-intro">You choose when your profile is public. Admin approval is also required before it appears in the directory.</p><form class="platform-form" data-form="profile"><div class="form-grid">${field('Display name','name',currentUser.name,'text','maxlength="100" required')}${field('Location','location',p.location,'text','maxlength="120" placeholder="Phoenix, AZ"')}${field('Experience (years)','experience',p.experience||0,'number','min="0" max="80"')}${field('Specialties','specialties',p.specialties,'text','maxlength="300" placeholder="Portrait, editorial, lifestyle…"')}</div>${area('About you','bio',p.bio,'maxlength="2500"')}<div class="form-grid">${model?field('Height (optional)','height',p.height,'text','maxlength="80"')+field('Measurements (optional, public when published)','measurements',p.measurements,'text','maxlength="120"'):field('Camera / equipment (optional)','camera',p.camera,'text','maxlength="120"')}${field('Website','website',p.website,'url','placeholder="https://…"')}${field('Instagram URL','instagram',p.instagram,'url','placeholder="https://instagram.com/…"')}${field('Portfolio website','portfolioUrl',p.portfolioUrl,'url','placeholder="https://…"')}</div><label class="check-label"><input type="checkbox" name="available" ${checked(p.available)}> Available for collaborations</label><label class="check-label"><input type="checkbox" name="published" ${checked(p.published)}> Publish my profile after admin approval</label><p class="help-copy">Your email and account details are never included in your public profile.</p>${formMessage}<button class="button" type="submit">Save my profile ↗</button></form></section>`;}
 function portfolioPanel(){const p=currentUser.profile||{};return `<section class="work-panel"><p class="eyebrow">THE WORK SPEAKS</p><h2>Your portfolio.</h2><p class="panel-intro">One profile photo and up to six portfolio images. JPEG, PNG, or WebP, up to 5 MB each. Images become public only when your profile is approved and published.</p><div class="avatar-editor">${avatar(currentUser)}<label class="upload-label">Upload profile photo<input type="file" accept="image/jpeg,image/png,image/webp" data-upload="avatar"></label>${p.avatar?'<button class="quiet-button" data-remove-avatar>Remove photo</button>':''}</div><div class="portfolio-grid">${(p.portfolio||[]).map(ref=>`<div><img src="/media/${esc(ref)}" alt="Your portfolio work"><button data-remove-portfolio="${esc(ref)}" aria-label="Remove portfolio image">×</button></div>`).join('')}</div>${(p.portfolio||[]).length<6?'<label class="upload-label">+ Add portfolio image<input type="file" accept="image/jpeg,image/png,image/webp" data-upload="portfolio"></label>':'<p class="help-copy">Your six portfolio slots are filled. Remove an image to add another.</p>'}<p class="form-message" id="upload-status" role="status"></p></section>`;}
 function paymentLabel(payment) {
@@ -32,12 +32,31 @@ function requestPayment(request) {
  if (!request.paymentsEnabled) return `<p>${formatPrice(amount)} · Online payments unavailable</p>`;
  return `<button class="button small" data-checkout="${esc(request.id)}">Pay ${formatPrice(amount)} ↗</button><p>${serviceFeeNote}</p>`;
 }
+function requestStatusPage(request) {
+ const {event,status,payment,admissionCents}=request;
+ const amount=payment?.amount_cents??admissionCents;
+ const paid=payment?.status==='paid';
+ const title=amount>0&&status==='approved'?'Event invoice':'Shoot request';
+ const paymentStatus=paid?paymentLabel(payment):amount===0?'Free admission':status==='approved'?'Unpaid':'Awaiting approval';
+ return page(title,'SOUTHWEST SHOOT',`<section class="account-narrow work-panel">
+  <h2>${esc(event.title)}</h2><div>${eventScheduleMarkup(event)}</div>${event.location?`<p>${esc(event.location)}</p>`:''}
+  <p>Request status ${badge(status)}</p>
+  ${status==='approved'||paid?`<p>Payment status <strong>${paymentStatus}</strong>${amount?` · ${formatPrice(amount)}`:''}</p>`:''}
+  ${status==='approved'&&!paid?requestPayment(request):''}
+  <a class="text-button" href="#dashboard/requests">All my shoot requests ↗</a>
+ </section>`);
+}
+async function verificationPanel() {
+ const {verified,configured}=await api('/api/email-verification');
+ return `<section class="work-panel"><h2>Email verification</h2><p class="panel-intro">${verified?'Your email address is verified.':'Verify your email address to confirm where we send your account and event updates.'}</p>
+  ${!verified&&configured?'<button class="quiet-button" data-resend-verification>Send verification email</button>':''}</section>`;
+}
 function requestRows(requests) {
  if (!requests.length) return '<div class="empty"><h2>No shoot requests yet</h2><a href="#shoots" class="button">Explore shoots ↗</a></div>';
  return `<div class="request-list">${requests.map(request => {
   const payment = request.payment;
   const canWithdraw = request.status !== 'withdrawn' && (!payment || payment.status === 'expired' || payment.refunded_cents === payment.amount_cents);
-  return `<article><div><p class="eyebrow">${esc(request.event.category)}</p><h3>${esc(request.event.title)}</h3><p>${esc(eventDate(request.event))}</p>${request.note ? `<p class="request-note">${esc(request.note)}</p>` : ''}</div><div>${badge(request.status)}${requestPayment(request)}${canWithdraw ? `<button class="quiet-button" data-withdraw="${esc(request.id)}">Withdraw request</button>` : ''}</div></article>`;
+  return `<article><div><p class="eyebrow">${esc(request.event.category)}</p><h3>${esc(request.event.title)}</h3><div>${eventScheduleMarkup(request.event)}</div>${request.note ? `<p class="request-note">${esc(request.note)}</p>` : ''}</div><div>${badge(request.status)}${requestPayment(request)}<a class="quiet-button" href="#invoice/${esc(request.id)}">View status ↗</a>${canWithdraw ? `<button class="quiet-button" data-withdraw="${esc(request.id)}">Withdraw request</button>` : ''}</div></article>`;
  }).join('')}</div>`;
 }
 function adminPayments(data) {
@@ -75,25 +94,63 @@ function adminSpotSummary(event) {
  if(event.modelSpots===undefined)return `<small>${approved.model} models and ${approved.photographer} photographers approved · ${event.capacity} shared spots</small>`;
  return `<small>Models ${event.modelSpots-approved.model} of ${event.modelSpots} left · Photographers ${event.photographerSpots-approved.photographer} of ${event.photographerSpots} left</small>`;
 }
-function eventEditor(e={}){const categories=new Set(['Studio','House','Outside','Destination','Seasonal','Editorial','Lifestyle',e.category].filter(Boolean));const localDate=e.startsAt?new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Phoenix',dateStyle:'short',timeStyle:'short'}).format(new Date(e.startsAt)).replace(' ','T'):'';const images=[['/assets/flyer-turkey.jpg','Turkey Thong original flyer'],['/assets/flyer-spring.jpg','Spring original flyer'],['/assets/flyer-frosty.jpg','Frosty original flyer'],['/assets/hero.jpg','South Mountain'],['/assets/pool.jpg','Poolside'],['/assets/studio.jpg','Studio']];if(e.image?.startsWith('/media/'))images.push([e.image,'Uploaded event flyer']);return `<section class="work-panel"><h2>${e.id?'Edit shoot.':'Create a shoot.'}</h2><form data-form="event" data-id="${esc(e.id||'')}" class="platform-form"><div class="form-grid">${field('Shoot title','title',e.title,'text','required maxlength="160"')}<label>Category<select name="category">${[...categories].map(s=>`<option ${s===e.category?'selected':''}>${esc(s)}</option>`).join('')}</select></label>${field('Start date & time (Arizona, UTC−07:00)','startsAt',localDate,'datetime-local')}${field('Location','location',e.location,'text','maxlength="200"')}${admissionField(e,'photographer')}${admissionField(e,'model')}${spotFields(e)}<label>Publication status<select name="status">${['draft','published','archived'].map(s=>`<option value="${s}" ${s===(e.status||'draft')?'selected':''}>${s==='draft'?'Draft — private':s==='published'?'Published — requests open':'Archived — past event'}</option>`).join('')}</select></label>${field('Archive year (for past events)','year',e.year||new Date().getFullYear(),'number','min="2000" max="2100"')}<label>Flyer / cover image<select name="image" id="event-image">${images.map(([url,label])=>`<option value="${url}" ${url===(e.image||'/assets/hero.jpg')?'selected':''}>${label}</option>`).join('')}</select></label></div><label class="upload-label">Upload a new flyer<input type="file" accept="image/jpeg,image/png,image/webp" data-upload="event"></label><p class="form-message" id="event-upload-status" role="status"></p>${area('Description / shoot brief','description',e.description,'maxlength="5000"')}${e.id&&e.modelSpots===undefined?`<p class="help-copy">This shoot currently has ${e.capacity} shared spots. Enter both limits to split capacity by role.</p>`:''}<p class="help-copy">Publishing requires a future date and location. Set either price to zero for free admission for that role. Approved members can pay from their workspace.</p>${formMessage}<div class="form-actions"><button class="button" type="submit">${e.id?'Save changes':'Create shoot'} ↗</button><button type="button" class="quiet-button" data-cancel-event>Cancel</button></div></form></section>`;}
-function adminShoots(d){return `<div class="panel-heading"><div><p class="eyebrow">BRING THE NEXT ONE TO LIFE</p><h2>Manage shoots.</h2></div><button class="button" data-new-event>+ New shoot</button></div><div id="event-editor"></div><div class="admin-shoots">${d.events.map(e=>`<article><img src="${esc(asset(e.image))}" alt="${esc(e.title)} flyer"><div><h3>${esc(e.title)}</h3><p>${esc(eventDate(e))} · ${esc(e.location||'Location not set')}</p>${adminSpotSummary(e)}<p>Photographers ${admissionLabel(admissionPrice(e,'photographer'))} · Models ${admissionLabel(admissionPrice(e,'model'))}</p></div>${badge(e.status)}<button class="quiet-button" data-edit-event="${esc(e.id)}">Edit shoot ↗</button></article>`).join('')}</div>`;}
+function scheduleRow(day={}) {
+ return `<div class="shoot-day-row" data-shoot-day>
+  ${field('Date','shootDate',day.date,'date')}
+  ${field('Start time','startTime',day.startTime,'time')}
+  ${field('End time','endTime',day.endTime,'time')}
+  <button type="button" class="quiet-button" data-remove-shoot-day>Remove date</button>
+ </div>`;
+}
+function legacyScheduleDay(event) {
+ if(!event.startsAt)return {};
+ const [date,startTime]=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Phoenix',dateStyle:'short',timeStyle:'short'}).format(new Date(event.startsAt)).split(' ');
+ return {date,startTime};
+}
+function scheduleEditor(event) {
+ const days=event.schedule?.length?event.schedule:[legacyScheduleDay(event)];
+ const legacy=event.startsAt&&!event.schedule?.length;
+ return `<fieldset class="shoot-schedule-editor" ${legacy?'data-legacy-day':''}><legend>Shoot schedule (Arizona time)</legend>
+  <div class="shoot-schedule-rows" data-shoot-days>${days.map(scheduleRow).join('')}</div>
+  <button type="button" class="quiet-button" data-add-shoot-day>Add another date</button>
+ </fieldset>`;
+}
+const sortedShoots = events => [...events].sort((a,b)=>
+ (Date.parse(b.startsAt||`${b.year||'1900'}-01-01`)||0)-(Date.parse(a.startsAt||`${a.year||'1900'}-01-01`)||0));
+function eventEditor(e={}){const categories=new Set(['Studio','House','Outside','Destination','Seasonal','Editorial','Lifestyle',e.category].filter(Boolean));const images=[['/assets/flyer-turkey.jpg','Turkey Thong original flyer'],['/assets/flyer-spring.jpg','Spring original flyer'],['/assets/flyer-frosty.jpg','Frosty original flyer'],['/assets/hero.jpg','South Mountain'],['/assets/pool.jpg','Poolside'],['/assets/studio.jpg','Studio']];if(e.image?.startsWith('/media/'))images.push([e.image,'Uploaded event flyer']);return `<section class="work-panel"><h2>${e.id?'Edit shoot.':'Create a shoot.'}</h2><form data-form="event" data-id="${esc(e.id||'')}" class="platform-form"><div class="form-grid">${field('Shoot title','title',e.title,'text','required maxlength="160"')}<label>Category<select name="category">${[...categories].map(s=>`<option ${s===e.category?'selected':''}>${esc(s)}</option>`).join('')}</select></label>${field('Location','location',e.location,'text','maxlength="200"')}${admissionField(e,'photographer')}${admissionField(e,'model')}${spotFields(e)}<p class="capacity-total">Total capacity <output data-capacity-total>${e.capacity??20}</output></p><label>Publication status<select name="status">${['draft','published','archived'].map(s=>`<option value="${s}" ${s===(e.status||'draft')?'selected':''}>${s==='draft'?'Draft — private':s==='published'?'Published — requests open':'Archived — past event'}</option>`).join('')}</select></label>${field('Archive year (for past events)','year',e.year||new Date().getFullYear(),'number','min="2000" max="2100"')}<label>Flyer / cover image<select name="image" id="event-image">${images.map(([url,label])=>`<option value="${url}" ${url===(e.image||'/assets/hero.jpg')?'selected':''}>${label}</option>`).join('')}</select></label></div>${scheduleEditor(e)}<label class="upload-label">Upload a new flyer<input type="file" accept="image/jpeg,image/png,image/webp" data-upload="event"></label><p class="form-message" id="event-upload-status" role="status"></p>${area('Description / shoot brief','description',e.description,'maxlength="5000"')}${e.id&&e.modelSpots===undefined?`<p class="help-copy">This shoot currently has ${e.capacity} shared spots. Enter both limits to split capacity by role.</p>`:''}<p class="help-copy">Publishing requires a future date and location. Set either price to zero for free admission for that role. Approved members can pay from their workspace.</p>${formMessage}<div class="form-actions"><button class="button" type="submit">${e.id?'Save changes':'Create shoot'} ↗</button><button type="button" class="quiet-button" data-cancel-event>Cancel</button></div></form></section>`;}
+function adminShoots(d){return `<div class="panel-heading"><div><p class="eyebrow">BRING THE NEXT ONE TO LIFE</p><h2>Manage shoots.</h2></div><button class="button" data-new-event>+ New shoot</button></div><div id="event-editor"></div><div class="admin-shoots">${sortedShoots(d.events).map(e=>`<article><img src="${esc(asset(e.image))}" alt="${esc(e.title)} flyer"><div><h3>${esc(e.title)}</h3><div>${eventScheduleMarkup(e)}</div><p>${esc(e.location||'Location not set')}</p>${adminSpotSummary(e)}<p>Photographers ${admissionLabel(admissionPrice(e,'photographer'))} · Models ${admissionLabel(admissionPrice(e,'model'))}</p></div>${badge(e.status)}<button class="quiet-button" data-edit-event="${esc(e.id)}">Edit shoot ↗</button></article>`).join('')}</div>`;}
 function adminRequests(d){return `<section class="work-panel"><p class="eyebrow">BUILD YOUR CREW</p><h2>Attendance requests.</h2><p class="panel-intro">Approve or decline each request. Approvals count toward the limit for each role.</p>${d.requests.length?d.requests.map(r=>`<article class="attendance-row"><div><h3>${esc(r.name)}</h3><p>${roleLabel(r.role)} · ${esc(r.eventTitle)}</p><small>${esc(r.email)}</small>${r.note?`<p class="request-note">${esc(r.note)}</p>`:''}</div><div>${badge(r.status)}${r.status!=='withdrawn'?`<div class="decision-actions"><button class="quiet-button" data-request-decision="${esc(r.id)}" data-status="approved">Approve</button><button class="quiet-button danger" data-request-decision="${esc(r.id)}" data-status="declined">Decline</button></div>`:''}</div></article>`).join(''):'<div class="empty"><h2>No requests waiting.</h2><p>Publish a future shoot so approved members can request a spot.</p></div>'}</section>`;}
 function adminWebsite(s){return `<section class="work-panel"><p class="eyebrow">MAKE IT YOURS</p><h2>Website content.</h2><p class="panel-intro">Update your home screen and community introduction. Text is saved as plain text; the original logo, orange palette, and videos stay in place.</p><form class="platform-form" data-form="settings"><div class="form-grid">${field('Home headline','headline',s.headline,'text','maxlength="80" required')}${field('Home accent line','accent',s.accent,'text','maxlength="80" required')}</div>${area('Home introduction','intro',s.intro,'maxlength="500"')}<div class="form-grid">${field('Community heading','communityTitle',s.communityTitle,'text','maxlength="80" required')}${field('Community accent line','communityAccent',s.communityAccent,'text','maxlength="80"')}</div>${area('Community introduction','communityCopy',s.communityCopy,'maxlength="2000"')}${field('Public contact email','contactEmail',s.contactEmail,'email','required')}${formMessage}<button class="button" type="submit">Save website content ↗</button></form></section>`;}
 function adminActivity(d){return `<section class="work-panel"><p class="eyebrow">A CLEAR RECORD</p><h2>Recent activity.</h2><p class="panel-intro">The latest 100 account, profile, website, and shoot-management actions.</p><div class="audit-list">${d.audit.map(a=>`<article><strong>${esc(a.action.replaceAll('.',' · '))}</strong><p>${esc(a.detail)}</p><small>${esc(d.users.find(u=>u.id===a.actor)?.name||'Account')} · ${esc(new Date(a.created).toLocaleString())}</small></article>`).join('')}</div></section>`;}
 async function renderAccountPage(hash){const version=++accountPageVersion;const [view,sub]=hash.split('/');main.innerHTML='<section class="section"><p class="eyebrow" role="status">LOADING YOUR WORKSPACE…</p></section>';const show=html=>{if(version===accountPageVersion&&location.hash.slice(1)===hash)main.innerHTML=html;};try{
  if(view==='login'||view==='signup'){show(currentUser?page('You’re signed in.','WELCOME BACK',`<section class="section"><a class="button" href="#${currentUser.role==='admin'?'admin':'dashboard'}">Open my workspace ↗</a><button class="quiet-button" data-logout>Sign out</button></section>`):authPage(view));return;}
+ if(view==='forgot-password'){
+  show(page('Reset your <em>password.</em>','ACCOUNT RECOVERY',`<section class="account-narrow work-panel">
+   <form class="platform-form" data-form="forgot-password">${field('Email address','email','','email','autocomplete="email" required')}${formMessage}<button class="button">Send reset link ↗</button></form>
+   <a class="text-button" href="#login">Back to sign in ↗</a>
+  </section>`));return;
+ }
+ if(view==='verify-email'){
+  show(page('Verify your <em>email.</em>','ACCOUNT SECURITY',`<section class="account-narrow work-panel">
+   <form class="platform-form" data-form="verify-email" data-token="${esc(sub||'')}"><p>Confirm this is the email address you use for Southwest Shoot.</p>${formMessage}<button class="button">Verify email ↗</button></form>
+  </section>`));return;
+ }
  if(view==='reset'){show(page('A fresh <em>start.</em>','ACCOUNT RECOVERY',`<section class="account-narrow work-panel"><form class="platform-form" data-form="reset" data-token="${esc(sub||'')}">${field('New password','password','','password','minlength="8" maxlength="200" autocomplete="new-password" required')}${field('Confirm password','confirm','','password','minlength="8" autocomplete="new-password" required')}${formMessage}<button class="button">Reset password ↗</button></form></section>`));return;}
  if(view==='members'){const d=await api('/api/members');directoryMembers=d.members;directoryRole='all';show(directory(d.members));return;}
  if(view==='member'){const d=await api('/api/members/'+encodeURIComponent(sub));show(memberProfile(d.member));return;}
  if(!currentUser){show(authPage('login'));return;}
  if(currentUser.mustChangePassword){show(page('Make this account <em>yours.</em>','FIRST SIGN-IN',`<div class="account-narrow">${passwordForm(true)}<button class="quiet-button" data-logout>Sign out</button></div>`));return;}
+ if(view==='invoice'){
+  const {request}=await api('/api/my-requests/'+encodeURIComponent(sub||''));
+  show(requestStatusPage(request));return;
+ }
  if(view==='dashboard'){
   if(currentUser.role==='admin'){show(page('Your admin <em>workspace.</em>','WELCOME BACK',`<section class="section"><a class="button" href="#admin">Open admin workspace ↗</a></section>`));return;}
-  const active=['profile','portfolio','requests','security'].includes(sub)?sub:'profile';let content=active==='profile'?profileForm():active==='portfolio'?portfolioPanel():active==='security'?passwordForm():requestRows((await api('/api/my-requests')).requests);show(page('Your creative <em>workspace.</em>','KEEP THE MOMENTUM',workspaceShell(active,content)));return;
+  const active=['profile','portfolio','requests','security'].includes(sub)?sub:'profile';let content=active==='profile'?profileForm():active==='portfolio'?portfolioPanel():active==='security'?passwordForm()+await verificationPanel():requestRows((await api('/api/my-requests')).requests);show(page('Your creative <em>workspace.</em>','KEEP THE MOMENTUM',workspaceShell(active,content)));return;
  }
  if(view==='admin'){
   if(currentUser.role!=='admin'){show(page('Admin access <em>only.</em>','WORKSPACE ACCESS',`<section class="section"><p>Your member account cannot manage the website.</p><a class="button" href="#dashboard">Open my workspace ↗</a></section>`));return;}
-  if(sub==='security'){show(page('Behind the <em>scenes.</em>','SOUTHWEST SHOOT ADMIN',workspaceShell('security',passwordForm(),true)));return;}
+  if(sub==='security'){show(page('Behind the <em>scenes.</em>','SOUTHWEST SHOOT ADMIN',workspaceShell('security',passwordForm()+await verificationPanel(),true)));return;}
   if(sub==='payments'){
    const data=await api('/api/admin/payments');
    show(page('Behind the <em>scenes.</em>','SOUTHWEST SHOOT ADMIN',workspaceShell('payments',adminPayments(data),true)));
@@ -115,7 +172,7 @@ document.addEventListener('submit',e=>{const form=e.target;if(!form.matches('[da
   updateAccountHeader();
   const workspace=currentUser.role==='admin'?'admin':'dashboard';
   const activeHash=location.hash.slice(1);
-  if(activeHash.split('/')[0]===workspace){
+  if(activeHash.split('/')[0]===workspace||activeHash.startsWith('invoice/')){
    // Signing in from a protected route keeps its URL, so no hashchange fires.
    await renderAccountPage(activeHash);
    main.focus({preventScroll:true});
@@ -126,17 +183,34 @@ document.addEventListener('submit',e=>{const form=e.target;if(!form.matches('[da
  }
  if(kind==='profile'){currentUser=(await api('/api/profile','PATCH',profilePayload(form))).user;notify('Profile saved.');$('.form-message',form).textContent='Your profile is saved.';updateAccountHeader();}
  if(kind==='password'){if(data.password!==data.confirm)throw new Error('New passwords do not match.');await api('/api/password','POST',data);await refreshAccount();notify('Password changed. Other sessions have been signed out.');render();}
+ if(kind==='forgot-password'){
+  await api('/api/forgot-password','POST',data);
+  $('.form-message',form).textContent='If an account matches that address, a reset link will arrive by email.';
+ }
+ if(kind==='verify-email'){
+  await api('/api/verify-email','POST',{token:form.dataset.token});
+  location.hash=currentUser?(currentUser.role==='admin'?'admin/security':'dashboard/security'):'login';
+  notify('Your email address is verified.');
+ }
  if(kind==='reset'){if(data.password!==data.confirm)throw new Error('Passwords do not match.');await api('/api/reset-password','POST',{token:form.dataset.token,password:data.password});currentUser=null;location.hash='login';notify('Password reset. Sign in with your new password.');}
  if(kind==='settings'){await api('/api/admin/settings','PATCH',data);await loadPublic();notify('Website content saved.');$('.form-message',form).textContent='Your changes are saved.';}
  if(kind==='event'){
-  const {modelSpots,photographerSpots,...fields}=data;
+  const {modelSpots,photographerSpots,shootDate,startTime,endTime,...fields}=data;
+  const days=$$('[data-shoot-day]',form).map(row=>({date:$('[name=shootDate]',row).value,startTime:$('[name=startTime]',row).value,endTime:$('[name=endTime]',row).value})).filter(day=>day.date||day.startTime||day.endTime);
+  const previous=adminData?.events.find(event=>event.id===form.dataset.id);
+  const legacy=previous&&$('[data-legacy-day]',form)&&legacyScheduleDay(previous);
+  const keepLegacy=legacy&&days.length===1&&days[0].date===legacy.date&&days[0].startTime===legacy.startTime&&!days[0].endTime;
   if((modelSpots==='')!==(photographerSpots===''))throw new Error('Enter both limits to split spots by role.');
   const spots=modelSpots===''?{}:{modelSpots:Number(modelSpots),photographerSpots:Number(photographerSpots)};
-  const payload={...fields,...spots,photographerPriceCents:Math.round(Number(data.photographerPrice)*100),modelPriceCents:Math.round(Number(data.modelPrice)*100),startsAt:data.startsAt?data.startsAt+':00-07:00':''};await api('/api/admin/events'+(form.dataset.id?'/'+form.dataset.id:''),form.dataset.id?'PATCH':'POST',payload);await loadPublic();await renderAccountPage(location.hash.slice(1));notify('Shoot saved.');}
+  const payload={...fields,...spots,photographerPriceCents:Math.round(Number(data.photographerPrice)*100),modelPriceCents:Math.round(Number(data.modelPrice)*100),...(keepLegacy?{}:{schedule:days})};await api('/api/admin/events'+(form.dataset.id?'/'+form.dataset.id:''),form.dataset.id?'PATCH':'POST',payload);await loadPublic();await renderAccountPage(location.hash.slice(1));notify('Shoot saved.');}
  if(kind==='attendance'){await api('/api/requests','POST',{eventId:form.dataset.event,note:data.note});$('#request-dialog').close();location.hash='dashboard/requests';notify('Request sent. Track its status in your workspace.');}
  });});
 async function accountAction(button,fn){if(button.disabled)return;button.disabled=true;try{await fn();}catch(e){notify(e.message);}finally{button.disabled=false;}}
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+ if(b.matches('[data-resend-verification]'))accountAction(b,async()=>{
+  const result=await api('/api/email-verification','POST',{});
+  notify(result.verified?'Your email address is already verified.':'Verification email sent.');
+ });
  if(b.matches('[data-checkout]'))accountAction(b,async()=>{
   const {url}=await api('/api/billing/checkout','POST',{requestId:b.dataset.checkout});
   location.assign(url);
@@ -148,11 +222,27 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)r
  if(b.matches('[data-reset-user]'))accountAction(b,async()=>{const d=await api('/api/admin/reset/'+b.dataset.resetUser,'POST',{}),container=$('#reset-'+b.dataset.resetUser);container.innerHTML=`<p class="help-copy">Send this private link directly to the member. It expires in 60 minutes and works once. No email has been sent.</p><label>Private reset link<input readonly value="${esc(location.origin+'/'+d.path)}"></label>`;});
  if(b.matches('[data-new-event],[data-edit-event]')){const e=b.dataset.editEvent?adminData.events.find(e=>e.id===b.dataset.editEvent):{};$('#event-editor').innerHTML=eventEditor(e);$('#event-editor').scrollIntoView({behavior:'smooth',block:'start'});$('[name=title]',$('#event-editor')).focus({preventScroll:true});}
  if(b.matches('[data-cancel-event]'))$('#event-editor').innerHTML='';
+ if(b.matches('[data-add-shoot-day]')){
+  const rows=$('[data-shoot-days]',b.closest('form'));
+  if(rows.children.length>=30){notify('A shoot can have up to 30 dates.');return;}
+  rows.insertAdjacentHTML('beforeend',scheduleRow());
+  $('[name=shootDate]',rows.lastElementChild).focus();
+ }
+ if(b.matches('[data-remove-shoot-day]')){
+  const row=b.closest('[data-shoot-day]'),rows=row.parentElement;
+  if(rows.children.length===1)rows.innerHTML=scheduleRow();else row.remove();
+  $('[name=shootDate]',rows.lastElementChild).focus();
+ }
  if(b.matches('[data-remove-avatar],[data-remove-portfolio]'))accountAction(b,async()=>{const p=profilePayload();if(b.hasAttribute('data-remove-avatar'))p.avatar='';else p.portfolio=(p.portfolio||[]).filter(ref=>ref!==b.dataset.removePortfolio);currentUser=(await api('/api/profile','PATCH',p)).user;await renderAccountPage(location.hash.slice(1));notify('Image removed from your profile.');});
  if(b.matches('[data-member-role]')){directoryRole=b.dataset.memberRole;$$('[data-member-role]').forEach(el=>{el.classList.toggle('active',el===b);el.setAttribute('aria-pressed',String(el===b));});filterMembers();}
  if(b.matches('[data-apply]')){const event=events.find(x=>x.id===b.dataset.apply);$('#media-dialog').close();if(!currentUser){location.hash='login';notify('Sign in or create an account to request a spot.');return;}if(currentUser.status!=='approved'||currentUser.role==='admin'){notify(currentUser.role==='admin'?'Manage attendance from your admin workspace.':'Your account needs admin approval first.');return;}const amount=priceRole===currentUser.role?event.admissionCents:undefined;$('#request-title').textContent='Request a Spot';$('#request-content').innerHTML=`<p class="panel-intro">${esc(event.title)} · ${esc(eventDate(event))} · ${esc(event.location)}</p><form class="platform-form" data-form="attendance" data-event="${esc(event.id)}">${area('A note for the team (optional)','note','','maxlength="1500" placeholder="What would you like to create?"')}<small>The admin reviews each request. ${amount ? `Your ${roleLabel(currentUser.role).toLowerCase()} admission is ${formatPrice(amount)} after approval. ${serviceFeeNote}` : amount===0 ? 'Admission is free.' : 'Admission pricing is temporarily unavailable.'}</small>${formMessage}<button type="submit" class="button">Send request ↗</button></form>`;$('#request-dialog').showModal();}
 });
 document.addEventListener('input',e=>{
+ if(e.target.matches('[name=modelSpots],[name=photographerSpots]')){
+  const form=e.target.form;
+  const models=form.elements.modelSpots.value,photographers=form.elements.photographerSpots.value;
+  $('[data-capacity-total]',form).textContent=models||photographers?String(Number(models)+Number(photographers)):(adminData?.events.find(event=>event.id===form.dataset.id)?.capacity??0);
+ }
  if(e.target.id==='member-search')filterMembers();
  if(e.target.id==='admin-member-search'){
   const query=e.target.value.trim().toLowerCase();

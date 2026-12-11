@@ -136,6 +136,25 @@ test('approved paid shoot checkout, signed reconciliation and out-of-order refun
   assert.equal(audit.length,1);
  });
 
+ await t.test('the private $1 test uses hosted Stripe Checkout and appears in the admin ledger',async()=>{
+  const endpoint='/api/admin/payments/test';
+  assert.equal((await post(endpoint,{},member)).status,403);
+  session.id='cs_test_private_checkout';
+  assert.equal((await post(endpoint,{},admin)).status,201);
+  assert.equal(created.line_items[0].price_data.unit_amount,100);
+  assert.equal(created.customer_email,undefined);
+  const requestId=created.metadata.southwest_request_id;
+  assert.equal(new URL(created.success_url).searchParams.get('stripe_test'),requestId);
+  assert.equal((await post(endpoint,{},admin)).status,201);
+  Object.assign(session,{status:'complete',livemode:false,metadata:created.metadata,amount_total:100,currency:'usd',payment_status:'paid',payment_intent:'pi_test_private_checkout'});
+  const status=await post('/api/admin/payments/test-status',{requestId},admin);
+  assert.deepEqual(await status.json(),{status:'paid'});
+  const ledger=await(await fetch(base+'/api/admin/payments',{headers:{Cookie:admin}})).json();
+  assert.ok(ledger.transactions.some(row=>row.request_id===requestId&&row.amount_cents===100&&row.status==='paid'&&row.eventTitle==='$1 Stripe test checkout'));
+  const overview=await(await fetch(base+'/api/admin/overview',{headers:{Cookie:admin}})).json();
+  assert.ok(overview.events.every(event=>!event.id.startsWith('stripe-test-')));
+  assert.ok(overview.requests.every(request=>request.id!==requestId));
+ });
 });
 
 

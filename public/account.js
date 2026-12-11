@@ -139,6 +139,7 @@ function adminPayments(data) {
  const received = data.transactions.filter(payment => payment.status === 'paid');
  return `<section class="work-panel"><h2>Event payments</h2>${data.configured ? '' : '<p class="notice">Stripe setup is required to accept payments.</p>'}
  ${data.configured?'<button class="quiet-button" data-check-stripe>Check Stripe connection</button><p class="panel-intro" data-stripe-result role="status"></p>':''}
+ ${data.testMode?'<button class="quiet-button" data-start-test-checkout>Run $1 test checkout</button>':''}
  <p class="panel-intro">${data.transactions.length} payment records. Open a transaction in Stripe to issue a refund.</p>
  ${received.length ? `<p class="panel-intro">Net collected · Live ${formatPrice(netCollected(received, 1))} · Test ${formatPrice(netCollected(received, 0))}</p>` : ''}
  ${data.transactions.map(payment => {
@@ -399,6 +400,13 @@ async function renderAccountPage(hash){const version=++accountPageVersion;const 
    return;
   }
   if(sub==='payments'){
+   const returned=new URL(location.href);
+   const requestId=returned.searchParams.get('stripe_test');
+   if(requestId){
+    await api('/api/admin/payments/test-status','POST',{requestId});
+    returned.searchParams.delete('stripe_test');
+    history.replaceState(null,'',returned);
+   }
    const data=await api('/api/admin/payments');
    show(page('Behind the <em>scenes.</em>','SOUTHWEST SHOOT ADMIN',workspaceShell('payments',adminPayments(data),true)));
    return;
@@ -508,6 +516,10 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)r
   location.assign(url);
  });
  if(b.matches('[data-logout]'))accountAction(b,async()=>{await api('/api/logout','POST',{});currentUser=null;priceRole=null;location.hash='home';updateAccountHeader();render();notify('Signed out.');});
+ if(b.matches('[data-start-test-checkout]'))accountAction(b,async()=>{
+  const {url}=await api('/api/admin/payments/test','POST',{});
+  location.assign(url);
+ });
  if(b.matches('[data-check-stripe]'))accountAction(b,async()=>{
   const output=$('[data-stripe-result]',b.parentElement);
   output.textContent='Checking Stripe…';

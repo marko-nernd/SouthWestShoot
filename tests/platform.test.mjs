@@ -80,7 +80,27 @@ test('shoot prices are scoped to the signed-in role and new categories are saved
   assert.equal(result.data.event.category,category);
  }
 });
-test('approval exposes only opted-in public profile fields, without email or credentials',async()=>{for(const uid of [modelId,photoId])assert.equal((await call('/api/admin/users/'+uid,'PATCH',{status:'approved'},admin)).status,200);model=await login('model@example.test');photographer=await login('photo@example.test');const result=await call('/api/profile','PATCH',{name:'Test Model',published:true,avatar:upload,portfolio:[upload]},model);assert.equal(result.status,200);const r=await call('/api/members');assert.equal(r.data.members.length,1);assert.equal(r.data.members[0].email,undefined);assert.equal(r.data.members[0].password,undefined);assert.equal((await fetch(base+'/media/'+upload)).status,200);});
+test('guest creative profiles expose social links while member sessions see published stats and photos',async()=>{
+ for(const uid of [modelId,photoId])assert.equal((await call('/api/admin/users/'+uid,'PATCH',{status:'approved'},admin)).status,200);
+ model=await login('model@example.test');photographer=await login('photo@example.test');
+ const result=await call('/api/profile','PATCH',{name:'Test Model',published:true,avatar:upload,portfolio:[upload],heightFeet:5,heightInches:8,bustInches:35,waistInches:27,hipsInches:37,specialtyList:['Bikini'],instagramHandle:'test.model'},model);
+ assert.equal(result.status,200);
+ const guest=(await call('/api/members')).data.members[0];
+ assert.equal(guest.blurred,true);
+ assert.equal(guest.name,undefined);
+ assert.equal(guest.email,undefined);
+ assert.equal(guest.profile.instagram,'https://www.instagram.com/test.model');
+ for(const field of ['location','height','bustInches','specialties','avatar','portfolio'])assert.ok(!Object.hasOwn(guest.profile,field));
+ assert.deepEqual((await call('/api/members/'+modelId)).data.member,guest);
+ const full=(await call('/api/members/'+modelId,'GET',undefined,photographer)).data.member;
+ assert.equal(full.name,'Test Model');
+ assert.equal(full.profile.height,'5 ft 8 in');
+ assert.equal(full.profile.bustInches,35);
+ assert.deepEqual(full.profile.specialtyList,['Bikini']);
+ assert.equal(full.email,undefined);
+ assert.equal((await fetch(base+'/media/'+upload)).status,404);
+ assert.equal((await fetch(base+'/media/'+upload,{headers:{Cookie:photographer}})).status,200);
+});
 test('attendance requests are unique, owned by the member, and capacity enforced under concurrent decisions',async()=>{const now=new Date().toISOString();for(const uid of [modelId,photoId])await app.store.run('INSERT INTO requests VALUES(?,?,?,?,?,?,?)',id(),shoot,uid,'pending','',now,now);assert.equal((await call('/api/requests','POST',{eventId:shoot},model)).status,400);const mr=(await call('/api/my-requests','GET',undefined,model)).data.requests[0],pr=(await call('/api/my-requests','GET',undefined,photographer)).data.requests[0];assert.equal(mr.admissionCents,0);assert.equal(pr.admissionCents,3200);assert.ok(!Object.hasOwn(mr.event,'photographerPriceCents'));assert.ok(!Object.hasOwn(pr.event,'modelPriceCents'));assert.equal((await call('/api/requests/'+mr.id,'PATCH',{},photographer)).status,404);const decisions=await Promise.all([mr,pr].map(r=>call('/api/admin/requests/'+r.id,'PATCH',{status:'approved'},admin)));assert.equal(decisions.filter(r=>r.status===200).length,1);assert.ok(decisions.some(r=>[400,409].includes(r.status)));assert.equal((await call('/api/public')).data.events.find(e=>e.id===shoot).availability.remaining,0);});
 test('role limits control approvals and public availability only counts down below six',async()=>{
  const payload={title:'Role limits',status:'published',startsAt:'2099-01-01T10:00:00-07:00',location:'Phoenix',image:'/assets/hero.jpg',modelSpots:1,photographerSpots:6};
@@ -125,13 +145,14 @@ test('six live paid models unlock public circles, with private profiles anonymiz
   await app.store.run('INSERT INTO requests VALUES(?,?,?,?,?,?,?)',lastRequest,event.id,user,'approved','',now,now);
   await app.store.run("INSERT INTO event_payments(request_id,amount_cents,status,live_mode,created,updated) VALUES(?,2500,'paid',?,?,?)",lastRequest,i===5?0:1,now,now);
  }
- const circles=async()=>(await call('/api/public')).data.events.find(e=>e.id===event.id).paidModels;
+ const circles=async(session=photographer)=>(await call('/api/public','GET',undefined,session)).data.events.find(e=>e.id===event.id).paidModels;
  assert.deepEqual(await circles(),[]);
  await app.store.run('UPDATE event_payments SET live_mode=1 WHERE request_id=?',lastRequest);
  const visible=await circles();
  assert.equal(visible.length,6);
  assert.equal(visible.filter(circle=>circle===null).length,5);
  assert.equal(visible.find(Boolean).name,'Paid model 0');
+ assert.deepEqual(await circles(''),Array(6).fill(null));
  assert.ok(!Object.hasOwn(visible.find(Boolean),'email'));
  await app.store.run('UPDATE event_payments SET refunded_cents=2500 WHERE request_id=?',lastRequest);
  assert.deepEqual(await circles(),[]);
@@ -188,15 +209,15 @@ test('removing a photo deletes its upload row and file after its last profile re
  assert.equal((await profile({avatar:removed,portfolio:[removed,upload]})).status,200);
  assert.equal((await profile({portfolio:[upload]})).status,200);
  await access(diskPath);
- assert.equal((await fetch(base+'/media/'+removed)).status,200);
+ assert.equal((await fetch(base+'/media/'+removed,{headers:{Cookie:photographer}})).status,200);
  assert.equal((await profile({avatar:upload})).status,200);
  await assert.rejects(access(diskPath),{code:'ENOENT'});
  assert.equal(await app.store.one('SELECT 1 FROM uploads WHERE id=?',removed),undefined);
  assert.equal(await app.store.one('SELECT 1 FROM upload_deletions WHERE filename=?',file.filename),undefined);
  assert.equal((await fetch(base+'/media/'+removed)).status,404);
- assert.equal((await fetch(base+'/media/'+upload)).status,200);
+ assert.equal((await fetch(base+'/media/'+upload,{headers:{Cookie:photographer}})).status,200);
 });
-test('unpublishing a profile immediately hides its images and suspending revokes sessions',async()=>{assert.equal((await call('/api/profile','PATCH',{name:'Test Model',published:false,avatar:upload,portfolio:[upload]},model)).status,200);assert.equal((await fetch(base+'/media/'+upload)).status,404);assert.ok(!(await call('/api/members')).data.members.some(member=>member.id===modelId));assert.equal((await call('/api/admin/users/'+modelId,'PATCH',{status:'suspended'},admin)).status,200);assert.equal((await call('/api/me','GET',undefined,model)).data.user,null);assert.equal((await call('/api/login','POST',{email:'model@example.test',password})).status,403);});
+test('unpublishing a profile immediately hides its images and suspending revokes sessions',async()=>{assert.equal((await call('/api/profile','PATCH',{name:'Test Model',published:false,avatar:upload,portfolio:[upload]},model)).status,200);assert.equal((await fetch(base+'/media/'+upload,{headers:{Cookie:photographer}})).status,404);assert.ok(!(await call('/api/members')).data.members.some(member=>member.id===modelId));assert.equal((await call('/api/admin/users/'+modelId,'PATCH',{status:'suspended'},admin)).status,200);assert.equal((await call('/api/me','GET',undefined,model)).data.user,null);assert.equal((await call('/api/login','POST',{email:'model@example.test',password})).status,403);});
 test('password reset links expire, work once, and invalidate sessions',async()=>{const r=await call('/api/admin/reset/'+photoId,'POST',{},admin);assert.equal(r.status,200);let token=r.data.path.split('/')[1];await app.store.run('UPDATE resets SET expires=0 WHERE user_id=?',photoId);assert.equal((await call('/api/reset-password','POST',{token,password:'Reset123'})).status,400);token=(await call('/api/admin/reset/'+photoId,'POST',{},admin)).data.path.split('/')[1];assert.equal((await call('/api/reset-password','POST',{token,password:'Seven77'})).status,400);assert.equal((await call('/api/reset-password','POST',{token,password:'Reset123'})).status,200);assert.equal((await call('/api/reset-password','POST',{token,password})).status,400);assert.equal((await call('/api/me','GET',undefined,photographer)).data.user,null);assert.equal((await call('/api/login','POST',{email:'photo@example.test',password})).status,401);assert.equal((await call('/api/login','POST',{email:'photo@example.test',password:'Reset123'})).status,200);});
 test('temporary admin password cannot manage the site until changed',async()=>{const uid=id();await app.store.run("INSERT INTO users(id,email,name,role,password,status,must_change,created) VALUES(?,?,?,'admin',?,'approved',1,?)",uid,'newadmin@example.test','New admin',await hashPassword(password),new Date().toISOString());const cookie=await login('newadmin@example.test');assert.equal((await call('/api/admin/overview','GET',undefined,cookie)).status,403);assert.equal((await call('/api/password','POST',{current:password,password:'Seven77'},cookie)).status,400);const r=await call('/api/password','POST',{current:password,password:'Change12'},cookie);assert.equal(r.status,200);assert.equal((await call('/api/admin/overview','GET',undefined,r.cookie)).status,200);assert.equal((await call('/api/me','GET',undefined,cookie)).data.user,null);});
 test('signup and approval send the right notifications without blocking account changes',async()=>{
@@ -355,5 +376,32 @@ test('location suggestions rank large metros and validate member city selections
  assert.equal(saved.data.user.profile.location,'Phoenix, AZ');
  const changed=await call('/api/admin/members/'+uid,'PATCH',{name:'City Model',email:address,location:'Elsewhere'},admin);
  assert.equal(changed.status,400);
+});
+test('admins can publish, replace, and remove partner icons while private uploads stay private',async()=>{
+ const endpoint='/api/admin/partners';
+ const first=(await call('/api/public')).data.partners;
+ assert.equal(first.length,4);
+ assert.equal((await call(endpoint)).status,401);
+ const image='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aN1sAAAAASUVORK5CYII=';
+ const activeMember=await login('other-model@example.test');
+ assert.equal((await call('/api/uploads','POST',{purpose:'partner',data:image},activeMember)).status,403);
+ const create=async()=>{
+  const response=await call('/api/uploads','POST',{purpose:'partner',data:image},admin);
+  assert.equal(response.status,201);
+  return response.data.url;
+ };
+ const old=await create();
+ assert.equal((await fetch(base+old)).status,404);
+ assert.equal((await call(endpoint,'PATCH',{partners:[{name:'Partner',image:'/assets/hero.jpg'}]},admin)).status,400);
+ assert.equal((await call(endpoint,'PATCH',{partners:[{name:'Partner',image:old}]},admin)).status,200);
+ assert.deepEqual((await call('/api/public')).data.partners,[{name:'Partner',image:old}]);
+ assert.equal((await fetch(base+old)).status,200);
+ const replacement=await create();
+ assert.equal((await call(endpoint,'PATCH',{partners:[{name:'Updated partner',image:replacement}]},admin)).status,200);
+ assert.equal((await fetch(base+old)).status,404);
+ assert.equal((await fetch(base+replacement)).status,200);
+ assert.equal((await call(endpoint,'PATCH',{partners:[]},admin)).status,200);
+ assert.deepEqual((await call('/api/public')).data.partners,[]);
+ assert.equal((await fetch(base+replacement)).status,404);
 });
 test('admin website changes persist and logout invalidates its session',async()=>{const settings=(await call('/api/public')).data.settings;assert.equal((await call('/api/admin/settings','PATCH',{...settings,headline:'Updated test headline'},admin)).status,200);assert.equal((await call('/api/public')).data.settings.headline,'Updated test headline');assert.equal((await call('/api/logout','POST',{},admin)).status,200);assert.equal((await call('/api/admin/overview','GET',undefined,admin)).status,401);});

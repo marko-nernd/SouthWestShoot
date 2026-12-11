@@ -92,21 +92,23 @@ Members can request an emailed reset link when SMTP is configured. Admins can al
 ## Stripe event payments
 
 Set a USD admission price in **Admin → Manage shoots**. An approved member can
-book directly from The Shoots page. Paid bookings hold a spot for Stripe
-Checkout and confirm after Stripe reports payment. The expiration webhook
-releases unpaid holds. Free bookings confirm immediately. Previously approved
-requests can still pay from **My shoot requests**.
+book directly from The Shoots page. Paid bookings hold a spot for Stripe Checkout.
+The server checks Stripe when the member views their invoice and periodically
+checks outstanding sessions, so a booking can confirm even if the browser is
+closed. It also releases holds when Stripe reports the session expired. Free
+bookings confirm immediately. Previously approved requests can still pay from
+**My shoot requests**.
 
-Set `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` in the hosting environment.
-Use a Stripe test key and a test-mode webhook for the first run. Use
-`APP_ORIGIN` for the exact public URL. The app also accepts Model Escape's
-`NEXT_PUBLIC_SITE_URL` as a fallback when `APP_ORIGIN` is unset.
+Set `STRIPE_SECRET_KEY` and use `APP_ORIGIN` for the exact public URL. The app
+also accepts Model Escape's `NEXT_PUBLIC_SITE_URL` as a fallback when
+`APP_ORIGIN` is unset. Use a Stripe test key for the first run.
 
-Create a Stripe snapshot webhook at
-`https://<your-app-host>/api/billing/webhook` and subscribe to
-`checkout.session.completed`, `checkout.session.expired`, and `charge.refunded`.
-Use that endpoint's signing secret. Stripe's signed events update the
-payment ledger and confirm direct bookings. A return from Checkout alone does not mark a request paid.
+For immediate background reconciliation and refund updates, you can also set
+`STRIPE_WEBHOOK_SECRET` and create a Stripe snapshot webhook at
+`https://<your-app-host>/api/billing/webhook` for `checkout.session.completed`,
+`checkout.session.expired`, and `charge.refunded`. Stripe recommends webhooks
+for reliable fulfillment. On this integration, Stripe's API response or signed
+webhook event verifies payment. The browser redirect alone does not confirm it.
 
 **Admin → Payments** shows amounts, checkout status, and refunds. Issue refunds
 in Stripe using the payment link. A request with an open checkout or an

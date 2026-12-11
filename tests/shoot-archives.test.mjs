@@ -41,3 +41,22 @@ test('The Shoots archive expands eligible events and pages them newest first',()
  assert.equal(nodes.get('#shoot-archive-title').focused,true);
  assert.match(nodes.get('#archive-pagination').innerHTML,/Page 2 of 2/);
 });
+
+test('partner logos rotate every four seconds and advance by the visible width',()=>{
+ let timer,delay,lastScroll;
+ const pause={dataset:{}},controls={querySelector:()=>pause};
+ const carousel={querySelector:()=>controls,matches:()=>false};
+ const track={clientWidth:600,scrollWidth:800,scrollLeft:0,closest:()=>carousel,scrollTo({left}){lastScroll=left;this.scrollLeft=left;}};
+ const fixture={addEventListener(){}};
+ const context={
+  document:{hidden:false,querySelector:selector=>selector==='[data-partner-track]'?track:fixture,querySelectorAll:()=>[],addEventListener(){}},
+  window:{addEventListener(){}},matchMedia:()=>({matches:false}),clearInterval(){},
+  setInterval(callback,ms){timer=callback;delay=ms;}
+ };
+ runInNewContext(script+'\nstartPartnerCarousel()',context);
+ assert.equal(delay,4000);
+ assert.equal(controls.hidden,false);
+ timer();assert.equal(lastScroll,200);
+ timer();assert.equal(lastScroll,0);
+ pause.dataset.paused='true';timer();assert.equal(lastScroll,0);
+});

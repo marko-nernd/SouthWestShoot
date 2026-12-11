@@ -73,3 +73,23 @@
 .location-options { position: absolute; z-index: 5; inset: 100% 0 auto; max-height: 240px; overflow: auto; border: 1px solid #616662; background: #1c2223; }
 .location-options button { display: block; width: 100%; padding: 9px 12px; border: 0; background: transparent; text-align: left; }
 .location-options button:hover, .location-options button[aria-selected=true] { background: var(--orange); color: var(--ink); }
+
+.guest-profile .profile-blur { min-height: 190px; padding: 28px; border-radius: 2px; background: #d1ccc0; display: grid; align-content: center; justify-items: center; gap: 12px; }
+.profile-blur span { width: min(96px,75%); height: 11px; border-radius: 12px; background: #7e8077; filter: blur(4px); }
+.profile-blur span:first-child { width: 70px; height: 70px; border-radius: 50%; background: #9a7b65; }
+.profile-blur span:last-child { width: min(70px,65%); }
+.guest-profile .profile-links { display: flex; gap: 13px; flex-wrap: wrap; margin: 8px 0; }
+.light .profile-links .text-button { border-color: #12161945; }
+.creative-stats { display: grid; grid-template-columns: repeat(auto-fit,minmax(105px,1fr)); gap: 10px; margin: 18px 0; }
+.creative-stats div { padding: 10px; border: 1px solid #ffffff28; }
+.creative-stats dt { font-size: .78rem; color: var(--muted); }
+.creative-stats dd { margin: 3px 0 0; font-weight: 700; }
+.profile-cover .creative-specialties h2 { font-size: 18px; margin: 16px 0 8px; }
+.creative-specialties ul { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; margin: 0 0 12px; padding: 0; }
+.creative-specialties li { padding: 5px 9px; border: 1px solid #ffffff28; }
+
+.partner-edit-row { display: grid; grid-template-columns: 80px minmax(0,1fr) auto; gap: 12px; align-items: start; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.partner-edit-preview { width: 80px; height: 70px; display: grid; place-items: center; padding: 6px; background: #252b2d; font-size: .75rem; text-align: center; }
+.partner-edit-preview img { width: 100%; height: 58px; object-fit: contain; }
+.partner-edit-row .upload-label { margin-top: 8px; }
+@media(max-width:520px) { .partner-edit-row { grid-template-columns: 60px minmax(0,1fr); } .partner-edit-preview { width: 60px; } .partner-edit-row > button { grid-column: 2; justify-self: start; } }

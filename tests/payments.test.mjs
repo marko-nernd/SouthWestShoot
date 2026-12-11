@@ -6,6 +6,7 @@ import {join} from 'node:path';
 import Stripe from 'stripe';
 import {createApp} from '../server.mjs';
 import {hashPassword} from '../lib/auth.mjs';
+import {createPayments} from '../lib/payments.mjs';
 
 test('approved paid shoot checkout, signed reconciliation and out-of-order refunds', async t=>{
  const directory=await mkdtemp(join(tmpdir(),'sw-payments-'));
@@ -122,4 +123,59 @@ test('approved paid shoot checkout, signed reconciliation and out-of-order refun
   assert.equal(audit.length,1);
  });
 
+});
+
+
+test('a secret key alone can verify checkout without trusting the browser return',async t=>{
+ const directory=await mkdtemp(join(tmpdir(),'sw-no-webhook-'));
+ const origin='http://localhost:3000',stripeKey='sk_test_fixture';
+ const sessions=new Map();
+ let next=0;
+ const stripe={checkout:{sessions:{
+  async create(input){
+   const session={id:`cs_test_direct_${++next}`,status:'open',livemode:false,url:'https://checkout.stripe.com/c/pay/test',
+    currency:'usd',payment_status:'unpaid',metadata:input.metadata,amount_total:input.line_items[0].price_data.unit_amount};
+   sessions.set(session.id,session);
+   return {...session};
+  },
+  async retrieve(id){return {...sessions.get(id)};}
+ }}};
+ const {server,store}=await createApp({dataDir:directory,origin,paymentOptions:{stripeKey,stripe,webhookSecret:''}});
+ t.after(async()=>{await new Promise(resolve=>server.close(resolve));await rm(directory,{recursive:true,force:true});});
+ await new Promise((resolve,reject)=>server.once('error',reject).listen(0,'127.0.0.1',resolve));
+ const base='http://127.0.0.1:'+server.address().port,now=new Date().toISOString(),password='Fixture passphrase';
+ const hash=await hashPassword(password);
+ for(const id of ['owner','alternate'])await store.run("INSERT INTO users(id,email,name,role,password,status,created) VALUES(?,?,?,'model',?,'approved',?)",id,id+'@example.test',id,hash,now);
+ await store.run('INSERT INTO events VALUES(?,?)','checkout-test',JSON.stringify({id:'checkout-test',title:'Checkout test',status:'published',startsAt:'2099-05-01',priceCents:2500,capacity:2}));
+ const post=(endpoint,data,cookie)=>fetch(base+endpoint,{method:'POST',headers:{Origin:origin,'Content-Type':'application/json','X-SW-Request':'1',...(cookie&&{Cookie:cookie})},body:JSON.stringify(data)});
+ const login=async id=>(await post('/api/login',{email:id+'@example.test',password})).headers.get('set-cookie').split(';')[0];
+ const owner=await login('owner'), alternate=await login('alternate');
+ const publicStatus=await (await fetch(base+'/api/public')).json();
+ assert.equal(publicStatus.paymentsEnabled,true);
+ assert.equal(publicStatus.paymentsTestMode,true);
+ assert.equal((await post('/api/billing/webhook',{})).status,503);
+ const booking=await (await post('/api/requests',{eventId:'checkout-test'},owner)).json();
+ assert.ok(booking.url);
+ const endpoint=base+'/api/my-requests/'+booking.requestId;
+ const show=async()=>(await (await fetch(endpoint,{headers:{Cookie:owner}})).json()).request;
+ assert.equal((await fetch(endpoint,{headers:{Cookie:alternate}})).status,404);
+ assert.equal((await show()).status,'pending');
+ const session=[...sessions.values()][0];
+ Object.assign(session,{status:'complete',payment_status:'paid',payment_intent:'pi_test_direct_protocol'});
+ const confirmed=await show();
+ assert.equal(confirmed.status,'approved');
+ assert.equal(confirmed.payment.status,'paid');
+ assert.equal((await show()).status,'approved');
+ assert.equal((await store.all("SELECT 1 FROM audit WHERE action='attendance.payment-confirmed' AND detail=?",booking.requestId)).length,1);
+ const other=await (await post('/api/requests',{eventId:'checkout-test'},alternate)).json();
+ assert.ok(other.url);
+ const provider=createPayments(store,{origin,stripeKey,stripe});
+ assert.deepEqual(await provider.pendingCheckouts(),[other.requestId]);
+ await provider.refresh(other.requestId);
+ assert.equal((await store.one('SELECT status FROM requests WHERE id=?',other.requestId)).status,'pending');
+ const manual=[...sessions.values()].at(-1);
+ Object.assign(manual,{status:'complete',payment_status:'paid',payment_intent:'pi_test_sweep'});
+ assert.ok(await provider.refresh(other.requestId));
+ assert.deepEqual(await provider.pendingCheckouts(),[]);
+ assert.equal((await store.one('SELECT status FROM requests WHERE id=?',other.requestId)).status,'approved');
 });

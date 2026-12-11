@@ -12,8 +12,58 @@ const formMessage='<p class="form-message" role="status" aria-live="polite"></p>
 function avatar(user,size=''){const p=user.profile||{};return p.avatar?`<img class="member-avatar ${size}" src="/media/${esc(p.avatar)}" alt="${esc(user.name)}">`:`<span class="member-avatar initials ${size}" aria-hidden="true">${esc(user.name?.split(' ').map(n=>n[0]).join('').slice(0,2).toUpperCase()||'SW')}</span>`;}
 function page(title,eyebrow,content,description=''){return `<section class="page-heading account-heading"><p class="eyebrow"><span class="dot"></span> ${eyebrow}</p><h1>${title}</h1>${description?`<p>${description}</p>`:''}</section>${content}`;}
 function passwordForm(required=false){return `<section class="work-panel"><p class="eyebrow">ACCOUNT SECURITY</p><h2>${required?'Choose your own password.':'Change your password.'}</h2><p class="panel-intro">${required?'Your account uses a temporary password. Choose a new password to continue.':'Changing your password signs out all other sessions.'}</p><form data-form="password" class="platform-form">${field('Current password','current','','password','autocomplete="current-password" required')}${field('New password','password','','password','autocomplete="new-password" minlength="8" maxlength="200" required')}${field('Confirm new password','confirm','','password','autocomplete="new-password" minlength="8" required')}${formMessage}<button class="button" type="submit">Save new password ↗</button></form></section>`;}
-function authPage(kind){const signup=kind==='signup';return `<section class="auth-layout"><div class="auth-story"><p class="eyebrow"><span class="dot"></span> THE SOUTHWEST SHOOT COMMUNITY</p><h1>${signup?'Your people.<br>Your next <em>chapter.</em>':'Back to<br><em>creating.</em>'}</h1><p>${signup?'A space for models and photographers to connect, build a portfolio, and join the next shoot.':'Your profile, shoot requests, and creative connections. Right where you left them.'}</p><img src="assets/hero.jpg" alt="South Mountain, Arizona"><span>ROOTED IN ARIZONA. BUILT AROUND YOU.</span></div><div class="auth-card"><p class="eyebrow">${signup?'MAKE YOURSELF AT HOME':'WELCOME BACK'}</p><h2>${signup?'Join the community.':'Sign in.'}</h2><form class="platform-form" data-form="${kind}">${signup?field('Your name','name','','text','autocomplete="name" maxlength="100" required'):''}${field('Email address','email','','email','autocomplete="email" required')}${signup?`<label>I’m joining as<select name="role" required><option value="model">Model</option><option value="photographer">Photographer</option></select></label>`:''}${field('Password','password','','password',`autocomplete="${signup?'new-password':'current-password'}" minlength="${signup?8:1}" maxlength="200" required`)}${signup?'<small>Use at least 8 characters. An admin reviews every new account.</small><label class="check-label"><input type="checkbox" name="published" checked> Show my profile on Creatives after admin approval</label>':''}${formMessage}<button class="button" type="submit">${signup?'Create my account':'Sign in'} ↗</button></form><p class="auth-switch">${signup?'Already part of the community? <a href="#login">Sign in</a>':'New around here? <a href="#signup">Create an account</a>'}</p>${signup?'':`<p class="help-copy">Forgot your password? <a href="#forgot-password">Send a reset link</a>.</p>`}</div></section>`;}
-function profileForm(){const p=currentUser.profile||{},model=currentUser.role==='model';return `<section class="work-panel"><div class="panel-heading"><div><p class="eyebrow">YOUR PUBLIC PROFILE</p><h2>Make your introduction.</h2></div>${avatar(currentUser)}</div><p class="panel-intro">You choose when your profile is public. Admin approval is also required before it appears in the directory.</p><form class="platform-form" data-form="profile"><div class="form-grid">${field('Display name','name',currentUser.name,'text','maxlength="100" required')}${field('Location','location',p.location,'text','maxlength="120" placeholder="Phoenix, AZ"')}${field('Experience (years)','experience',p.experience||0,'number','min="0" max="80"')}${field('Specialties','specialties',p.specialties,'text','maxlength="300" placeholder="Portrait, editorial, lifestyle…"')}</div>${area('About you','bio',p.bio,'maxlength="2500"')}<div class="form-grid">${model?field('Height (optional)','height',p.height,'text','maxlength="80"')+field('Measurements (optional, public when published)','measurements',p.measurements,'text','maxlength="120"'):field('Camera / equipment (optional)','camera',p.camera,'text','maxlength="120"')}${field('Website','website',p.website,'url','placeholder="https://…"')}${field('Instagram URL','instagram',p.instagram,'url','placeholder="https://instagram.com/…"')}${field('Portfolio website','portfolioUrl',p.portfolioUrl,'url','placeholder="https://…"')}</div><label class="check-label"><input type="checkbox" name="available" ${checked(p.available)}> Available for collaborations</label><label class="check-label"><input type="checkbox" name="published" ${checked(p.published)}> Publish my profile after admin approval</label><p class="help-copy">Your email and account details are never included in your public profile.</p>${formMessage}<button class="button" type="submit">Save my profile ↗</button></form></section>`;}
+function nameFields(user, requireLast=false) {
+ const [first='',...rest]=(user?.name??'').trim().split(/\s+/);
+ const profile=user?.profile??{};
+ return field('First name','firstName',profile.firstName??first,'text','required maxlength="50" autocomplete="given-name"')+
+  field('Last name','lastName',profile.lastName??rest.join(' '),'text',`maxlength="50" autocomplete="family-name"${requireLast?' required':''}`);
+}
+const specialtyOptions=['Glamour','Bikini','Swimwear','Boudoir','Beauty','Fashion','Editorial','Portrait','Fitness','Lifestyle','Commercial','Runway','Cosplay','Alternative','Fine Art'];
+function specialtyFields(profile) {
+ const checkedItems=new Set(profile.specialtyList??String(profile.specialties??'').split(',').map(item=>item.trim()).filter(Boolean));
+ const choices=[...new Set([...specialtyOptions,...checkedItems])];
+ return `<fieldset class="profile-fieldset"><legend>Specialties</legend><div class="specialty-options">${choices.map(item=>
+  `<label class="check-label"><input type="checkbox" name="specialty" value="${esc(item)}" ${checked(checkedItems.has(item))}> ${esc(item)}</label>`).join('')}</div></fieldset>`;
+}
+function numberSelect(label, name, value, min, max, unit) {
+ return `<label>${label}<select name="${name}"><option value="">Select ${unit}</option>${Array.from({length:max-min+1},(_,i)=>{
+  const number=min+i;
+  return `<option value="${number}" ${value!==''&&String(value)===String(number)?'selected':''}>${number} ${unit}</option>`;
+ }).join('')}</select></label>`;
+}
+function modelSizeFields(profile) {
+ const oldHeight=profile.height?.match(/^(\d)\s*(?:ft|['′])\s*(\d{1,2})\s*(?:in|["″])?$/i);
+ const oldSizes=profile.measurements?.match(/^\s*(\d{2,3})\s*[-–/]\s*(\d{2,3})\s*[-–/]\s*(\d{2,3})(?:\s*in)?\s*$/i);
+ return `<fieldset class="profile-fieldset"><legend>Height</legend><div class="form-grid">
+  ${numberSelect('Feet','heightFeet',profile.heightFeet??oldHeight?.[1]??'',3,8,'ft')}
+  ${numberSelect('Inches','heightInches',profile.heightInches??oldHeight?.[2]??'',0,11,'in')}
+ </div>${profile.height&&!oldHeight&&profile.heightFeet===undefined?`<small>Current height ${esc(profile.height)}</small>`:''}</fieldset>
+ <fieldset class="profile-fieldset"><legend>Measurements (inches)</legend><div class="measurement-fields">
+  ${numberSelect('Bust','bustInches',profile.bustInches??oldSizes?.[1]??'',15,100,'in')}
+  ${numberSelect('Waist','waistInches',profile.waistInches??oldSizes?.[2]??'',15,100,'in')}
+  ${numberSelect('Hips','hipsInches',profile.hipsInches??oldSizes?.[3]??'',15,100,'in')}
+ </div>${profile.measurements&&!oldSizes&&profile.bustInches===undefined?`<small>Current measurements ${esc(profile.measurements)}</small>`:''}</fieldset>`;
+}
+function socialFields(profile) {
+ const instagram=profile.instagram?.match(/^https?:\/\/(?:www\.)?instagram\.com\/([a-z0-9._]+)\/?(?:[?#].*)?$/i)?.[1];
+ return field('Instagram username','instagramHandle',profile.instagramHandle??instagram??'','text','maxlength="31" autocapitalize="none" spellcheck="false" placeholder="@username"')+
+  field('X username','xHandle',profile.xHandle,'text','maxlength="16" autocapitalize="none" spellcheck="false" placeholder="@username"')+
+  field('YouTube handle','youtubeHandle',profile.youtubeHandle,'text','maxlength="31" autocapitalize="none" spellcheck="false" placeholder="@username"');
+}
+function authPage(kind){const signup=kind==='signup';return `<section class="auth-layout"><div class="auth-story"><p class="eyebrow"><span class="dot"></span> THE SOUTHWEST SHOOT COMMUNITY</p><h1>${signup?'Your people.<br>Your next <em>chapter.</em>':'Back to<br><em>creating.</em>'}</h1><p>${signup?'A space for models and photographers to connect, build a portfolio, and join the next shoot.':'Your profile, shoot requests, and creative connections. Right where you left them.'}</p><img src="assets/hero.jpg" alt="South Mountain, Arizona"><span>ROOTED IN ARIZONA. BUILT AROUND YOU.</span></div><div class="auth-card"><p class="eyebrow">${signup?'MAKE YOURSELF AT HOME':'WELCOME BACK'}</p><h2>${signup?'Join the community.':'Sign in.'}</h2><form class="platform-form" data-form="${kind}">${signup?`<div class="form-grid">${nameFields(undefined,true)}</div>`:''}${field('Email address','email','','email','autocomplete="email" required')}${signup?`<label>I’m joining as<select name="role" required><option value="model">Model</option><option value="photographer">Photographer</option></select></label>`:''}${field('Password','password','','password',`autocomplete="${signup?'new-password':'current-password'}" minlength="${signup?8:1}" maxlength="200" required`)}${signup?'<small>Use at least 8 characters. An admin reviews every new account.</small><label class="check-label"><input type="checkbox" name="published" checked> Show my profile on Creatives after admin approval</label>':''}${formMessage}<button class="button" type="submit">${signup?'Create my account':'Sign in'} ↗</button></form><p class="auth-switch">${signup?'Already part of the community? <a href="#login">Sign in</a>':'New around here? <a href="#signup">Create an account</a>'}</p>${signup?'':`<p class="help-copy">Forgot your password? <a href="#forgot-password">Send a reset link</a>.</p>`}</div></section>`;}
+function profileForm() {
+ const p=currentUser.profile??{},model=currentUser.role==='model';
+ return `<section class="work-panel"><div class="panel-heading"><div><p class="eyebrow">YOUR PUBLIC PROFILE</p><h2>Make your introduction.</h2></div>${avatar(currentUser)}</div>
+  <p class="panel-intro">You choose when your profile is public. Admin approval is also required before it appears in the directory.</p>
+  <form class="platform-form" data-form="profile">
+   <div class="form-grid">${nameFields(currentUser)}${field('Location','location',p.location,'text','maxlength="120" placeholder="Phoenix, AZ"')}${model?'':field('Camera / equipment','camera',p.camera,'text','maxlength="120"')}</div>
+   ${specialtyFields(p)}${area('About you','bio',p.bio,'maxlength="2500"')}${model?modelSizeFields(p):''}
+   <div class="form-grid">${field('Website','website',p.website,'url','placeholder="https://…"')}${field('Portfolio website','portfolioUrl',p.portfolioUrl,'url','placeholder="https://…"')}${socialFields(p)}</div>
+   <label class="check-label"><input type="checkbox" name="available" ${checked(p.available)}> Available for collaborations</label>
+   <label class="check-label"><input type="checkbox" name="published" ${checked(p.published)}> Publish my profile after admin approval</label>
+   ${formMessage}<button class="button" type="submit">Save my profile ↗</button>
+  </form></section>`;
+}
 function portfolioPanel(){const p=currentUser.profile||{};return `<section class="work-panel"><p class="eyebrow">THE WORK SPEAKS</p><h2>Your portfolio.</h2><p class="panel-intro">One profile photo and up to six portfolio images. JPEG, PNG, or WebP, up to 5 MB each. Images become public only when your profile is approved and published.</p><div class="avatar-editor">${avatar(currentUser)}<label class="upload-label">Upload profile photo<input type="file" accept="image/jpeg,image/png,image/webp" data-upload="avatar"></label>${p.avatar?'<button class="quiet-button" data-remove-avatar>Remove photo</button>':''}</div><div class="portfolio-grid">${(p.portfolio||[]).map(ref=>`<div><img src="/media/${esc(ref)}" alt="Your portfolio work"><button data-remove-portfolio="${esc(ref)}" aria-label="Remove portfolio image">×</button></div>`).join('')}</div>${(p.portfolio||[]).length<6?'<label class="upload-label">+ Add portfolio image<input type="file" accept="image/jpeg,image/png,image/webp" data-upload="portfolio"></label>':'<p class="help-copy">Your six portfolio slots are filled. Remove an image to add another.</p>'}<p class="form-message" id="upload-status" role="status"></p></section>`;}
 function paymentLabel(payment) {
  if (payment.status === 'paid') {
@@ -79,29 +129,30 @@ function memberCard(u){return `<a href="#member/${esc(u.id)}" class="creative-ca
 function directory(members){return page('Find your <em>people.</em>','MODELS & PHOTOGRAPHERS',`<section class="section light directory-section"><div class="toolbar"><div class="filters" aria-label="Filter members"><button class="chip active" data-member-role="all" aria-pressed="true">Everyone</button><button class="chip" data-member-role="model" aria-pressed="false">Models</button><button class="chip" data-member-role="photographer" aria-pressed="false">Photographers</button></div><label><span class="visually-hidden">Search creatives</span><input class="search" id="member-search" type="search" placeholder="Search name or location…"></label></div><div class="creative-grid" id="member-results">${members.length?members.map(memberCard).join(''):'<div class="empty"><h2>Make the first introduction.</h2><p>Approved members appear here when they choose to publish their profiles.</p><a href="#signup" class="button">Join the community ↗</a></div>'}</div></section>`,`Meet the models and photographers behind the work. Find your next creative connection.`);}
 let directoryMembers=[],directoryRole='all';
 function filterMembers(){const query=$('#member-search').value.toLowerCase();const rows=directoryMembers.filter(u=>(directoryRole==='all'||u.role===directoryRole)&&(u.name+' '+u.profile.location+' '+u.profile.specialties).toLowerCase().includes(query));$('#member-results').innerHTML=rows.length?rows.map(memberCard).join(''):'<div class="empty"><h2>No matches yet.</h2><p>Try another name, location, or role.</p></div>';}
-function memberProfile(u){const p=u.profile;return page(`${esc(u.name)}`,'MEET THE CREATIVE',`<section class="section profile-page"><div class="profile-cover">${avatar(u,'large')}<div><p class="eyebrow">${roleLabel(u.role)} / ${esc(p.location||'Southwest community')}</p><h2>${esc(p.specialties||'Ready to create.')}</h2><p>${esc(p.bio||'This creative is still writing their introduction.')}</p><div class="profile-facts">${p.available?badge('available'):''}${p.experience?`<span>${p.experience} years’ experience</span>`:''}${p.height&&u.role==='model'?`<span>Height: ${esc(p.height)}</span>`:''}${p.measurements&&u.role==='model'?`<span>${esc(p.measurements)}</span>`:''}${p.camera&&u.role==='photographer'?`<span>${esc(p.camera)}</span>`:''}</div><div class="profile-links">${[['website','Website'],['instagram','Instagram'],['portfolioUrl','Portfolio']].filter(([key])=>p[key]).map(([key,label])=>`<a class="text-button" href="${esc(p[key])}" target="_blank" rel="noopener noreferrer">${label} ↗</a>`).join('')}</div></div></div>${p.portfolio?.length?`<h2 class="portfolio-title">Selected work.</h2><div class="public-portfolio">${p.portfolio.map(ref=>`<img src="/media/${esc(ref)}" alt="Portfolio work by ${esc(u.name)}" loading="lazy">`).join('')}</div>`:''}</section>`);}
+function memberProfile(u){const p=u.profile;return page(`${esc(u.name)}`,'MEET THE CREATIVE',`<section class="section profile-page"><div class="profile-cover">${avatar(u,'large')}<div><p class="eyebrow">${roleLabel(u.role)} / ${esc(p.location||'Southwest community')}</p><h2>${esc(p.specialties||'Ready to create.')}</h2><p>${esc(p.bio||'This creative is still writing their introduction.')}</p><div class="profile-facts">${p.available?badge('available'):''}${p.height&&u.role==='model'?`<span>Height: ${esc(p.height)}</span>`:''}${p.measurements&&u.role==='model'?`<span>${esc(p.measurements)}</span>`:''}${p.camera&&u.role==='photographer'?`<span>${esc(p.camera)}</span>`:''}</div><div class="profile-links">${[['website','Website'],['instagram','Instagram'],['x','X'],['youtube','YouTube'],['portfolioUrl','Portfolio']].filter(([key])=>p[key]).map(([key,label])=>`<a class="text-button" href="${esc(p[key])}" target="_blank" rel="noopener noreferrer">${label} ↗</a>`).join('')}</div></div></div>${p.portfolio?.length?`<h2 class="portfolio-title">Selected work.</h2><div class="public-portfolio">${p.portfolio.map(ref=>`<img src="/media/${esc(ref)}" alt="Portfolio work by ${esc(u.name)}" loading="lazy">`).join('')}</div>`:''}</section>`);}
 const memberStatusOptions=status=>['pending','approved','declined','suspended'].map(s=>`<option ${s===status?'selected':''} value="${s}">${s[0].toUpperCase()+s.slice(1)}</option>`).join('');
 function adminOverview(d){const pending=d.users.filter(u=>u.role!=='admin'&&u.status==='pending'),open=d.events.filter(isOpen);return `<div class="panel-heading"><div><p class="eyebrow">YOUR COMMUNITY, AT A GLANCE</p><h2>Welcome back, ${esc(currentUser.name.split(' ')[0])}.</h2></div><a href="#admin/shoots" class="button">Manage shoots ↗</a></div><div class="stat-grid"><a href="#admin/members"><span>Members awaiting review</span><strong>${pending.length}</strong></a><a href="#admin/members"><span>Approved creatives</span><strong>${d.users.filter(u=>u.role!=='admin'&&u.status==='approved').length}</strong></a><a href="#admin/requests"><span>Pending shoot requests</span><strong>${d.requests.filter(r=>r.status==='pending').length}</strong></a><a href="#admin/shoots"><span>Upcoming shoots</span><strong>${open.length}</strong></a></div><section class="work-panel"><h2>Next up.</h2>${pending.length?pending.slice(0,5).map(u=>`<div class="review-row"><div><strong>${esc(u.name)}</strong><p>${roleLabel(u.role)} · ${esc(u.email)}</p></div><button class="button small" data-status-user="${esc(u.id)}" data-status="approved">Approve member ↗</button></div>`).join(''):'<p class="panel-intro">No members waiting for review. New applications will appear here.</p>'}<div class="notice">Only approved members can request places on upcoming shoots.</div></section>`;}
 function memberEditForm(user) {
  const p=user.profile;
  return `<form class="platform-form" data-form="member-edit" data-id="${esc(user.id)}">
   <div class="form-grid">
-   ${field('Name','name',user.name,'text','required maxlength="100"')}
+   ${nameFields(user)}
    ${field('Email address','email',user.email,'email','required maxlength="254"')}
    <label>Type<select name="role" ${user.canChangeRole?'':'disabled'}>${['model','photographer'].map(role=>`<option value="${role}" ${user.role===role?'selected':''}>${roleLabel(role)}</option>`).join('')}</select></label>
    ${field('Location','location',p.location,'text','maxlength="120"')}
-   ${field('Specialties','specialties',p.specialties,'text','maxlength="300"')}
-   ${field('Experience (years)','experience',p.experience,'number','min="0" max="80"')}
-   ${user.role==='model'?field('Height','height',p.height,'text','maxlength="80"')+field('Measurements','measurements',p.measurements,'text','maxlength="120"'):field('Camera / equipment','camera',p.camera,'text','maxlength="120"')}
-   ${field('Website','website',p.website,'url')}${field('Instagram URL','instagram',p.instagram,'url')}${field('Portfolio website','portfolioUrl',p.portfolioUrl,'url')}
+   ${user.role==='model'?'':field('Camera / equipment','camera',p.camera,'text','maxlength="120"')}
+   ${field('Website','website',p.website,'url')}${field('Portfolio website','portfolioUrl',p.portfolioUrl,'url')}${socialFields(p)}
   </div>
+  ${specialtyFields(p)}${user.role==='model'?modelSizeFields(p):''}
   ${area('Bio','bio',p.bio,'maxlength="2500"')}
   ${!user.canChangeRole?'<small>The type is tied to this member’s shoot requests.</small>':''}
   <small>If you change the email address, the member will sign in and verify it again.</small>
   ${formMessage}<button class="button" type="submit">Save member details ↗</button>
  </form>`;
 }
+let adminMemberRecords=new Map();
 function adminMembers(members) {
+ adminMemberRecords=new Map(members.map(member=>[member.id,member]));
  const joined=new Intl.DateTimeFormat('en-US',{dateStyle:'medium'});
  return `<section class="work-panel admin-members"><div class="panel-heading"><h2>Members & approvals</h2><span class="count-label">${members.length} members</span></div>
  ${members.length?`<div class="form-grid member-filters">
@@ -110,7 +161,7 @@ function adminMembers(members) {
   <label>Status<select id="admin-member-status"><option value="">All statuses</option>${memberStatusOptions('')}</select></label>
  </div><p id="admin-member-empty" hidden>No matching members.</p>
  <div class="member-list-heading" aria-hidden="true"><span>Name</span><span>Type</span><span>Email</span><span>Status</span><span></span></div>
- ${members.map(user=>`<details id="member-edit-${esc(user.id)}" class="member-review" data-member-search="${esc([user.name,user.email,user.role,user.status].join(' ').toLowerCase())}" data-type="${esc(user.role)}" data-status="${esc(user.status)}">
+ ${members.map(user=>`<details id="member-edit-${esc(user.id)}" class="member-review" data-member-search="${esc([user.name,user.email,user.role,user.status].join(' ').toLowerCase())}" data-member-id="${esc(user.id)}" data-type="${esc(user.role)}" data-status="${esc(user.status)}">
   <summary>
    <span class="member-summary-person">${avatar(user)}<strong>${esc(user.name)}</strong></span>
    <span class="member-summary-role">${roleLabel(user.role)}</span>
@@ -119,7 +170,7 @@ function adminMembers(members) {
   </summary>
   <div class="member-review-content">
    <p class="muted">Joined ${esc(joined.format(new Date(user.created)))} · ${user.emailVerified?'Email verified':'Email verification pending'}</p>
-   ${memberEditForm(user)}
+   <div data-member-fields></div>
    <div class="portfolio-grid">${(user.profile.portfolio||[]).map(ref=>`<img src="/media/${esc(ref)}" alt="Member portfolio image" loading="lazy">`).join('')}</div>
    <label>Account status<select data-member-status="${esc(user.id)}">${memberStatusOptions(user.status)}</select></label>
    <button class="quiet-button" data-reset-user="${esc(user.id)}">Create password reset link</button>
@@ -236,11 +287,18 @@ async function renderAccountPage(hash){const version=++accountPageVersion;const 
   const d=await api('/api/admin/overview');adminData=d;const active=['overview','shoots','requests','website','activity'].includes(sub)?sub:'overview';const content={overview:()=>adminOverview(d),shoots:()=>adminShoots(d),requests:()=>adminRequests(d),website:()=>adminWebsite(d.settings),activity:()=>adminActivity(d)}[active]();show(page('Behind the <em>scenes.</em>','SOUTHWEST SHOOT ADMIN',workspaceShell(active,content,true)));return;
  }
  }catch(e){show(page('Let’s try <em>that again.</em>','SOUTHWEST SHOOT',`<section class="section"><p class="error-copy">${esc(e.message)}</p><a href="#login" class="button">Sign in ↗</a></section>`));}}
-function profilePayload(form){const p={...currentUser.profile,name:currentUser.name};if(!form)return p;const data=Object.fromEntries(new FormData(form));return {...p,...data,available:!!form.elements.available?.checked,published:!!form.elements.published?.checked};}
+function profilePayload() {
+ const {avatar,portfolio=[]}=currentUser.profile??{};
+ return {avatar,portfolio};
+}
 async function refreshAccount(){await Promise.all([loadSession(),loadPublic()]);updateAccountHeader();}
 async function busyForm(form,fn){const button=$('button[type="submit"]',form)||$('button',form),message=$('.form-message',form);if(button.disabled)return;button.disabled=true;if(message)message.textContent='Saving…';try{await fn();}catch(e){if(message){message.textContent=e.message;message.classList.add('error-copy');}else notify(e.message);}finally{button.disabled=false;}}
 document.addEventListener('submit',e=>{const form=e.target;if(!form.matches('[data-form]'))return;e.preventDefault();busyForm(form,async()=>{
- const data=Object.fromEntries(new FormData(form)),kind=form.dataset.form;
+ const formData=new FormData(form),data=Object.fromEntries(formData),kind=form.dataset.form;
+ if(kind==='profile'||kind==='member-edit'){
+  data.specialtyList=formData.getAll('specialty');
+  delete data.specialty;
+ }
  if(kind==='signup'||kind==='login'){
   if(kind==='signup')data.published=form.elements.published?.checked??true;
   const result=await api('/api/'+kind,'POST',data);
@@ -258,7 +316,7 @@ document.addEventListener('submit',e=>{const form=e.target;if(!form.matches('[da
   }
   notify(kind==='signup'?'Account created. Your application is awaiting review.':'Welcome back.');
  }
- if(kind==='profile'){currentUser=(await api('/api/profile','PATCH',profilePayload(form))).user;notify('Profile saved.');$('.form-message',form).textContent='Your profile is saved.';updateAccountHeader();}
+ if(kind==='profile'){currentUser=(await api('/api/profile','PATCH',{...data,available:form.elements.available.checked,published:form.elements.published.checked})).user;notify('Profile saved.');$('.form-message',form).textContent='Your profile is saved.';updateAccountHeader();}
  if(kind==='password'){if(data.password!==data.confirm)throw new Error('New passwords do not match.');await api('/api/password','POST',data);await refreshAccount();notify('Password changed. Other sessions have been signed out.');render();}
  if(kind==='forgot-password'){
   await api('/api/forgot-password','POST',data);
@@ -336,6 +394,13 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)r
  if(b.matches('[data-member-role]')){directoryRole=b.dataset.memberRole;$$('[data-member-role]').forEach(el=>{el.classList.toggle('active',el===b);el.setAttribute('aria-pressed',String(el===b));});filterMembers();}
  if(b.matches('[data-apply]')){const event=events.find(x=>x.id===b.dataset.apply);$('#media-dialog').close();if(!currentUser){location.hash='login';notify('Sign in or create an account to request a spot.');return;}if(currentUser.status!=='approved'||currentUser.role==='admin'){notify(currentUser.role==='admin'?'Manage attendance from your admin workspace.':'Your account needs admin approval first.');return;}const amount=priceRole===currentUser.role?event.admissionCents:undefined;$('#request-title').textContent='Request a Spot';$('#request-content').innerHTML=`<p class="panel-intro">${esc(event.title)} · ${esc(eventDate(event))} · ${esc(event.location)}</p><form class="platform-form" data-form="attendance" data-event="${esc(event.id)}">${area('A note for the team (optional)','note','','maxlength="1500" placeholder="What would you like to create?"')}<small>The admin reviews each request. ${amount ? `Your ${roleLabel(currentUser.role).toLowerCase()} admission is ${formatPrice(amount)} after approval. ${serviceFeeNote}` : amount===0 ? 'Admission is free.' : 'Admission pricing is temporarily unavailable.'}</small>${formMessage}<button type="submit" class="button">Send request ↗</button></form>`;$('#request-dialog').showModal();}
 });
+document.addEventListener('toggle',e=>{
+ const row=e.target;
+ if(!row.matches?.('.member-review')||!row.open)return;
+ const fields=$('[data-member-fields]',row);
+ const member=adminMemberRecords.get(row.dataset.memberId);
+ if(member&&fields&&!fields.firstElementChild)fields.innerHTML=memberEditForm(member);
+},true);
 document.addEventListener('input',e=>{
  if(e.target.matches('[name=modelSpots],[name=photographerSpots]')){
   const form=e.target.form;

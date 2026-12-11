@@ -45,3 +45,10 @@
  .member-review summary > .status { grid-column: 2; grid-row: 1; }
  .member-summary-edit { grid-column: 3; grid-row: 1; }
 }
+
+.profile-fieldset { min-width: 0; margin: 0; padding: 12px; border: 1px solid var(--line); }
+.profile-fieldset legend { padding: 0 4px; font-weight: 700; }
+.profile-fieldset small { display: block; margin-top: 8px; }
+.specialty-options { display: flex; flex-wrap: wrap; gap: 10px 18px; }
+.specialty-options .check-label { margin: 0; }
+.measurement-fields { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 10px; }

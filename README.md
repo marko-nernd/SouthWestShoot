@@ -103,6 +103,11 @@ Set `STRIPE_SECRET_KEY` and use `APP_ORIGIN` for the exact public URL. The app
 also accepts Model Escape's `NEXT_PUBLIC_SITE_URL` as a fallback when
 `APP_ORIGIN` is unset. Use a Stripe test key for the first run.
 
+New paid spot reservations show a $2.50 service fee on the shoot, in checkout,
+and on the invoice. Set the matching `STRIPE_PUBLISHABLE_KEY` in SiteGround or
+enter it in **Admin → Payments → On-site checkout** to embed Stripe Checkout.
+Without a publishable key, the branded payment summary links to Stripe Checkout.
+
 For immediate background reconciliation and refund updates, you can also set
 `STRIPE_WEBHOOK_SECRET` and create a Stripe snapshot webhook at
 `https://<your-app-host>/api/billing/webhook` for `checkout.session.completed`,

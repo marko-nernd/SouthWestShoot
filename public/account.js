@@ -83,7 +83,7 @@ function requestPayment(request) {
  if (request.event.status !== 'published' || Date.parse(request.event.startsAt) <= Date.now()) return '<p>Payments closed</p>';
  if (!request.paymentsEnabled) return `<p>${formatPrice(amount)} · Online payments unavailable</p>`;
  if(request.automatic&&request.status==='pending'&&payment?.status==='expired')return `<button class="button small" data-rebook="${esc(request.event_id)}">Request the spot again ↗</button>`;
- return `<button class="button small" data-checkout="${esc(request.id)}">Pay ${formatPrice(amount)} ↗</button><p>${serviceFeeNote}</p>`;
+ return `<a class="button small" href="#checkout/${encodeURIComponent(request.id)}">Pay ${formatPrice(amount)} ↗</a>`;
 }
 const transactionDate=new Intl.DateTimeFormat('en-US',{
  dateStyle:'medium',timeStyle:'short',timeZone:'America/Phoenix'
@@ -112,6 +112,7 @@ function transactionDetails(request) {
   ['Last updated',transactionTime(payment.updated)],
   ['Booking reference',esc(request.id)]
  ];
+ if(payment.service_fee_cents)fields.splice(1,0,['Admission subtotal',formatPrice(payment.amount_cents-payment.service_fee_cents)+' USD'],['Service fee',formatPrice(payment.service_fee_cents)+' USD']);
  if(refunded>0)fields.splice(2,0,['Refunded',formatPrice(refunded)+' USD'],['Net paid',formatPrice(payment.amount_cents-refunded)+' USD']);
  if(event.location)fields.splice(2,0,['Location',esc(event.location)]);
  return `<div class="transaction-details">
@@ -134,6 +135,78 @@ function memberPayments(requests) {
    </details>`;
   }).join('')}</div>`:'<div class="empty"><h3>No transactions yet</h3><p>Payments for your shoots will appear here.</p><a href="#shoots" class="button">Explore shoots ↗</a></div>'}
  </section>`;
+}
+let stripeScript,activeStripeCheckout;
+function stopStripeCheckout() {
+ activeStripeCheckout?.destroy();
+ activeStripeCheckout=null;
+}
+function loadStripeJs() {
+ if(window.Stripe)return Promise.resolve(window.Stripe);
+ stripeScript??=new Promise((resolve,reject)=>{
+  const script=document.createElement('script');
+  script.src='https://js.stripe.com/v3/';
+  script.onload=()=>window.Stripe?resolve(window.Stripe):reject(new Error('Stripe could not load.'));
+  script.onerror=()=>{script.remove();reject(new Error('Stripe could not load.'));};
+  document.head.append(script);
+ }).catch(error=>{stripeScript=null;throw error;});
+ return stripeScript;
+}
+function checkoutPage(request) {
+ const {event,payment}=request;
+ const total=payment?.amount_cents??request.admissionCents;
+ const fee=payment?.service_fee_cents??0;
+ return page('Complete your <em>booking.</em>','CHECKOUT',`<section class="booking-checkout">
+  <div class="work-panel booking-summary"><p class="eyebrow">YOUR RESERVATION</p><h2>${esc(event.title)}</h2>
+   <div>${eventScheduleMarkup(event)}</div>${event.location?`<p>${esc(event.location)}</p>`:''}
+   <dl><div><dt>${esc(roleLabel(currentUser.role))} admission</dt><dd>${formatPrice(total-fee)}</dd></div>
+   ${fee?`<div><dt>Service fee</dt><dd>${formatPrice(fee)}</dd></div>`:''}
+   <div class="booking-total"><dt>Total</dt><dd>${formatPrice(total)} USD</dd></div></dl>
+   <p>${request.automatic?'Your spot is held during checkout and confirmed when payment succeeds.':'Your booking is awaiting payment.'}</p>
+   <a class="text-button" href="#dashboard/payments">My payments ↗</a>
+  </div>
+  <div class="work-panel booking-payment"><h2>Payment</h2>
+   ${request.paymentsTestMode?'<p class="notice">Stripe test mode. No money is collected.</p>':''}
+   <p data-checkout-status role="status">Loading secure payment…</p>
+   <div data-stripe-checkout></div>
+  </div>
+ </section>`);
+}
+async function mountBookingCheckout(requestId,hash) {
+ const target=$('[data-stripe-checkout]');
+ const status=$('[data-checkout-status]');
+ if(!target||!status)return;
+ try{
+  const checkout=await api('/api/billing/checkout','POST',{requestId});
+  if(!target.isConnected)return;
+  if(checkout.url){
+   status.textContent='Pay securely on Stripe. You’ll return here to see your confirmation.';
+   const link=document.createElement('a');
+   link.href=checkout.url;
+   link.className='button';
+   link.textContent='Continue to secure payment ↗';
+   target.replaceChildren(link);
+   return;
+  }
+  const Stripe=await loadStripeJs();
+  if(!target.isConnected)return;
+  const embedded=await Stripe(checkout.publishableKey).initEmbeddedCheckout({
+   clientSecret:checkout.clientSecret,
+   onComplete:()=>{if(location.hash.slice(1)===hash)location.hash='invoice/'+encodeURIComponent(requestId);}
+  });
+  if(!target.isConnected){embedded.destroy();return;}
+  activeStripeCheckout=embedded;
+  embedded.mount(target);
+  status.textContent='';
+ }catch(error){
+  if(!target.isConnected)return;
+  status.textContent=error.message;
+  const link=document.createElement('a');
+  link.href='#invoice/'+encodeURIComponent(requestId);
+  link.className='text-button';
+  link.textContent='View booking status ↗';
+  target.replaceChildren(link);
+ }
 }
 function requestStatusPage(request) {
  const {event,status,payment,admissionCents}=request;
@@ -193,6 +266,11 @@ function adminPayments(data) {
  return `<section class="work-panel"><h2>Event payments</h2>${data.configured ? '' : '<p class="notice">Stripe setup is required to accept payments.</p>'}
  ${data.configured?'<button class="quiet-button" data-check-stripe>Check Stripe connection</button><p class="panel-intro" data-stripe-result role="status"></p>':''}
  ${data.testMode?'<button class="quiet-button" data-start-test-checkout>Run $1 test checkout</button>':''}
+ ${data.configured?`<details class="checkout-config"><summary>On-site checkout · ${data.embedded?'Enabled':'Set up'}</summary>
+ ${data.publishableKeyInEnvironment?'<p>Managed in SiteGround through STRIPE_PUBLISHABLE_KEY.</p>':`<form class="platform-form" data-form="checkout-config">
+  ${field('Stripe publishable key','publishableKey','','text',`required autocomplete="off" placeholder="pk_${data.testMode?'test':'live'}_…"`)}
+  ${formMessage}<button class="quiet-button" type="submit">Save publishable key</button>
+ </form>`}</details>`:''}
  <p class="panel-intro">${data.transactions.length} payment records. Open a transaction in Stripe to issue a refund.</p>
  ${received.length ? `<p class="panel-intro">Net collected · Live ${formatPrice(netCollected(received, 1))} · Test ${formatPrice(netCollected(received, 0))}</p>` : ''}
  ${data.transactions.map(payment => {
@@ -423,6 +501,17 @@ async function renderAccountPage(hash){const version=++accountPageVersion;const 
  if(view==='member'){const d=await api('/api/members/'+encodeURIComponent(sub));show(memberProfile(d.member));return;}
  if(!currentUser){show(authPage('login'));return;}
  if(currentUser.mustChangePassword){show(page('Make this account <em>yours.</em>','FIRST SIGN-IN',`<div class="account-narrow">${passwordForm(true)}<button class="quiet-button" data-logout>Sign out</button></div>`));return;}
+ if(view==='checkout'){
+  const {request}=await api('/api/my-requests/'+encodeURIComponent(sub||''));
+  if(version!==accountPageVersion)return;
+  if(request.payment?.status==='paid'||request.payment?.status==='expired'||!request.admissionCents){
+   location.hash='invoice/'+encodeURIComponent(request.id);
+   return;
+  }
+  show(checkoutPage(request));
+  await mountBookingCheckout(request.id,hash);
+  return;
+ }
  if(view==='invoice'){
   const {request}=await api('/api/my-requests/'+encodeURIComponent(sub||''));
   show(requestStatusPage(request));return;
@@ -481,12 +570,11 @@ function profilePayload() {
  const {avatar,portfolio=[]}=currentUser.profile??{};
  return {avatar,portfolio};
 }
-async function bookShoot(eventId,note) {
- const result=await api('/api/requests','POST',{eventId,note});
- if(result.url){location.assign(result.url);return;}
- const hash='invoice/'+result.requestId;
+async function bookShoot(eventId) {
+ const result=await api('/api/requests','POST',{eventId,prepareOnly:true});
+ const hash=(result.status==='approved'?'invoice/':'checkout/')+encodeURIComponent(result.requestId);
  if(location.hash.slice(1)===hash)await renderAccountPage(hash);else location.hash=hash;
- notify(result.status==='approved'?'Your spot is confirmed.':result.checkoutError||'Continue checkout to confirm your spot.');
+ if(result.status==='approved')notify('Your spot is confirmed.');
 }
 async function refreshAccount(){await Promise.all([loadSession(),loadPublic()]);updateAccountHeader();}
 async function busyForm(form,fn){const button=$('button[type="submit"]',form)||$('button',form),message=$('.form-message',form);if(button.disabled)return;button.disabled=true;if(message)message.textContent='Saving…';try{await fn();}catch(e){if(message){message.textContent=e.message;message.classList.add('error-copy');}else notify(e.message);}finally{button.disabled=false;}}
@@ -496,6 +584,12 @@ document.addEventListener('submit',e=>{const form=e.target;if(!form.matches('[da
   data.specialtyList=formData.getAll('specialty');
   delete data.specialty;
  }
+ if(kind==='checkout-config'){
+  await api('/api/admin/payments/embedded','PATCH',{publishableKey:data.publishableKey});
+  await renderAccountPage(location.hash.slice(1));
+  notify('On-site checkout is enabled.');
+  return;
+ }
  if(kind==='signup'||kind==='login'){
   if(kind==='signup')data.published=form.elements.published?.checked??true;
   const result=await api('/api/'+kind,'POST',data);
@@ -504,7 +598,7 @@ document.addEventListener('submit',e=>{const form=e.target;if(!form.matches('[da
   updateAccountHeader();
   const workspace=currentUser.role==='admin'?'admin':'dashboard';
   const activeHash=location.hash.slice(1);
-  if(activeHash.split('/')[0]===workspace||activeHash.startsWith('invoice/')){
+  if(activeHash.split('/')[0]===workspace||activeHash.startsWith('invoice/')||activeHash.startsWith('checkout/')){
    // Signing in from a protected route keeps its URL, so no hashchange fires.
    await renderAccountPage(activeHash);
    main.focus({preventScroll:true});
@@ -557,7 +651,6 @@ document.addEventListener('submit',e=>{const form=e.target;if(!form.matches('[da
   if((modelSpots==='')!==(photographerSpots===''))throw new Error('Enter both limits to split spots by role.');
   const spots=modelSpots===''?{}:{modelSpots:Number(modelSpots),photographerSpots:Number(photographerSpots)};
   const payload={...fields,...spots,photographerPriceCents:Math.round(Number(data.photographerPrice)*100),modelPriceCents:Math.round(Number(data.modelPrice)*100),...(keepLegacy?{}:{schedule:days})};await api('/api/admin/events'+(form.dataset.id?'/'+form.dataset.id:''),form.dataset.id?'PATCH':'POST',payload);await loadPublic();await renderAccountPage(location.hash.slice(1));notify('Shoot saved.');}
- if(kind==='attendance'){await bookShoot(form.dataset.event,data.note);$('#request-dialog').close();}
  });});
 async function accountAction(button,fn){if(button.disabled)return;button.disabled=true;try{await fn();}catch(e){notify(e.message);}finally{button.disabled=false;}}
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
@@ -574,10 +667,6 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)r
   notify(result.verified?'Your email address is already verified.':'Verification email sent.');
  });
  if(b.matches('[data-rebook]'))accountAction(b,()=>bookShoot(b.dataset.rebook));
- if(b.matches('[data-checkout]'))accountAction(b,async()=>{
-  const {url}=await api('/api/billing/checkout','POST',{requestId:b.dataset.checkout});
-  location.assign(url);
- });
  if(b.matches('[data-logout]'))accountAction(b,async()=>{await api('/api/logout','POST',{});currentUser=null;priceRole=null;location.hash='home';updateAccountHeader();render();notify('Signed out.');});
  if(b.matches('[data-start-test-checkout]'))accountAction(b,async()=>{
   const {url}=await api('/api/admin/payments/test','POST',{});
@@ -629,7 +718,11 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)r
  }
  if(b.matches('[data-remove-avatar],[data-remove-portfolio]'))accountAction(b,async()=>{const p=profilePayload();if(b.hasAttribute('data-remove-avatar'))p.avatar='';else p.portfolio=(p.portfolio||[]).filter(ref=>ref!==b.dataset.removePortfolio);currentUser=(await api('/api/profile','PATCH',p)).user;await renderAccountPage(location.hash.slice(1));notify('Image removed from your profile.');});
  if(b.matches('[data-member-role]')){directoryRole=b.dataset.memberRole;$$('[data-member-role]').forEach(el=>{el.classList.toggle('active',el===b);el.setAttribute('aria-pressed',String(el===b));});filterMembers();}
- if(b.matches('[data-apply]')){const event=events.find(x=>x.id===b.dataset.apply);$('#media-dialog').close();if(!currentUser){location.hash='login';notify('Sign in or create an account to request a spot.');return;}if(currentUser.status!=='approved'||currentUser.role==='admin'){notify(currentUser.role==='admin'?'Manage attendance from your admin workspace.':'Your account needs admin approval first.');return;}const amount=priceRole===currentUser.role?event.admissionCents:undefined;$('#request-title').textContent='Request a Spot';$('#request-content').innerHTML=`<p class="panel-intro">${esc(event.title)} · ${esc(eventDate(event))} · ${esc(event.location)}</p><form class="platform-form" data-form="attendance" data-event="${esc(event.id)}">${area('A note for the team (optional)','note','','maxlength="1500" placeholder="What would you like to create?"')}<small>${amount ? `Your ${roleLabel(currentUser.role).toLowerCase()} admission is ${formatPrice(amount)}. Stripe confirms your spot after payment. ${serviceFeeNote}` : amount===0 ? 'Admission is free. Confirm to reserve your spot.' : 'Admission pricing is temporarily unavailable.'}</small>${amount&&!sitePaymentsEnabled?'<p>Online checkout is temporarily unavailable.</p>':amount&&sitePaymentsTestMode?'<p>Stripe test mode. No money is collected.</p>':''}${formMessage}<button type="submit" class="button" ${amount===undefined||amount&&!sitePaymentsEnabled?'disabled':''}>${amount?'Continue to payment':'Confirm my spot'} ↗</button></form>`;$('#request-dialog').showModal();}
+ if(b.matches('[data-apply]')){
+  if(!currentUser){$('#media-dialog').close();location.hash='login';notify('Sign in or create an account to request a spot.');return;}
+  if(currentUser.status!=='approved'||currentUser.role==='admin'){notify(currentUser.role==='admin'?'Manage attendance from your admin workspace.':'Your account needs admin approval first.');return;}
+  accountAction(b,async()=>{await bookShoot(b.dataset.apply);$('#media-dialog').close();});
+ }
 });
 document.addEventListener('toggle',e=>{
  const row=e.target;

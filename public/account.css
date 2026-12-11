@@ -130,3 +130,17 @@
 @media(max-width:560px) {
  .transaction-details { grid-template-columns: minmax(0,1fr); }
 }
+
+.booking-checkout { display: grid; grid-template-columns: minmax(0, 360px) minmax(0, 1fr); align-items: start; gap: 18px; max-width: 1100px; margin: 28px auto; padding: 0 5vw; }
+.booking-summary .eyebrow { margin-top: 0; color: var(--orange); }
+.booking-summary dl { margin: 20px 0; border-top: 1px solid var(--line); }
+.booking-summary dl > div { display: flex; justify-content: space-between; gap: 12px; padding: 9px 0; }
+.booking-summary dd { margin: 0; white-space: nowrap; }
+.booking-summary .booking-total { border-top: 1px solid var(--line); font-weight: 800; }
+.booking-payment [data-stripe-checkout]:empty { display: none; }
+.booking-payment [data-checkout-status]:empty { display: none; }
+.booking-payment iframe { width: 100%; }
+@media(max-width:760px) { .booking-checkout { grid-template-columns: minmax(0,1fr); padding-inline: 5vw; } }
+.checkout-config { margin: 12px 0; }
+.checkout-config summary { cursor: pointer; font-weight: 700; }
+.checkout-config form { max-width: 540px; margin-top: 8px; }

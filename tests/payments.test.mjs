@@ -107,7 +107,7 @@ test('approved paid shoot checkout, signed reconciliation and out-of-order refun
   assert.equal(first.status,201);
   const reservation=await first.json();
   assert.equal(reservation.url,checkoutUrl);
-  assert.equal(created.line_items[0].price_data.unit_amount,2600);
+  assert.deepEqual(created.line_items.map(item=>item.price_data.unit_amount),[2600,250]);
   assert.ok(created.expires_at>Date.now()/1000+30*60);
   const expiry={id:session.id,metadata:created.metadata};
   const pending=await getRequest(reservation.requestId,member);
@@ -124,7 +124,7 @@ test('approved paid shoot checkout, signed reconciliation and out-of-order refun
   session.id='cs_test_second_reservation';
   const second=await (await book(secondModel)).json();
   assert.equal(second.url,checkoutUrl);
-  const paid={id:session.id,metadata:created.metadata,payment_status:'paid',currency:'usd',amount_total:2600,payment_intent:'pi_test_direct'};
+  const paid={id:session.id,metadata:created.metadata,payment_status:'paid',currency:'usd',amount_total:2850,payment_intent:'pi_test_direct'};
   assert.equal((await webhook('checkout.session.completed',{...paid,amount_total:1})).status,200);
   assert.equal((await getRequest(second.requestId,secondModel)).status,'pending');
   assert.equal((await webhook('checkout.session.completed',paid)).status,200);
@@ -133,6 +133,8 @@ test('approved paid shoot checkout, signed reconciliation and out-of-order refun
   const paidRequest=await getRequest(second.requestId,secondModel);
   assert.equal(paidRequest.payment.status,'paid');
   assert.equal(paidRequest.payment.live_mode,0);
+  assert.equal(paidRequest.payment.service_fee_cents,250);
+  assert.equal(paidRequest.payment.amount_cents,2850);
   assert.ok(paidRequest.payment.created&&paidRequest.payment.updated);
   const history=await (await fetch(base+'/api/my-requests',{headers:{Cookie:secondModel}})).json();
   assert.equal(history.requests.find(request=>request.id===second.requestId).invoiceQr,paidRequest.invoiceQr);
@@ -174,11 +176,13 @@ test('a secret key alone can verify checkout without trusting the browser return
  const directory=await mkdtemp(join(tmpdir(),'sw-no-webhook-'));
  const origin='http://localhost:3000',stripeKey='sk_test_fixture';
  const sessions=new Map();
- let next=0;
+ let next=0,sessionInput;
  const stripe={checkout:{sessions:{
   async create(input){
-   const session={id:`cs_test_direct_${++next}`,status:'open',livemode:false,url:'https://checkout.stripe.com/c/pay/test',
-    currency:'usd',payment_status:'unpaid',metadata:input.metadata,amount_total:input.line_items[0].price_data.unit_amount};
+   sessionInput=input;
+   const session={id:`cs_test_direct_${++next}`,status:'open',livemode:false,
+    ...(input.ui_mode==='embedded_page'?{client_secret:'fixture_checkout_client_secret'}:{url:'https://checkout.stripe.com/c/pay/test'}),
+    currency:'usd',payment_status:'unpaid',metadata:input.metadata,amount_total:input.line_items.reduce((total,item)=>total+item.price_data.unit_amount,0)};
    sessions.set(session.id,session);
    return {...session};
   },
@@ -222,4 +226,25 @@ test('a secret key alone can verify checkout without trusting the browser return
  assert.ok(await provider.refresh(other.requestId));
  assert.deepEqual(await provider.pendingCheckouts(),[]);
  assert.equal((await store.one('SELECT status FROM requests WHERE id=?',other.requestId)).status,'approved');
+
+ await t.test('a one-click reservation holds the spot and opens embedded checkout with the fee',async()=>{
+  await store.run('INSERT INTO events VALUES(?,?)','embedded-shoot',JSON.stringify({id:'embedded-shoot',title:'Embedded shoot',status:'published',startsAt:'2099-05-01',priceCents:2500,capacity:1}));
+  await assert.rejects(provider.savePublishableKey('sk_test_example'),{status:400});
+  await provider.savePublishableKey('pk_test_fixture');
+  const before=sessions.size;
+  const held=await(await post('/api/requests',{eventId:'embedded-shoot',prepareOnly:true},owner)).json();
+  assert.equal(held.status,'pending');
+  assert.equal(sessions.size,before);
+  assert.equal((await post('/api/requests',{eventId:'embedded-shoot',prepareOnly:true},alternate)).status,400);
+  const checkout=await (await post('/api/billing/checkout',{requestId:held.requestId},owner)).json();
+  assert.deepEqual(checkout,{clientSecret:'fixture_checkout_client_secret',publishableKey:'pk_test_fixture'});
+  assert.equal(sessionInput.ui_mode,'embedded_page');
+  assert.equal(sessionInput.return_url,origin+'/?checkout=returned#invoice/'+held.requestId);
+  assert.equal(sessionInput.success_url,undefined);
+  assert.deepEqual(sessionInput.line_items.map(item=>item.price_data.unit_amount),[2500,250]);
+  assert.equal((await post('/api/billing/checkout',{requestId:held.requestId},alternate)).status,404);
+  const payment=await provider.forRequest(held.requestId);
+  assert.equal(payment.service_fee_cents,250);
+  assert.equal(payment.amount_cents,2750);
+ });
 });

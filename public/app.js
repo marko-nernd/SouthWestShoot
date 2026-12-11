@@ -64,13 +64,13 @@ const escapeHTML=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;'
 const asset=v=>v?.startsWith('/')?v:'assets/'+v;
 let siteSettings={headline:'Create something',accent:'out here.',intro:'Bring your camera. Bring your ideas. Find your people in the Southwest.',communityTitle:'Less scrolling.',communityAccent:'More creating.',communityCopy:'A place for models and photographers to meet, make work, and build something together.',contactEmail:'southwestshoot@gmail.com'};
 let priceRole=null,sitePaymentsEnabled=false,sitePaymentsTestMode=false;
-async function loadPublic(){const data=await api('/api/public');events=data.events;priceRole=data.priceRole;sitePaymentsEnabled=data.paymentsEnabled;sitePaymentsTestMode=data.paymentsTestMode;sitePartners=data.partners??[];siteSettings=data.settings;slides[0].title=escapeHTML(siteSettings.headline)+'<br><em>'+escapeHTML(siteSettings.accent)+'</em>';}
+async function loadPublic(){const data=await api('/api/public');events=data.events;priceRole=data.priceRole;sitePaymentsEnabled=data.paymentsEnabled;sitePaymentsTestMode=data.paymentsTestMode;shootServiceFee=data.serviceFeeCents;sitePartners=data.partners??[];siteSettings=data.settings;slides[0].title=escapeHTML(siteSettings.headline)+'<br><em>'+escapeHTML(siteSettings.accent)+'</em>';}
 const usd = new Intl.NumberFormat('en-US', {style:'currency',currency:'USD'});
 const formatPrice = cents => usd.format(Number(cents)/100);
 const eventDate=e=>e.startsAt?new Intl.DateTimeFormat('en-US',{dateStyle:'medium',timeStyle:'short',timeZone:'America/Phoenix'}).format(new Date(e.startsAt))+' AZ':e.year;
 const admissionPrice = (event, role) => (role === 'photographer' ? event.photographerPriceCents : event.modelPriceCents) ?? event.priceCents ?? 0;
 const admissionLabel = cents => cents ? formatPrice(cents) : 'Free';
-const serviceFeeNote = 'A future service fee will help offset payment processing costs.';
+let shootServiceFee=250;
 function shootAdmission(event) {
  if (!currentUser) return '<p><a class="text-button" href="#login" data-view-admission>Sign in to see your admission price</a></p>';
  if (priceRole !== currentUser.role) return '<p>Admission pricing is temporarily unavailable.</p>';
@@ -78,7 +78,7 @@ function shootAdmission(event) {
   return `<p>Photographers <strong>${admissionLabel(admissionPrice(event, 'photographer'))}</strong> · Models <strong>${admissionLabel(admissionPrice(event, 'model'))}</strong></p>`;
  }
  if (!Number.isInteger(event.admissionCents)) return '<p>Admission pricing is temporarily unavailable.</p>';
- return `<p>${roleLabel(currentUser.role)} admission <strong>${admissionLabel(event.admissionCents)}</strong></p>${event.admissionCents ? `<p>${serviceFeeNote}</p>` : ''}`;
+ return `<p>${roleLabel(currentUser.role)} admission <strong>${admissionLabel(event.admissionCents)}</strong></p>${event.admissionCents ? `<p>Service fee ${formatPrice(shootServiceFee)} · Total ${formatPrice(event.admissionCents+shootServiceFee)}</p>` : ''}`;
 }
 const eventDateMarkup = event => event.startsAt
  ? `<time datetime="${escapeHTML(event.startsAt)}">${escapeHTML(eventDate(event))}</time>`
@@ -166,13 +166,13 @@ function renderEvents() {
  if(route==='shoots')renderArchiveResults();
 }
 function updateCount(){$$('.saved-count').forEach(e=>e.textContent=saved.size);}
-function render(){const hash=location.hash.slice(1)||'home',next=hash.split('/')[0];route=['home','shoots','about','saved','login','signup','dashboard','admin','members','member','reset','forgot-password','verify-email','invoice'].includes(next)?next:'home';heroIndex=0;
+function render(){stopStripeCheckout();const hash=location.hash.slice(1)||'home',next=hash.split('/')[0];route=['home','shoots','about','saved','login','signup','dashboard','admin','members','member','reset','forgot-password','verify-email','invoice','checkout'].includes(next)?next:'home';heroIndex=0;
 updateAccountHeader();
-if(['login','signup','dashboard','admin','members','member','reset','forgot-password','verify-email','invoice'].includes(route)){renderAccountPage(hash);}
+if(['login','signup','dashboard','admin','members','member','reset','forgot-password','verify-email','invoice','checkout'].includes(route)){renderAccountPage(hash);}
 else {main.innerHTML=route==='home'?home():route==='shoots'||route==='saved'?shoots(route==='saved'):`<section class="page-heading"><p class="eyebrow"><span class="dot"></span> ROOTED IN THE SOUTHWEST</p><h1>Make work.<br><em>Make connections.</em></h1><p>A creative community for people who would rather be out making something.</p></section>${community()}${cta()}`;
 if(['shoots','saved'].includes(route)){$('#event-search').value=search;renderEvents();}}
 $$('[data-route]').forEach(a=>{if(a.dataset.route===route)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');});
-$('#mobile-nav').hidden=true;$('.menu-toggle').setAttribute('aria-expanded','false');updateCount();document.title=`${{home:'Create something out here.',shoots:'The shoots',about:'Our community',saved:'Saved shoots',members:'Meet the creatives',member:'Creative profile',login:'Sign in',signup:'Join the community',dashboard:'My workspace',admin:'Admin workspace',reset:'Reset password','forgot-password':'Forgot password','verify-email':'Verify email',invoice:'Shoot request'}[route]} — Southwest Shoot`;
+$('#mobile-nav').hidden=true;$('.menu-toggle').setAttribute('aria-expanded','false');updateCount();document.title=`${{home:'Create something out here.',shoots:'The shoots',about:'Our community',saved:'Saved shoots',members:'Meet the creatives',member:'Creative profile',login:'Sign in',signup:'Join the community',dashboard:'My workspace',admin:'Admin workspace',reset:'Reset password','forgot-password':'Forgot password','verify-email':'Verify email',invoice:'Shoot request',checkout:'Checkout'}[route]} — Southwest Shoot`;
 startPartnerCarousel();
 if(route==='home'&&!matchMedia('(prefers-reduced-motion: reduce)').matches)playHero();}
 function playHero(){const v=$('.hero-media');if(!v)return;v.play().then(()=>{$('#video-toggle')?.setAttribute('aria-label','Pause background video');if($('#video-toggle'))$('#video-toggle').textContent='Ⅱ';}).catch(()=>{});}

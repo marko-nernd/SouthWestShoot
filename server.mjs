@@ -38,6 +38,11 @@ export async function createApp(options = {}) {
    res.sendStatus(405);
    return;
   }
+  if(url.pathname==='/undefined'){
+   res.set('Cache-Control','no-store');
+   res.redirect(302,'/#dashboard/payments');
+   return;
+  }
   const workspace = workspaceRoutes.get(url.pathname.replace(/^\//, '').replace(/\/$/, ''));
   if (workspace) {
    res.redirect(307, '/#' + workspace);

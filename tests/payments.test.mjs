@@ -240,7 +240,13 @@ test('a secret key alone can verify checkout without trusting the browser return
   assert.equal(sessions.size,before);
   assert.equal((await post('/api/requests',{eventId:'embedded-shoot',prepareOnly:true},alternate)).status,400);
   const checkout=await (await post('/api/billing/checkout',{requestId:held.requestId},owner)).json();
-  assert.deepEqual(checkout,{clientSecret:'fixture_checkout_client_secret',publishableKey:'pk_test_fixture'});
+  assert.deepEqual(checkout,{
+   clientSecret:'fixture_checkout_client_secret',publishableKey:'pk_test_fixture',
+   url:'/?resume=checkout#checkout/'+held.requestId
+  });
+  const previousBadLink=await fetch(base+'/undefined',{redirect:'manual'});
+  assert.equal(previousBadLink.status,302);
+  assert.equal(previousBadLink.headers.get('location'),'/#dashboard/payments');
   assert.equal(sessionInput.ui_mode,'embedded_page');
   assert.equal(sessionInput.return_url,origin+'/?checkout=returned#invoice/'+held.requestId);
   assert.equal(sessionInput.success_url,undefined);
@@ -255,7 +261,7 @@ test('a secret key alone can verify checkout without trusting the browser return
   delete old.client_secret;
   const replacement=await (await post('/api/billing/checkout',{requestId:held.requestId},owner)).json();
   assert.equal(replacement.clientSecret,'fixture_checkout_client_secret');
-  assert.equal(replacement.url,undefined);
+  assert.equal(replacement.url,'/?resume=checkout#checkout/'+held.requestId);
   assert.equal(old.status,'expired');
   const refreshed=await store.one('SELECT attempt,session_id,amount_cents FROM event_payments WHERE request_id=?',held.requestId);
   assert.equal(refreshed.attempt,stored.attempt+1);

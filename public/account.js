@@ -496,7 +496,7 @@ async function renderAccountPage(hash){const version=++accountPageVersion;const 
  if(view==='checkout'){
   const {request}=await api('/api/my-requests/'+encodeURIComponent(sub||''));
   if(version!==accountPageVersion)return;
-  if(request.payment?.status==='paid'||request.payment?.status==='expired'||!request.admissionCents){
+  if(request.payment?.status==='paid'||(request.automatic&&request.payment?.status==='expired')||!request.admissionCents){
    location.hash='invoice/'+encodeURIComponent(request.id);
    return;
   }

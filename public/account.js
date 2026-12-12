@@ -717,9 +717,15 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)r
  if(b.matches('[data-logout]'))accountAction(b,async()=>{await api('/api/logout','POST',{});currentUser=null;priceRole=null;location.hash='home';updateAccountHeader();render();notify('Signed out.');});
  if(b.matches('[data-start-model-test]'))accountAction(b,async()=>{
   const {email,password}=await api('/api/admin/payments/model-test','POST',{});
-  $('[data-model-test-details]',b.parentElement).innerHTML=`<p>Sign in with this test model in a separate browser session. Its test shoot is private.</p>
-   <div class="platform-form"><label>Test model email<input readonly value="${esc(email)}"></label>
-   <label>Test model password<input readonly type="password" value="${esc(password)}"></label></div>`;
+  const details=$('[data-model-test-details]',b.parentElement);
+  details.innerHTML='<p>The private test shoot is ready. Opening it signs this browser into the test model.</p><button class="quiet-button" type="button">Open test shoot as model</button>';
+  const openButton=$('button',details);
+  openButton.addEventListener('click',()=>accountAction(openButton,async()=>{
+   const {user}=await api('/api/login','POST',{email,password});
+   currentUser=user;
+   await loadPublic();
+   location.hash='shoots';
+  }));
  });
  if(b.matches('[data-start-test-checkout]'))accountAction(b,async()=>{
   const {url}=await api('/api/admin/payments/test','POST',{});

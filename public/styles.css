@@ -123,5 +123,5 @@
 .shoot-price { max-width: 330px; margin: 18px 0; }
 .shoot-price > div { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 6px 0; }
 .shoot-price dd { margin: 0; white-space: nowrap; font-weight: 700; }
-.shoot-price-admission dd { color: var(--orange); font-size: clamp(1.9rem, 5vw, 2.65rem); line-height: 1; }
-.shoot-price .shoot-price-total { margin-top: 6px; padding-top: 10px; border-top: 1px solid var(--line); font-weight: 800; font-size: 1.15rem; }
+.shoot-price-admission dd { font-weight: 700; }
+.shoot-price .shoot-price-total { margin-top: 6px; padding-top: 10px; border-top: 1px solid var(--line); font-weight: 800; color: var(--orange); font-size: clamp(1.4rem, 3.5vw, 1.85rem); }

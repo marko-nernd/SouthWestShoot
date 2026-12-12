@@ -112,7 +112,11 @@ function transactionDetails(request) {
   ['Last updated',transactionTime(payment.updated)],
   ['Booking reference',esc(request.id)]
  ];
- if(payment.service_fee_cents)fields.splice(1,0,['Admission subtotal',formatPrice(payment.amount_cents-payment.service_fee_cents)+' USD'],['Service fee',formatPrice(payment.service_fee_cents)+' USD']);
+ if(payment.service_fee_cents||payment.processing_fee_cents!=null){
+  fields.splice(1,0,['Admission subtotal',formatPrice(payment.amount_cents-payment.service_fee_cents-(payment.processing_fee_cents??0))+' USD']);
+  if(payment.service_fee_cents)fields.splice(2,0,['Service fee',formatPrice(payment.service_fee_cents)+' USD']);
+  if(payment.processing_fee_cents!=null)fields.splice(3,0,['Processing fee',formatPrice(payment.processing_fee_cents)+' USD']);
+ }
  if(refunded>0)fields.splice(2,0,['Refunded',formatPrice(refunded)+' USD'],['Net paid',formatPrice(payment.amount_cents-refunded)+' USD']);
  if(event.location)fields.splice(2,0,['Location',esc(event.location)]);
  return `<div class="transaction-details">
@@ -156,11 +160,13 @@ function checkoutPage(request) {
  const {event,payment}=request;
  const total=payment?.amount_cents??request.admissionCents;
  const fee=payment?.service_fee_cents??0;
+ const processing=payment?.processing_fee_cents;
  return page('Complete your <em>booking.</em>','CHECKOUT',`<section class="booking-checkout">
   <div class="work-panel booking-summary"><p class="eyebrow">YOUR RESERVATION</p><h2>${esc(event.title)}</h2>
    <div>${eventScheduleMarkup(event)}</div>${event.location?`<p>${esc(event.location)}</p>`:''}
-   <dl><div class="booking-admission"><dt>${esc(roleLabel(currentUser.role))} admission</dt><dd>${formatPrice(total-fee)}</dd></div>
+   <dl><div class="booking-admission"><dt>${esc(roleLabel(currentUser.role))} admission</dt><dd>${formatPrice(total-fee-(processing??0))}</dd></div>
    ${fee?`<div><dt>Service fee</dt><dd>${formatPrice(fee)}</dd></div>`:''}
+   ${processing!=null?`<div><dt>Processing fee (0.025%)</dt><dd>${formatPrice(processing)}</dd></div>`:''}
    <div class="booking-total"><dt>Total</dt><dd data-payment-total>${formatPrice(total)} USD</dd></div></dl>
    <p>${request.automatic?'Your spot is held during checkout and confirmed when payment succeeds.':'Your booking is awaiting payment.'}</p>
    <a class="text-button" href="#dashboard/payments">My payments ↗</a>
@@ -306,6 +312,7 @@ function adminPayments(data) {
  return `<section class="work-panel"><h2>Event payments</h2>${data.configured ? '' : '<p class="notice">Stripe setup is required to accept payments.</p>'}
  ${data.configured?'<button class="quiet-button" data-check-stripe>Check Stripe connection</button><p class="panel-intro" data-stripe-result role="status"></p>':''}
  ${data.testMode?'<button class="quiet-button" data-start-test-checkout>Run $1 test checkout</button>':''}
+ ${data.testMode&&data.embedded?'<button class="quiet-button" data-start-model-test>Create private model test</button><div data-model-test-details></div>':''}
  ${data.configured?`<details class="checkout-config"><summary>On-site checkout · ${data.embedded?'Enabled':'Set up'}</summary>
  ${data.publishableKeyInEnvironment?'<p>Managed in SiteGround through STRIPE_PUBLISHABLE_KEY.</p>':`<form class="platform-form" data-form="checkout-config">
   ${field('Stripe publishable key','publishableKey','','text',`required autocomplete="off" placeholder="pk_${data.testMode?'test':'live'}_…"`)}
@@ -708,6 +715,12 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)r
  });
  if(b.matches('[data-rebook]'))accountAction(b,()=>bookShoot(b.dataset.rebook));
  if(b.matches('[data-logout]'))accountAction(b,async()=>{await api('/api/logout','POST',{});currentUser=null;priceRole=null;location.hash='home';updateAccountHeader();render();notify('Signed out.');});
+ if(b.matches('[data-start-model-test]'))accountAction(b,async()=>{
+  const {email,password}=await api('/api/admin/payments/model-test','POST',{});
+  $('[data-model-test-details]',b.parentElement).innerHTML=`<p>Sign in with this test model in a separate browser session. Its test shoot is private.</p>
+   <div class="platform-form"><label>Test model email<input readonly value="${esc(email)}"></label>
+   <label>Test model password<input readonly type="password" value="${esc(password)}"></label></div>`;
+ });
  if(b.matches('[data-start-test-checkout]'))accountAction(b,async()=>{
   const {url}=await api('/api/admin/payments/test','POST',{});
   location.assign(url);

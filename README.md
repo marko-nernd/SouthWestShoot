@@ -103,8 +103,9 @@ Set `STRIPE_SECRET_KEY` and use `APP_ORIGIN` for the exact public URL. The app
 also accepts Model Escape's `NEXT_PUBLIC_SITE_URL` as a fallback when
 `APP_ORIGIN` is unset. Use a Stripe test key for the first run.
 
-New paid spot reservations show a $2.50 service fee on the shoot, in checkout,
-and on the invoice. Set the matching `STRIPE_PUBLISHABLE_KEY` in SiteGround or
+New paid spot reservations show a $2.50 service fee and a 0.025% processing
+fee on admission, rounded to the nearest cent. Both appear on the shoot, in
+checkout, and on the invoice. Set the matching `STRIPE_PUBLISHABLE_KEY` in SiteGround or
 enter it in **Admin → Payments → On-site checkout** for the themed Stripe payment form.
 Paid member checkout requires a matching publishable key. The admin-only $1 diagnostic uses Stripe’s hosted test page.
 

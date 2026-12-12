@@ -64,13 +64,13 @@ const escapeHTML=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;'
 const asset=v=>v?.startsWith('/')?v:'assets/'+v;
 let siteSettings={headline:'Create something',accent:'out here.',intro:'Bring your camera. Bring your ideas. Find your people in the Southwest.',communityTitle:'Less scrolling.',communityAccent:'More creating.',communityCopy:'A place for models and photographers to meet, make work, and build something together.',contactEmail:'southwestshoot@gmail.com'};
 let priceRole=null,sitePaymentsEnabled=false,sitePaymentsTestMode=false;
-async function loadPublic(){const data=await api('/api/public');events=data.events;priceRole=data.priceRole;sitePaymentsEnabled=data.paymentsEnabled;sitePaymentsTestMode=data.paymentsTestMode;shootServiceFee=data.serviceFeeCents;sitePartners=data.partners??[];siteSettings=data.settings;slides[0].title=escapeHTML(siteSettings.headline)+'<br><em>'+escapeHTML(siteSettings.accent)+'</em>';}
+async function loadPublic(){const data=await api('/api/public');events=data.events;priceRole=data.priceRole;sitePaymentsEnabled=data.paymentsEnabled;sitePaymentsTestMode=data.paymentsTestMode;shootServiceFee=data.serviceFeeCents;shootProcessingRate=data.processingFeeRate;sitePartners=data.partners??[];siteSettings=data.settings;slides[0].title=escapeHTML(siteSettings.headline)+'<br><em>'+escapeHTML(siteSettings.accent)+'</em>';}
 const usd = new Intl.NumberFormat('en-US', {style:'currency',currency:'USD'});
 const formatPrice = cents => usd.format(Number(cents)/100);
 const eventDate=e=>e.startsAt?new Intl.DateTimeFormat('en-US',{dateStyle:'medium',timeStyle:'short',timeZone:'America/Phoenix'}).format(new Date(e.startsAt))+' AZ':e.year;
 const admissionPrice = (event, role) => (role === 'photographer' ? event.photographerPriceCents : event.modelPriceCents) ?? event.priceCents ?? 0;
 const admissionLabel = cents => cents ? formatPrice(cents) : 'Free';
-let shootServiceFee=250;
+let shootServiceFee=250,shootProcessingRate=0.00025;
 function shootAdmission(event) {
  if (!currentUser) return '<p><a class="text-button" href="#login" data-view-admission>Sign in to see your admission price</a></p>';
  if (priceRole !== currentUser.role) return '<p>Admission pricing is temporarily unavailable.</p>';
@@ -78,11 +78,12 @@ function shootAdmission(event) {
   return `<p>Photographers <strong>${admissionLabel(admissionPrice(event, 'photographer'))}</strong> · Models <strong>${admissionLabel(admissionPrice(event, 'model'))}</strong></p>`;
  }
  if (!Number.isInteger(event.admissionCents)) return '<p>Admission pricing is temporarily unavailable.</p>';
- const admission=event.admissionCents;
+ const admission=event.admissionCents, processing=Math.round(admission*shootProcessingRate);
  return `<dl class="shoot-price">
   <div class="shoot-price-admission"><dt>${roleLabel(currentUser.role)} admission</dt><dd>${admissionLabel(admission)}</dd></div>
   ${admission?`<div><dt>Service fee</dt><dd>${formatPrice(shootServiceFee)}</dd></div>
-  <div class="shoot-price-total"><dt>Total</dt><dd>${formatPrice(admission+shootServiceFee)}</dd></div>`:''}
+  <div><dt>Processing fee (0.025%)</dt><dd>${formatPrice(processing)}</dd></div>
+  <div class="shoot-price-total"><dt>Total</dt><dd>${formatPrice(admission+shootServiceFee+processing)}</dd></div>`:''}
  </dl>`;
 }
 const eventDateMarkup = event => event.startsAt

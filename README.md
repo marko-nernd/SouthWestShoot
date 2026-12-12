@@ -105,7 +105,7 @@ also accepts Model Escape's `NEXT_PUBLIC_SITE_URL` as a fallback when
 
 New paid spot reservations show a $2.50 service fee on the shoot, in checkout,
 and on the invoice. Set the matching `STRIPE_PUBLISHABLE_KEY` in SiteGround or
-enter it in **Admin → Payments → On-site checkout** to embed Stripe Checkout.
+enter it in **Admin → Payments → On-site checkout** for the themed Stripe payment form.
 Paid member checkout requires a matching publishable key. The admin-only $1 diagnostic uses Stripe’s hosted test page.
 
 For immediate background reconciliation and refund updates, you can also set

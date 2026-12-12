@@ -139,6 +139,9 @@
 .booking-summary .booking-total { border-top: 1px solid var(--line); font-weight: 800; }
 .booking-payment [data-stripe-checkout]:empty { display: none; }
 .booking-payment [data-checkout-status]:empty { display: none; }
+.booking-payment-form { display: grid; gap: 14px; }
+.booking-payment-form > .button { justify-content: center; width: 100%; }
+.booking-payment-form [data-checkout-status] { margin: 0; }
 .booking-payment iframe { width: 100%; }
 @media(max-width:760px) { .booking-checkout { grid-template-columns: minmax(0,1fr); padding-inline: 5vw; } }
 .checkout-config { margin: 12px 0; }

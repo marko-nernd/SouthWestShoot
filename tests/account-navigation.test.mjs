@@ -104,13 +104,22 @@ test('members can open Payments and see transaction details and the invoice QR',
  assert.match(main.innerHTML,/href="#invoice\/booking-fixture"/);
 });
 
-test('member checkout mounts the Stripe form in place and opens the invoice after completion',async()=>{
+test('the themed payment form validates, retries errors, and opens the invoice after confirmation',async()=>{
  const calls=[];
- const checkout={isConnected:true};
- const status={textContent:'Loading secure payment…'};
- let onComplete;
+ const elements={
+  '[data-stripe-checkout]':{isConnected:true},
+  '[data-checkout-status]':{textContent:'Loading secure payment…'},
+  '[data-payment-form]':{addEventListener(event,handler){assert.equal(event,'submit');submit=handler;}},
+  '[data-payment-submit]':{disabled:true},
+  '[data-payment-total]':{}
+ };
+ const checkout=elements['[data-stripe-checkout]'];
+ const status=elements['[data-checkout-status]'];
+ const button=elements['[data-payment-submit]'];
+ let submit,change,canConfirm=false,declined=true,clientSecret;
+ const getSession=()=>({canConfirm,total:{total:{amount:'$52.50'}}});
  const context={
-  $:selector=>selector==='[data-stripe-checkout]'?checkout:status,
+  $:selector=>elements[selector],
   location:{hash:'#checkout/booking-fixture'},
   escapeHTML:String,
   document:{addEventListener(){}},
@@ -121,19 +130,39 @@ test('member checkout mounts the Stripe form in place and opens the invoice afte
   },
   window:{Stripe(key){
    assert.equal(key,'pk_test_fixture');
-   return {async createEmbeddedCheckoutPage(options){
-    assert.equal(await options.fetchClientSecret(),'cs_test_fixture_secret');
-    onComplete=options.onComplete;
-    return {mount(target){assert.equal(target,checkout);calls.push('mounted');},destroy(){calls.push('destroyed');}};
+   return {initCheckoutElementsSdk(options){
+    clientSecret=options.clientSecret;
+    assert.equal(options.elementsOptions.appearance.variables.colorPrimary,'#f67b25');
+    return {
+     loadActions:async()=>({type:'success',actions:{getSession,async confirm(options){
+      assert.equal(options.redirect,'if_required');
+      assert.equal(button.disabled,true);
+      calls.push('confirmed');
+      return declined?{type:'error',error:{message:'Card declined'}}:{type:'success'};
+     }}}),
+     on(event,handler){assert.equal(event,'change');change=handler;},
+     createPaymentElement:()=>({mount(target){assert.equal(target,checkout);calls.push('mounted');},destroy(){calls.push('destroyed');}})
+    };
    }};
   }}
  };
  const script=readFileSync(new URL('../public/account.js',import.meta.url),'utf8');
  await runInNewContext(script+'\nmountBookingCheckout("booking-fixture","checkout/booking-fixture")',context);
+ assert.equal(await clientSecret,'cs_test_fixture_secret');
  assert.deepEqual(calls,['mounted']);
  assert.equal(status.textContent,'');
- onComplete();
+ assert.equal(button.disabled,true);
+ assert.equal(button.textContent,'Pay $52.50');
+ assert.equal(elements['[data-payment-total]'].textContent,'$52.50');
+ canConfirm=true;
+ change(getSession());
+ assert.equal(button.disabled,false);
+ await submit({preventDefault(){}});
+ assert.equal(status.textContent,'Card declined');
+ assert.equal(button.disabled,false);
+ declined=false;
+ await submit({preventDefault(){}});
  assert.equal(context.location.hash,'invoice/booking-fixture');
  runInNewContext('stopStripeCheckout()',context);
- assert.deepEqual(calls,['mounted','destroyed']);
+ assert.deepEqual(calls,['mounted','confirmed','confirmed','destroyed']);
 });

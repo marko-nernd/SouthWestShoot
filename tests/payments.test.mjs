@@ -24,7 +24,7 @@ test('approved paid shoot checkout, signed reconciliation and out-of-order refun
   create:async(input)=>{created=input;calls++;return checkoutSession();},
   retrieve:async()=>checkoutSession()
  }}};
- const checkoutSession=()=>created?.ui_mode==='embedded_page'?{...session,url:null,client_secret:'fixture_client_secret'}:session;
+ const checkoutSession=()=>created?.ui_mode==='elements'?{...session,ui_mode:'elements',url:null,client_secret:'fixture_client_secret'}:session;
  const {server,store}=await createApp({dataDir:directory,origin,paymentOptions:{stripeKey,publishableKey,webhookSecret:secret,stripe}});
  t.after(async()=>{
   await new Promise(resolve=>server.close(resolve));
@@ -182,8 +182,8 @@ test('a secret key alone can verify checkout without trusting the browser return
  const stripe={checkout:{sessions:{
   async create(input){
    sessionInput=input;
-   const session={id:`cs_test_direct_${++next}`,status:'open',livemode:false,
-    ...(input.ui_mode==='embedded_page'?{client_secret:'fixture_checkout_client_secret'}:{url:'https://checkout.stripe.com/c/pay/test'}),
+   const session={id:`cs_test_direct_${++next}`,status:'open',livemode:false,ui_mode:input.ui_mode,
+    ...(input.ui_mode==='elements'?{client_secret:'fixture_checkout_client_secret'}:{url:'https://checkout.stripe.com/c/pay/test'}),
     currency:'usd',payment_status:'unpaid',metadata:input.metadata,amount_total:input.line_items.reduce((total,item)=>total+item.price_data.unit_amount,0)};
    sessions.set(session.id,session);
    return {...session};
@@ -230,7 +230,7 @@ test('a secret key alone can verify checkout without trusting the browser return
  assert.deepEqual(await provider.pendingCheckouts(),[]);
  assert.equal((await store.one('SELECT status FROM requests WHERE id=?',other.requestId)).status,'approved');
 
- await t.test('a one-click reservation holds the spot and opens embedded checkout with the fee',async()=>{
+ await t.test('a one-click reservation holds the spot and opens the on-site payment form with the fee',async()=>{
   await store.run('INSERT INTO events VALUES(?,?)','embedded-shoot',JSON.stringify({id:'embedded-shoot',title:'Embedded shoot',status:'published',startsAt:'2099-05-01',priceCents:2500,capacity:1}));
   await assert.rejects(provider.savePublishableKey('sk_test_example'),{status:400});
   await provider.savePublishableKey('pk_test_fixture');
@@ -247,7 +247,7 @@ test('a secret key alone can verify checkout without trusting the browser return
   const previousBadLink=await fetch(base+'/undefined',{redirect:'manual'});
   assert.equal(previousBadLink.status,302);
   assert.equal(previousBadLink.headers.get('location'),'/#dashboard/payments');
-  assert.equal(sessionInput.ui_mode,'embedded_page');
+  assert.equal(sessionInput.ui_mode,'elements');
   assert.equal(sessionInput.return_url,origin+'/?checkout=returned#invoice/'+held.requestId);
   assert.equal(sessionInput.success_url,undefined);
   assert.deepEqual(sessionInput.line_items.map(item=>item.price_data.unit_amount),[2500,250]);
@@ -257,8 +257,7 @@ test('a secret key alone can verify checkout without trusting the browser return
   assert.equal(payment.amount_cents,2750);
   const stored=await store.one('SELECT attempt,session_id FROM event_payments WHERE request_id=?',held.requestId);
   const old=sessions.get(stored.session_id);
-  old.url='https://checkout.stripe.com/c/pay/legacy';
-  delete old.client_secret;
+  old.ui_mode='embedded_page';
   const replacement=await (await post('/api/billing/checkout',{requestId:held.requestId},owner)).json();
   assert.equal(replacement.clientSecret,'fixture_checkout_client_secret');
   assert.equal(replacement.url,'/?resume=checkout#checkout/'+held.requestId);

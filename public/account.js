@@ -161,35 +161,83 @@ function checkoutPage(request) {
    <div>${eventScheduleMarkup(event)}</div>${event.location?`<p>${esc(event.location)}</p>`:''}
    <dl><div class="booking-admission"><dt>${esc(roleLabel(currentUser.role))} admission</dt><dd>${formatPrice(total-fee)}</dd></div>
    ${fee?`<div><dt>Service fee</dt><dd>${formatPrice(fee)}</dd></div>`:''}
-   <div class="booking-total"><dt>Total</dt><dd>${formatPrice(total)} USD</dd></div></dl>
+   <div class="booking-total"><dt>Total</dt><dd data-payment-total>${formatPrice(total)} USD</dd></div></dl>
    <p>${request.automatic?'Your spot is held during checkout and confirmed when payment succeeds.':'Your booking is awaiting payment.'}</p>
    <a class="text-button" href="#dashboard/payments">My payments ↗</a>
   </div>
   <div class="work-panel booking-payment"><h2>Payment</h2>
    ${request.paymentsTestMode?'<p class="notice">Stripe test mode. No money is collected.</p>':''}
-   <p data-checkout-status role="status">Loading secure payment…</p>
-   <div data-stripe-checkout></div>
+   <form class="booking-payment-form" data-payment-form>
+    <div data-stripe-checkout aria-label="Card details"></div>
+    <p data-checkout-status role="status" aria-live="polite">Loading secure payment…</p>
+    <button type="submit" class="button" data-payment-submit disabled>Pay ${formatPrice(total)}</button>
+   </form>
   </div>
  </section>`);
 }
 async function mountBookingCheckout(requestId,hash) {
  const target=$('[data-stripe-checkout]');
  const status=$('[data-checkout-status]');
- if(!target||!status)return;
+ const form=$('[data-payment-form]');
+ const button=$('[data-payment-submit]');
+ const total=$('[data-payment-total]');
+ if(!target||!status||!form||!button||!total)return;
  try{
-  const checkout=await api('/api/billing/checkout','POST',{requestId});
+  const payment=await api('/api/billing/checkout','POST',{requestId});
   if(!target.isConnected)return;
-  if(!checkout.publishableKey||!checkout.clientSecret)throw new Error('On-site checkout is temporarily unavailable.');
+  if(!payment.publishableKey||!payment.clientSecret)throw new Error('On-site checkout is temporarily unavailable.');
   const Stripe=await loadStripeJs();
   if(!target.isConnected)return;
-  const embedded=await Stripe(checkout.publishableKey).createEmbeddedCheckoutPage({
-   fetchClientSecret:async()=>checkout.clientSecret,
-   onComplete:()=>{if(location.hash.slice(1)===hash)location.hash='invoice/'+encodeURIComponent(requestId);}
+  const checkout=Stripe(payment.publishableKey).initCheckoutElementsSdk({
+   clientSecret:Promise.resolve(payment.clientSecret),
+   elementsOptions:{appearance:{
+    theme:'night',
+    variables:{
+     colorPrimary:'#f67b25',colorBackground:'#252321',colorText:'#f5f2eb',
+     colorDanger:'#ff9d93',fontFamily:'Barlow, Arial, sans-serif',borderRadius:'4px'
+    },
+    rules:{
+     '.Input':{border:'1px solid #6b6058',boxShadow:'none'},
+     '.Input:focus':{border:'1px solid #f67b25',boxShadow:'0 0 0 1px #f67b25'},
+     '.Label':{fontWeight:'600'}
+    }
+   }}
   });
-  if(!target.isConnected){embedded.destroy();return;}
-  activeStripeCheckout=embedded;
-  embedded.mount(target);
+  const result=await checkout.loadActions();
+  if(!target.isConnected)return;
+  if(result.type!=='success')throw new Error(result.error?.message||'The payment form could not load.');
+  const {actions}=result;
+  let confirming=false;
+  let canConfirm=false;
+  function updatePayment(session) {
+   const amount=session.total.total.amount;
+   total.textContent=amount;
+   button.textContent=confirming?'Confirming payment…':'Pay '+amount;
+   canConfirm=session.canConfirm;
+   button.disabled=!canConfirm||confirming;
+  }
+  checkout.on('change',updatePayment);
+  const card=checkout.createPaymentElement();
+  activeStripeCheckout=card;
+  card.mount(target);
+  updatePayment(actions.getSession());
   status.textContent='';
+  form.addEventListener('submit',async event=>{
+   event.preventDefault();
+   if(!canConfirm||confirming)return;
+   confirming=true;
+   updatePayment(actions.getSession());
+   status.textContent='';
+   try{
+    const confirmation=await actions.confirm({redirect:'if_required'});
+    if(confirmation.type==='error')throw new Error(confirmation.error.message);
+    if(location.hash.slice(1)===hash)location.hash='invoice/'+encodeURIComponent(requestId);
+   }catch(error){
+    status.textContent=error.message||'Payment could not be confirmed. Please try again.';
+    confirming=false;
+    updatePayment(actions.getSession());
+   }
+  });
  }catch(error){
   if(!target.isConnected)return;
   status.textContent=error.message;

@@ -103,3 +103,37 @@ test('members can open Payments and see transaction details and the invoice QR',
  assert.match(main.innerHTML,/src="\/api\/my-requests\/booking-fixture\/qr"/);
  assert.match(main.innerHTML,/href="#invoice\/booking-fixture"/);
 });
+
+test('member checkout mounts the Stripe form in place and opens the invoice after completion',async()=>{
+ const calls=[];
+ const checkout={isConnected:true};
+ const status={textContent:'Loading secure payment…'};
+ let onComplete;
+ const context={
+  $:selector=>selector==='[data-stripe-checkout]'?checkout:status,
+  location:{hash:'#checkout/booking-fixture'},
+  escapeHTML:String,
+  document:{addEventListener(){}},
+  fetch:async(path,options)=>{
+   assert.equal(path,'/api/billing/checkout');
+   assert.deepEqual(JSON.parse(options.body),{requestId:'booking-fixture'});
+   return {ok:true,json:async()=>({publishableKey:'pk_test_fixture',clientSecret:'cs_test_fixture_secret'})};
+  },
+  window:{Stripe(key){
+   assert.equal(key,'pk_test_fixture');
+   return {async createEmbeddedCheckoutPage(options){
+    assert.equal(await options.fetchClientSecret(),'cs_test_fixture_secret');
+    onComplete=options.onComplete;
+    return {mount(target){assert.equal(target,checkout);calls.push('mounted');},destroy(){calls.push('destroyed');}};
+   }};
+  }}
+ };
+ const script=readFileSync(new URL('../public/account.js',import.meta.url),'utf8');
+ await runInNewContext(script+'\nmountBookingCheckout("booking-fixture","checkout/booking-fixture")',context);
+ assert.deepEqual(calls,['mounted']);
+ assert.equal(status.textContent,'');
+ onComplete();
+ assert.equal(context.location.hash,'invoice/booking-fixture');
+ runInNewContext('stopStripeCheckout()',context);
+ assert.deepEqual(calls,['mounted','destroyed']);
+});

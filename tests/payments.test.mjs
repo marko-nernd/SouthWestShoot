@@ -127,7 +127,7 @@ test('approved paid shoot checkout, signed reconciliation and out-of-order refun
   const second=await (await book(secondModel)).json();
   assert.equal(second.clientSecret,'fixture_client_secret');
   const paid={id:session.id,metadata:created.metadata,payment_status:'paid',currency:'usd',amount_total:2850,payment_intent:'pi_test_direct'};
-  assert.equal((await webhook('checkout.session.completed',{...paid,amount_total:1})).status,200);
+  assert.equal((await webhook('checkout.session.completed',{...paid,amount_total:2600})).status,200);
   assert.equal((await getRequest(second.requestId,secondModel)).status,'pending');
   assert.equal((await webhook('checkout.session.completed',paid)).status,200);
   assert.equal((await webhook('checkout.session.completed',paid)).status,200);
@@ -188,7 +188,8 @@ test('a secret key alone can verify checkout without trusting the browser return
    sessions.set(session.id,session);
    return {...session};
   },
-  async retrieve(id){return {...sessions.get(id)};}
+  async retrieve(id){return {...sessions.get(id)};},
+  async expire(id){const session=sessions.get(id);session.status='expired';return {...session};}
  }}};
  const {server,store}=await createApp({dataDir:directory,origin,paymentOptions:{stripeKey,publishableKey:'pk_test_fixture',stripe,webhookSecret:''}});
  t.after(async()=>{await new Promise(resolve=>server.close(resolve));await rm(directory,{recursive:true,force:true});});
@@ -248,5 +249,17 @@ test('a secret key alone can verify checkout without trusting the browser return
   const payment=await provider.forRequest(held.requestId);
   assert.equal(payment.service_fee_cents,250);
   assert.equal(payment.amount_cents,2750);
+  const stored=await store.one('SELECT attempt,session_id FROM event_payments WHERE request_id=?',held.requestId);
+  const old=sessions.get(stored.session_id);
+  old.url='https://checkout.stripe.com/c/pay/legacy';
+  delete old.client_secret;
+  const replacement=await (await post('/api/billing/checkout',{requestId:held.requestId},owner)).json();
+  assert.equal(replacement.clientSecret,'fixture_checkout_client_secret');
+  assert.equal(replacement.url,undefined);
+  assert.equal(old.status,'expired');
+  const refreshed=await store.one('SELECT attempt,session_id,amount_cents FROM event_payments WHERE request_id=?',held.requestId);
+  assert.equal(refreshed.attempt,stored.attempt+1);
+  assert.notEqual(refreshed.session_id,stored.session_id);
+  assert.equal(refreshed.amount_cents,2750);
  });
 });

@@ -145,7 +145,7 @@ function loadStripeJs() {
  if(window.Stripe)return Promise.resolve(window.Stripe);
  stripeScript??=new Promise((resolve,reject)=>{
   const script=document.createElement('script');
-  script.src='https://js.stripe.com/v3/';
+  script.src='https://js.stripe.com/endive/stripe.js';
   script.onload=()=>window.Stripe?resolve(window.Stripe):reject(new Error('Stripe could not load.'));
   script.onerror=()=>{script.remove();reject(new Error('Stripe could not load.'));};
   document.head.append(script);
@@ -182,8 +182,8 @@ async function mountBookingCheckout(requestId,hash) {
   if(!checkout.publishableKey||!checkout.clientSecret)throw new Error('On-site checkout is temporarily unavailable.');
   const Stripe=await loadStripeJs();
   if(!target.isConnected)return;
-  const embedded=await Stripe(checkout.publishableKey).initEmbeddedCheckout({
-   clientSecret:checkout.clientSecret,
+  const embedded=await Stripe(checkout.publishableKey).createEmbeddedCheckoutPage({
+   fetchClientSecret:async()=>checkout.clientSecret,
    onComplete:()=>{if(location.hash.slice(1)===hash)location.hash='invoice/'+encodeURIComponent(requestId);}
   });
   if(!target.isConnected){embedded.destroy();return;}

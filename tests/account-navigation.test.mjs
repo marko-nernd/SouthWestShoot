@@ -497,3 +497,43 @@ test('admins can open a separate account type correction only for members withou
  assert.match(locked,/existing shoot requests/);
  assert.doesNotMatch(locked,/<select/);
 });
+
+
+test('an email verification link confirms automatically and redirects to the correct page',async()=>{
+ const source=readFileSync(new URL('../public/account.js',import.meta.url),'utf8');
+ for(const [user,destination] of [[{role:'model',requiresEmailVerification:false},'#dashboard'],[null,'#login']]){
+  const requests=[],location={hash:'#verify-email/email-token',replace(hash){this.hash=hash;}};
+  const main={innerHTML:''},messages=[];
+  const context={
+   main,location,document:{addEventListener(){}},escapeHTML:String,
+   notify:message=>messages.push(message),async loadPublic(){},
+   fetch:async (path,options)=>{
+    requests.push(path);
+    if(path==='/api/verify-email'){
+     assert.equal(options.method,'POST');
+     assert.deepEqual(JSON.parse(options.body),{token:'email-token'});
+     return {ok:true,json:async()=>({ok:true})};
+    }
+    return {ok:true,json:async()=>({user})};
+   }
+  };
+  await runInNewContext(source+'\nrenderAccountPage("verify-email/email-token")',context);
+  assert.deepEqual(requests,['/api/verify-email','/api/me']);
+  assert.equal(location.hash,destination);
+  assert.match(messages[0],/Email verified/);
+  assert.doesNotMatch(main.innerHTML,/data-form="verify-email"|Verify email ↗/);
+ }
+});
+
+test('an expired email verification link offers a clear way to request a replacement',async()=>{
+ const source=readFileSync(new URL('../public/account.js',import.meta.url),'utf8');
+ const main={innerHTML:''},location={hash:'#verify-email/expired'};
+ const context={
+  main,location,document:{addEventListener(){}},escapeHTML:String,
+  fetch:async()=>({ok:false,status:400,json:async()=>({error:'This verification link has expired.'})})
+ };
+ await runInNewContext(source+'\ncurrentUser={role:"model",requiresEmailVerification:true};renderAccountPage("verify-email/expired")',context);
+ assert.equal(location.hash,'#verify-email/expired');
+ assert.match(main.innerHTML,/This verification link has expired/);
+ assert.match(main.innerHTML,/href="#verify-email">Request a new verification email/);
+});

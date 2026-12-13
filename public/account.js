@@ -1060,6 +1060,17 @@ function resetPasswordForm(token) {
   ${formMessage}<button class="button" type="submit">Reset password ↗</button>
  </form></section>`;
 }
+let emailVerificationAttempt;
+function verifyEmailLink(token) {
+ if(emailVerificationAttempt?.token!==token){
+  const promise=api('/api/verify-email','POST',{token}).catch(error=>{
+   if(emailVerificationAttempt?.promise===promise)emailVerificationAttempt=null;
+   throw error;
+  });
+  emailVerificationAttempt={token,promise};
+ }
+ return emailVerificationAttempt.promise;
+}
 async function renderAccountPage(hash){const version=++accountPageVersion;const [view,sub,tabPage,tabUser]=hash.split('/');main.innerHTML='<section class="section"><p class="eyebrow" role="status">LOADING YOUR WORKSPACE…</p></section>';const show=html=>{if(version===accountPageVersion&&location.hash.slice(1)===hash)main.innerHTML=html;};try{
  if(view==='login'||view==='signup'){show(currentUser?page('You’re signed in.','WELCOME BACK',`<section class="section"><a class="button" href="#${currentUser.role==='admin'?'admin':'dashboard'}">Open my workspace ↗</a><button class="quiet-button" data-logout>Sign out</button></section>`):authPage(view));return;}
  if(view==='forgot-password'){
@@ -1073,9 +1084,27 @@ async function renderAccountPage(hash){const version=++accountPageVersion;const 
    if(currentUser&&!currentUser.requiresEmailVerification){location.hash=currentUser.role==='admin'?'admin':'dashboard';return;}
    show(verificationRequiredPage());return;
   }
-  show(page('Verify your <em>email.</em>','ACCOUNT SECURITY',`<section class="account-narrow work-panel">
-   <form class="platform-form" data-form="verify-email" data-token="${esc(sub||'')}"><p>Confirm this is the email address you use for Southwest Shoot.</p>${formMessage}<button class="button">Verify email ↗</button></form>
-  </section>`));return;
+  show(page('Verifying your <em>email…</em>','ACCOUNT SECURITY',`<section class="account-narrow work-panel">
+   <p role="status">Checking your verification link…</p>
+  </section>`));
+  try{
+   await verifyEmailLink(sub);
+   if(version!==accountPageVersion||location.hash.slice(1)!==hash)return;
+   await loadSession();
+   await loadPublic().catch(()=>{priceRole=null;});
+   if(version!==accountPageVersion||location.hash.slice(1)!==hash)return;
+   const next=!currentUser?'login':currentUser.requiresEmailVerification?'verify-email':currentUser.role==='admin'?'admin':'dashboard';
+   location.replace('#'+next);
+   notify(next==='login'?'Email verified. Sign in to open your dashboard.':'Email verified.');
+  }catch(error){
+   const action=currentUser?.requiresEmailVerification?['verify-email','Request a new verification email']:
+    currentUser?[currentUser.role==='admin'?'admin':'dashboard','Open my dashboard']:['login','Sign in'];
+   show(page('Check your <em>verification link.</em>','ACCOUNT SECURITY',`<section class="account-narrow work-panel">
+    <p class="panel-intro error-copy" role="alert">${esc(error.message)}</p>
+    <a class="button" href="#${action[0]}">${action[1]} ↗</a>
+   </section>`));
+  }
+  return;
  }
  if(view==='reset'){show(page('A fresh <em>start.</em>','ACCOUNT RECOVERY',resetPasswordForm(sub)));return;}
  if(view==='members'){const d=await api('/api/members');directoryMembers=d.members;directoryRole='all';show(directory(d.members));return;}
@@ -1254,13 +1283,6 @@ document.addEventListener('submit',e=>{const form=e.target;if(!form.matches('[da
  if(kind==='forgot-password'){
   await api('/api/forgot-password','POST',data);
   $('.form-message',form).textContent='If an account matches that address, a reset link will arrive by email.';
- }
- if(kind==='verify-email'){
-  const {signupVerified}=await api('/api/verify-email','POST',{token:form.dataset.token});
-  await loadSession();
-  await loadPublic().catch(()=>{priceRole=null;});
-  location.hash=currentUser?(currentUser.requiresEmailVerification?'verify-email':currentUser.role==='admin'?'admin/security':signupVerified?'dashboard':'dashboard/security'):'login';
-  notify('Your email address is verified.');
  }
  if(kind==='reset'){if(data.password!==data.confirm)throw new Error('Passwords do not match.');await api('/api/reset-password','POST',{token:form.dataset.token,password:data.password});currentUser=null;location.hash='login';notify('Password reset. Sign in with your new password.');}
  if(kind==='member-edit'||kind==='member-role'){

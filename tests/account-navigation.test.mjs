@@ -397,3 +397,17 @@ test('Account security shows the password meter and two-step account actions',()
  assert.match(deletion,/Permanently delete account/);
  assert.match(deletion,/<strong>This cannot be undone.<\/strong>/);
 });
+
+
+test('global appearance exposes a title, color controls, and separate typography fields',()=>{
+ const source=readFileSync(new URL('../public/account.js',import.meta.url),'utf8');
+ const branding={title:'Southwest Shoot',colors:{background:'#121619',surface:'#191f21',paper:'#f5f2eb',accent:'#f67b25'},
+  fonts:{headings:'Barlow',body:'Barlow',navigation:'Barlow',labels:'Barlow'}};
+ const context={document:{addEventListener(){}},escapeHTML:value=>String(value??''),branding,
+  siteFontFamilies:{Barlow:'Barlow, sans-serif',Georgia:'Georgia, serif'}};
+ const [settings,signup]=runInNewContext(source+'\n[adminBranding(branding),authPage("signup")]',context);
+ assert.match(settings,/Website title/);
+ assert.equal((settings.match(/type="color"/g)||[]).length,4);
+ for(const type of Object.keys(branding.fonts))assert.ok(settings.includes('<select name="'+type+'">'));
+ assert.doesNotMatch(signup,/name="published"|Show my profile on Creatives/);
+});

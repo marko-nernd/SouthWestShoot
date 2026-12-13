@@ -177,3 +177,18 @@ test('signed-in shoot pages show an avatar-only roster for the opposite role',()
  assert.match(row,/src="\/media\/photo"/);
  assert.doesNotMatch(row,/>Example Model</);
 });
+
+
+test('published appearance settings apply the global palette and font families',()=>{
+ const css=new Map(),child={addEventListener(){}},branding={title:'Desert Creatives',
+  colors:{background:'#111122',surface:'#223344',paper:'#fafafa',accent:'#ffa955'},
+  fonts:{headings:'Georgia',body:'System UI',navigation:'Arial',labels:'Verdana'}};
+ const context={branding,document:{documentElement:{style:{setProperty:(key,val)=>css.set(key,val)}},
+  querySelector:selector=>selector==='#main'||selector==='#year'||selector==='#inquiry-form'?child:null,
+  querySelectorAll:()=>[],addEventListener(){}},window:{addEventListener(){}}};
+ assert.equal(runInNewContext(script+'\nsiteSettings.branding=branding;applySiteAppearance();siteTitle()',context),'Desert Creatives');
+ assert.equal(css.get('--orange'),'#ffa955');
+ assert.equal(css.get('--panel'),'#223344');
+ assert.equal(css.get('--font-headings'),'Georgia, serif');
+ assert.equal(css.get('--font-labels'),'Verdana, sans-serif');
+});

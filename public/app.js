@@ -61,7 +61,38 @@ const escapeHTML=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;'
 const asset=v=>v?.startsWith('/')?v:'assets/'+v;
 let siteSettings={headline:'Create something',accent:'out here.',intro:'Bring your camera. Bring your ideas. Find your people in the Southwest.',communityTitle:'Less scrolling.',communityAccent:'More creating.',communityCopy:'A place for models and photographers to meet, make work, and build something together.',contactEmail:'southwestshoot@gmail.com'};
 let priceRole=null,sitePaymentsEnabled=false,sitePaymentsTestMode=false,siteMaintenance=false,partnerColumns=null;
-async function loadPublic(){const data=await api('/api/public');events=data.events;priceRole=data.priceRole;sitePaymentsEnabled=data.paymentsEnabled;sitePaymentsTestMode=data.paymentsTestMode;shootServiceFee=data.serviceFeeCents;shootProcessingRate=data.processingFeeRate;sitePartners=data.partners??[];partnerColumns=data.partnerColumns;siteMaintenance=data.maintenance===true;updateMaintenanceNotice();siteSettings=data.settings;siteSlides=data.slides;}
+const siteFontFamilies={
+ Barlow:'Barlow, Arial, sans-serif',Arial:'Arial, sans-serif',Georgia:'Georgia, serif',
+ 'System UI':'system-ui, sans-serif','Courier New':'"Courier New", monospace',Verdana:'Verdana, sans-serif'
+};
+function siteTitle(){return siteSettings.branding?.title??'Southwest Shoot';}
+function readableText(hex) {
+ const channels=hex.slice(1).match(/../g).map(value=>parseInt(value,16)/255);
+ const luminance=channels.reduce((total,value,index)=>total+[0.2126,0.7152,0.0722][index]*
+  (value<=0.04045?value/12.92:((value+0.055)/1.055)**2.4),0);
+ return luminance>0.179?'#121619':'#f5f2eb';
+}
+function applySiteAppearance() {
+ const branding=siteSettings.branding;
+ if(!branding)return;
+ const style=document.documentElement.style;
+ const {background,surface,paper,accent}=branding.colors;
+ for(const [token,value] of Object.entries({ink:background,panel:surface,paper,orange:accent,
+  'text-on-page':readableText(background),'text-on-paper':readableText(paper),'text-on-accent':readableText(accent)})){
+  style.setProperty('--'+token,value);
+ }
+ for(const [type,font] of Object.entries(branding.fonts))style.setProperty('--font-'+type,siteFontFamilies[font]);
+ $('meta[name="theme-color"]')?.setAttribute('content',background);
+ const title=siteTitle(),brand=$('.brand'),footer=$('.footer-brand'),copyright=$('[data-site-title]');
+ brand?.setAttribute('aria-label',title+' home');
+ $('.brand img')?.setAttribute('alt',title);
+ if(footer&&title!=='Southwest Shoot'){
+  const words=title.split(/\s+/),last=words.pop();
+  footer.innerHTML=escapeHTML(words.join(' '))+(words.length?' ':'')+`<span>${escapeHTML(last)}</span>`;
+ }else if(footer)footer.innerHTML='SOUTHWEST <span>SHOOT.</span>';
+ if(copyright)copyright.textContent=title;
+}
+async function loadPublic(){const data=await api('/api/public');events=data.events;priceRole=data.priceRole;sitePaymentsEnabled=data.paymentsEnabled;sitePaymentsTestMode=data.paymentsTestMode;shootServiceFee=data.serviceFeeCents;shootProcessingRate=data.processingFeeRate;sitePartners=data.partners??[];partnerColumns=data.partnerColumns;siteMaintenance=data.maintenance===true;updateMaintenanceNotice();siteSettings=data.settings;siteSlides=data.slides;applySiteAppearance();}
 function updateMaintenanceNotice() {
  const notice=$('#maintenance-notice');
  if(!notice)return;
@@ -253,7 +284,7 @@ if(route==='shoot'&&shoot){
 }
 if(['shoots','saved'].includes(route)){$('#event-search').value=search;renderEvents();}}
 $$('[data-route]').forEach(a=>{if(a.dataset.route===(route==='shoot'?'shoots':route))a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');});
-$('#mobile-nav').hidden=true;$('.menu-toggle').setAttribute('aria-expanded','false');updateCount();document.title=`${{home:'Create something out here.',shoot:shoot?.title||'Shoot unavailable',shoots:'The shoots',about:'Our community',saved:'Saved shoots',members:'Meet the creatives',member:'Creative profile',login:'Sign in',signup:'Join the community',dashboard:'My workspace',admin:'Admin workspace',reset:'Reset password','forgot-password':'Forgot password','verify-email':'Verify email',invoice:'Shoot request',checkout:'Checkout'}[route]} — Southwest Shoot`;
+$('#mobile-nav').hidden=true;$('.menu-toggle').setAttribute('aria-expanded','false');updateCount();document.title=`${{home:'Create something out here.',shoot:shoot?.title||'Shoot unavailable',shoots:'The shoots',about:'Our community',saved:'Saved shoots',members:'Meet the creatives',member:'Creative profile',login:'Sign in',signup:'Join the community',dashboard:'My workspace',admin:'Admin workspace',reset:'Reset password','forgot-password':'Forgot password','verify-email':'Verify email',invoice:'Shoot request',checkout:'Checkout'}[route]} — ${siteTitle()}`;
 startPartnerCarousel();
 startHeroCarousel();
 if(route==='home'&&!matchMedia('(prefers-reduced-motion: reduce)').matches)playHero();}

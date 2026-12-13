@@ -28,7 +28,7 @@ async function login(email){const r=await call('/api/login','POST',{email,passwo
 before(async()=>{dir=await mkdtemp(path.join(os.tmpdir(),'sw-platform-test-'));app=await createApp({dataDir:dir,origin:' https://southwestshoot.com/ ',additionalOrigins:'https://preview.example.test/',production:true,mailOptions});await new Promise(r=>app.server.listen(0,'127.0.0.1',r));base='http://127.0.0.1:'+app.server.address().port;const uid=id();await app.store.run("INSERT INTO users(id,email,name,role,password,status,created) VALUES(?,?,?,'admin',?,'approved',?)",uid,'admin@example.test','Admin',await hashPassword(password),new Date().toISOString());admin=await login('admin@example.test');});
 after(async()=>{await new Promise(r=>app.server.close(r));const persisted=await connectStore(dir);assert.ok(await persisted.one('SELECT 1 FROM users WHERE email=?','admin@example.test'));assert.ok(await persisted.one('SELECT 1 FROM events WHERE id=?',shoot));await persisted.db.close();await rm(dir,{recursive:true,force:true});});
 test('public archive is seeded and database is not served as a static file',async()=>{const r=await call('/api/public');assert.equal(r.status,200);assert.equal(r.data.events.length,3);assert.ok(r.data.events.every(e=>e.status==='archived'));assert.equal((await call('/data/southwest.sqlite')).status,404);});
-test('public signup accepts eight characters, rejects seven, and creates pending members only',async()=>{assert.equal((await call('/api/signup','POST',{name:'Short password',email:'short@example.test',role:'model',password:'Seven77'})).status,400);assert.equal((await call('/api/signup','POST',{name:'Bad admin',email:'bad@example.test',role:'admin',password})).status,400);let r=await call('/api/signup','POST',{name:'Test Model',email:'model@example.test',role:'model',password});assert.equal(r.status,201);model=r.cookie;modelId=r.data.user.id;assert.equal(r.data.user.status,'pending');assert.equal(r.data.user.profile.published,true);assert.equal(r.data.user.password,undefined);r=await call('/api/signup','POST',{name:'Test Photographer',email:'photo@example.test',role:'photographer',password,published:false});assert.equal(r.data.user.profile.published,false);photographer=r.cookie;photoId=r.data.user.id;assert.equal((await call('/api/members')).data.members.length,0);});
+test('public signup accepts eight characters, rejects seven, and creates pending members only',async()=>{assert.equal((await call('/api/signup','POST',{name:'Short password',email:'short@example.test',role:'model',password:'Seven77'})).status,400);assert.equal((await call('/api/signup','POST',{name:'Bad admin',email:'bad@example.test',role:'admin',password})).status,400);let r=await call('/api/signup','POST',{name:'Test Model',email:'model@example.test',role:'model',password});assert.equal(r.status,201);model=r.cookie;modelId=r.data.user.id;assert.equal(r.data.user.status,'pending');assert.equal(r.data.user.profile.published,true);assert.equal(r.data.user.password,undefined);r=await call('/api/signup','POST',{name:'Test Photographer',email:'photo@example.test',role:'photographer',password,published:false});assert.equal(r.data.user.profile.published,true);photographer=r.cookie;photoId=r.data.user.id;assert.equal((await call('/api/members')).data.members.length,0);});
 test('admin operations reject anonymous and member sessions and cross-site requests',async()=>{assert.equal((await call('/api/admin/overview')).status,401);assert.equal((await call('/api/admin/overview','GET',undefined,model)).status,403);assert.equal((await call('/api/profile','PATCH',{},model,{'X-SW-Request':''})).status,403);assert.equal((await call('/api/logout','POST',{},admin,{Origin:'https://evil.example'})).status,403);});
 test('the admin members endpoint records successful password sign-ins only',async()=>{
  const get=async()=>(await call('/api/admin/members','GET',undefined,admin)).data.members.find(member=>member.id===modelId);
@@ -109,7 +109,9 @@ test('guest creative profiles expose social links while member sessions see publ
  model=await login('model@example.test');photographer=await login('photo@example.test');
  const result=await call('/api/profile','PATCH',{name:'Test Model',published:true,avatar:upload,portfolio:[upload],heightFeet:5,heightInches:8,bustInches:35,waistInches:27,hipsInches:37,specialtyList:['Bikini'],instagramHandle:'test.model'},model);
  assert.equal(result.status,200);
- const guest=(await call('/api/members')).data.members[0];
+ const members=(await call('/api/members')).data.members;
+ assert.ok(members.some(member=>member.id===photoId));
+ const guest=members.find(member=>member.id===modelId);
  assert.equal(guest.blurred,true);
  assert.equal(guest.name,undefined);
  assert.equal(guest.email,undefined);
@@ -359,7 +361,7 @@ test('admin can list and edit members without exposing private fields or changin
  assert.equal(member.email,form.email);
  assert.equal(member.role,form.role);
  assert.equal(member.profile.bio,form.bio);
- assert.equal(member.profile.published,false);
+ assert.equal(member.profile.published,true);
  assert.equal(member.password,undefined);
  assert.equal(data.members.find(m=>m.id===photoId).canChangeRole,false);
  assert.equal((await call('/api/admin/members/'+photoId,'PATCH',{name:'Test Photographer',email:'photo@example.test',role:'model'},admin)).status,409);
@@ -712,7 +714,7 @@ test('named profile URLs support both roles, duplicate names, and older links',a
   assert.equal((await call('/api/profiles'+path)).data.member.id,uid);
   const direct=await fetch(base+path);
   assert.equal(direct.status,200);
-  assert.match(await direct.text(),/app.js\?v=named-profiles/);
+  assert.match(await direct.text(),/app\.js\?v=/);
  }
  await app.store.run('UPDATE users SET name=? WHERE id=?','Zoe Updated',first);
  assert.equal((await call('/api/profiles'+basePath)).data.member.profileUrl,'/model/zoe-updated');
@@ -720,5 +722,23 @@ test('named profile URLs support both roles, duplicate names, and older links',a
  await app.store.run('UPDATE users SET profile=? WHERE id=?',unpublished,first);
  assert.equal((await call('/api/profiles'+basePath)).status,404);
  assert.equal((await call('/api/profiles'+duplicatePath)).data.member.id,duplicate);
+});
+test('global appearance settings validate and persist independently from website copy',async()=>{
+ const route='/api/admin/settings';
+ const initial=(await call('/api/public')).data.settings;
+ assert.equal(initial.branding.title,'Southwest Shoot');
+ assert.deepEqual(Object.values(initial.branding.fonts),['Barlow','Barlow','Barlow','Barlow']);
+ const branding={title:'Desert Creatives',colors:{background:'#19202A',surface:'#27333f',paper:'#faf3eb',accent:'#cf7040'},
+  fonts:{headings:'Georgia',body:'System UI',navigation:'Arial',labels:'Verdana'}};
+ assert.equal((await call(route,'PATCH',{branding})).status,401);
+ assert.equal((await call(route,'PATCH',{branding:{colors:{accent:'red;display:none'}}},admin)).status,400);
+ assert.equal((await call(route,'PATCH',{branding:{fonts:{body:'Unapproved Font'}}},admin)).status,400);
+ assert.equal((await call(route,'PATCH',{branding},admin)).status,200);
+ const current=(await call('/api/public')).data.settings;
+ branding.colors.background='#19202a';
+ assert.deepEqual(current.branding,branding);
+ assert.equal(current.intro,initial.intro);
+ assert.equal((await call(route,'PATCH',{intro:'Updated introduction'},admin)).status,200);
+ assert.deepEqual((await call('/api/public')).data.settings.branding,branding);
 });
 test('admin website changes persist and logout invalidates its session',async()=>{const settings=(await call('/api/public')).data.settings;assert.equal((await call('/api/admin/settings','PATCH',{...settings,headline:'Updated test headline'},admin)).status,200);assert.equal((await call('/api/public')).data.settings.headline,'Updated test headline');assert.equal((await call('/api/logout','POST',{},admin)).status,200);assert.equal((await call('/api/admin/overview','GET',undefined,admin)).status,401);});

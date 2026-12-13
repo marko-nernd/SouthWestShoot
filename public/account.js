@@ -78,7 +78,7 @@ function socialFields(profile) {
   field('X username','xHandle',profile.xHandle,'text','maxlength="16" autocapitalize="none" spellcheck="false" placeholder="@username"')+
   field('YouTube handle','youtubeHandle',profile.youtubeHandle,'text','maxlength="31" autocapitalize="none" spellcheck="false" placeholder="@username"');
 }
-function authPage(kind){const signup=kind==='signup';return `<section class="auth-layout"><div class="auth-story"><p class="eyebrow"><span class="dot"></span> THE SOUTHWEST SHOOT COMMUNITY</p><h1>${signup?'Your people.<br>Your next <em>chapter.</em>':'Back to<br><em>creating.</em>'}</h1><p>${signup?'A space for models and photographers to connect, build a portfolio, and join the next shoot.':'Your profile, shoot requests, and creative connections. Right where you left them.'}</p><img src="assets/hero.jpg" alt="South Mountain, Arizona"><span>ROOTED IN ARIZONA. BUILT AROUND YOU.</span></div><div class="auth-card"><p class="eyebrow">${signup?'MAKE YOURSELF AT HOME':'WELCOME BACK'}</p><h2>${signup?'Join the community.':'Sign in.'}</h2><form class="platform-form" data-form="${kind}">${signup?`<div class="form-grid">${nameFields(undefined,true)}</div>`:''}${field('Email address','email','','email','autocomplete="email" required')}${signup?`<label>I’m joining as<select name="role" required><option value="model">Model</option><option value="photographer">Photographer</option></select></label>`:''}${field('Password','password','','password',`autocomplete="${signup?'new-password':'current-password'}" minlength="${signup?8:1}" maxlength="200" required`)}${signup?'<small>Use at least 8 characters. An admin reviews every new account.</small><label class="check-label"><input type="checkbox" name="published" checked> Show my profile on Creatives after admin approval</label>':''}${formMessage}<button class="button" type="submit">${signup?'Create my account':'Sign in'} ↗</button></form><p class="auth-switch">${signup?'Already part of the community? <a href="#login">Sign in</a>':'New around here? <a href="#signup">Create an account</a>'}</p>${signup?'':`<p class="help-copy">Forgot your password? <a href="#forgot-password">Send a reset link</a>.</p>`}</div></section>`;}
+function authPage(kind){const signup=kind==='signup';return `<section class="auth-layout"><div class="auth-story"><p class="eyebrow"><span class="dot"></span> THE SOUTHWEST SHOOT COMMUNITY</p><h1>${signup?'Your people.<br>Your next <em>chapter.</em>':'Back to<br><em>creating.</em>'}</h1><p>${signup?'A space for models and photographers to connect, build a portfolio, and join the next shoot.':'Your profile, shoot requests, and creative connections. Right where you left them.'}</p><img src="assets/hero.jpg" alt="South Mountain, Arizona"><span>ROOTED IN ARIZONA. BUILT AROUND YOU.</span></div><div class="auth-card"><p class="eyebrow">${signup?'MAKE YOURSELF AT HOME':'WELCOME BACK'}</p><h2>${signup?'Join the community.':'Sign in.'}</h2><form class="platform-form" data-form="${kind}">${signup?`<div class="form-grid">${nameFields(undefined,true)}</div>`:''}${field('Email address','email','','email','autocomplete="email" required')}${signup?`<label>I’m joining as<select name="role" required><option value="model">Model</option><option value="photographer">Photographer</option></select></label>`:''}${field('Password','password','','password',`autocomplete="${signup?'new-password':'current-password'}" minlength="${signup?8:1}" maxlength="200" required`)}${signup?'<small>Use at least 8 characters. An admin reviews every new account.</small>':''}${formMessage}<button class="button" type="submit">${signup?'Create my account':'Sign in'} ↗</button></form><p class="auth-switch">${signup?'Already part of the community? <a href="#login">Sign in</a>':'New around here? <a href="#signup">Create an account</a>'}</p>${signup?'':`<p class="help-copy">Forgot your password? <a href="#forgot-password">Send a reset link</a>.</p>`}</div></section>`;}
 function profileForm() {
  const p=currentUser.profile??{},model=currentUser.role==='model';
  return `<section class="work-panel"><div class="panel-heading"><div><p class="eyebrow">YOUR PUBLIC PROFILE</p><h2>Make your introduction.</h2></div><div data-profile-avatar>${avatar(currentUser)}</div></div>
@@ -570,7 +570,7 @@ const adminPageIntro={
  payments:'Review event transactions, check Stripe status, and cancel or refund eligible payments.',
  website:'Manage homepage slides, site copy, contact details, and the partner carousel.',
  media:'Browse uploaded member photos, event flyers, and partner icons.',
- settings:'Turn maintenance mode on or off and edit the emails Southwest Shoot sends.',
+ settings:'Set the website title, colors, and fonts, manage maintenance mode, and edit email templates.',
  activity:'Review recent changes to members, shoots, payments, and site settings.',
  security:'Change your admin password and manage verification for your email address.'
 };
@@ -634,7 +634,7 @@ async function renderNamedProfile(role,segment) {
   if(!isCurrent())return;
   if(member.profileUrl!==path)history.replaceState(null,'',member.profileUrl+location.search);
   main.innerHTML=memberProfile(member);
-  document.title=(member.blurred?'Creative profile':member.name)+' — Southwest Shoot';
+  document.title=(member.blurred?'Creative profile':member.name)+' — '+siteTitle();
  }catch(error){
   if(isCurrent())main.innerHTML=page('Profile unavailable','SOUTHWEST SHOOT',`<section class="section"><p>${esc(error.message)}</p><a class="text-button" href="/#members">Browse creatives ↗</a></section>`);
  }
@@ -924,6 +924,23 @@ function adminSlides({slides,images,videos}) {
   </form>
  </section>`;
 }
+function adminBranding(branding) {
+ const colors=[['background','Dark page background'],['surface','Dark cards and panels'],['paper','Light sections'],['accent','Accent and primary buttons']];
+ const fonts=[['headings','Headings and titles'],['body','Body copy'],['navigation','Navigation and buttons'],['labels','Form labels and small text']];
+ return `<section class="work-panel"><h2>Global appearance</h2>
+  <form class="platform-form" data-form="branding">
+   ${field('Website title','title',branding.title,'text','required maxlength="80"')}
+   <fieldset class="appearance-controls"><legend>Color scheme</legend><div class="form-grid">
+    ${colors.map(([key,label])=>field(label,key,branding.colors[key],'color')).join('')}
+   </div></fieldset>
+   <fieldset class="appearance-controls"><legend>Fonts by content type</legend><div class="form-grid">
+    ${fonts.map(([key,label])=>`<label>${label}<select name="${key}">${Object.keys(siteFontFamilies).map(font=>
+     `<option ${branding.fonts[key]===font?'selected':''}>${font}</option>`).join('')}</select></label>`).join('')}
+   </div></fieldset>
+   ${formMessage}<button class="button" type="submit">Save global appearance</button>
+  </form>
+ </section>`;
+}
 function adminWebsite(s){return `<section class="work-panel"><p class="eyebrow">MAKE IT YOURS</p><h2>Website content.</h2><p class="panel-intro">Edit the homepage introduction, community section, and public contact email.</p><form class="platform-form" data-form="settings">${area('Home introduction','intro',s.intro,'maxlength="500"')}<div class="form-grid">${field('Community heading','communityTitle',s.communityTitle,'text','maxlength="80" required')}${field('Community accent line','communityAccent',s.communityAccent,'text','maxlength="80"')}</div>${area('Community introduction','communityCopy',s.communityCopy,'maxlength="2000"')}${field('Public contact email','contactEmail',s.contactEmail,'email','required')}${formMessage}<button class="button" type="submit">Save website content ↗</button></form></section>`;}
 function adminActivity({activity,page,pages}) {
  const rows=activity.map(entry=>`<tr>
@@ -1026,7 +1043,7 @@ async function renderAccountPage(hash){const version=++accountPageVersion;const 
   }
   if(sub==='settings'){
    const [{templates},{enabled}]=await Promise.all([api('/api/admin/email-templates'),api('/api/admin/maintenance')]);
-   show(page('Settings','SOUTHWEST SHOOT ADMIN',workspaceShell('settings',adminMaintenance(enabled)+emailSettings(templates),true)));return;
+   show(page('Settings','SOUTHWEST SHOOT ADMIN',workspaceShell('settings',adminBranding(siteSettings.branding)+adminMaintenance(enabled)+emailSettings(templates),true)));return;
   }
   if(sub==='media'||sub==='activity'){
    const params=new URLSearchParams({page:tabPage||'1'});
@@ -1100,7 +1117,6 @@ document.addEventListener('submit',e=>{const form=e.target;if(!form.matches('[da
   return;
  }
  if(kind==='signup'||kind==='login'){
-  if(kind==='signup')data.published=form.elements.published?.checked??true;
   const result=await api('/api/'+kind,'POST',data);
   currentUser=result.user;
   await loadPublic().catch(()=>{priceRole=null;});
@@ -1172,6 +1188,13 @@ document.addEventListener('submit',e=>{const form=e.target;if(!form.matches('[da
   await loadPublic();
   $('.form-message',form).textContent='Partner carousel saved.';
   notify('Partner icons saved.');
+ }
+ if(kind==='branding'){
+  const {title,background,surface,paper,accent,headings,body,navigation,labels}=data;
+  await api('/api/admin/settings','PATCH',{branding:{title,colors:{background,surface,paper,accent},fonts:{headings,body,navigation,labels}}});
+  await loadPublic();
+  render();
+  notify('Global appearance saved.');
  }
  if(kind==='settings'){await api('/api/admin/settings','PATCH',data);await loadPublic();notify('Website content saved.');$('.form-message',form).textContent='Your changes are saved.';}
  if(kind==='event'){

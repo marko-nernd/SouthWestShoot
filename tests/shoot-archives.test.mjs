@@ -123,6 +123,17 @@ test('shoot cards place the short Arizona date and time on the flyer',()=>{
  assert.match(shootDateBadge({year:'2024'}),/2024/);
 });
 
+test('homepage shoot cards reuse the flyer date badge and show title, location and type on one metadata row',()=>{
+ const node={addEventListener(){}};
+ const context={document:{querySelector:()=>node,querySelectorAll:()=>[],addEventListener(){}},window:{addEventListener(){}}};
+ const {card,shootDateBadge}=runInNewContext(script+'\nroute="home";({card,shootDateBadge})',context);
+ const event={id:'desert',title:'Desert shoot',location:'Scottsdale, AZ',category:'Studio',status:'published',startsAt:'2099-05-01T16:00:00Z',image:'/assets/hero.jpg'};
+ const html=card(event);
+ assert.ok(html.includes(shootDateBadge(event)));
+ assert.match(html,/<div class="event-meta home-event-meta">\s*<h3><a[^>]+>Desert shoot<\/a><\/h3>\s*<span[^>]+>Scottsdale, AZ<\/span><span[^>]+>Studio<\/span>/);
+ assert.doesNotMatch(html,/class="shoot-date"/);
+});
+
 test('destination details and the admin payment and attendee summary have distinct sections',()=>{
  const node={addEventListener(){}};
  const context={

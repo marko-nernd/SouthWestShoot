@@ -136,7 +136,28 @@ function confirmedModelCircles(event) {
  }).join('')}</div><span>Models attending</span></div>`;
 }
 const shootUrl=id=>'/shoots/'+encodeURIComponent(id);
-function card(e){const past=!isOpen(e),url=shootUrl(e.id),inShoots=route==='shoots';return `<article class="event-card"><div class="event-image"><a href="${url}" aria-label="View ${escapeHTML(e.title)} details"><img src="${escapeHTML(asset(e.image))}" alt="${escapeHTML(e.title)} event flyer" loading="lazy"></a>${inShoots?shootDateBadge(e):''}<span class="tag">${past?'Past shoot · '+escapeHTML(e.year):e.availability?.remaining===0?'Shoot is full':'Accepting requests'}</span><button class="save-button" data-save="${escapeHTML(e.id)}" aria-label="${saved.has(e.id)?'Unsave':'Save'} ${escapeHTML(e.title)}" aria-pressed="${saved.has(e.id)}">${saved.has(e.id)?'♥':'♡'}</button></div><div class="event-meta"><span>${escapeHTML(e.category)}${past?' / Archive':''}</span><span>${escapeHTML(e.location||'Southwest Shoot')}</span></div>${inShoots?'':`<div class="shoot-date">${eventScheduleMarkup(e)}</div>`}<h3><a href="${url}">${escapeHTML(e.title)}</a></h3><div class="event-bottom">${past?'<span>Models + photographers</span>':shootAvailability(e)}<a href="${url}">${past?'View the flyer':'View shoot'} ↗</a></div>${confirmedModelCircles(e)}</article>`;}
+function card(event) {
+ const past=!isOpen(event),url=shootUrl(event.id);
+ const inHome=route==='home',dateOnFlyer=inHome||route==='shoots';
+ const title=escapeHTML(event.title),location=escapeHTML(event.location||'Southwest Shoot'),type=escapeHTML(event.category);
+ const isSaved=saved.has(event.id);
+ return `<article class="event-card">
+  <div class="event-image">
+   <a href="${url}" aria-label="View ${title} details"><img src="${escapeHTML(asset(event.image))}" alt="${title} event flyer" loading="lazy"></a>
+   ${dateOnFlyer?shootDateBadge(event):''}
+   <span class="tag">${past?'Past shoot · '+escapeHTML(event.year):event.availability?.remaining===0?'Shoot is full':'Accepting requests'}</span>
+   <button class="save-button" data-save="${escapeHTML(event.id)}" aria-label="${isSaved?'Unsave':'Save'} ${title}" aria-pressed="${isSaved}">${isSaved?'♥':'♡'}</button>
+  </div>
+  ${inHome?`<div class="event-meta home-event-meta">
+   <h3><a href="${url}" title="${title}">${title}</a></h3>
+   <span title="${location}">${location}</span><span title="${type}">${type}</span>
+  </div>`:`<div class="event-meta"><span>${type}${past?' / Archive':''}</span><span>${location}</span></div>
+   ${dateOnFlyer?'':`<div class="shoot-date">${eventScheduleMarkup(event)}</div>`}
+   <h3><a href="${url}">${title}</a></h3>`}
+  <div class="event-bottom">${past?'<span>Models + photographers</span>':shootAvailability(event)}<a href="${url}">${past?'View the flyer':'View shoot'} ↗</a></div>
+  ${confirmedModelCircles(event)}
+ </article>`;
+}
 function cta(){return `<section class="cta-strip"><div><h2>You bring the vision.<br>We’ll find the light.</h2><p>Models, photographers, and good company. There’s room for you here.</p></div><button class="button" data-inquire>Let’s create together ${arrow}</button></section>`;}
 function community(){return `<section class="section"><div class="community"><div class="community-image"><img src="assets/studio.jpg" alt="Photography studio with an infinity wall" loading="lazy"><span>BUILT AROUND THE PEOPLE BEHIND THE WORK</span></div><div class="community-copy"><p class="eyebrow"><span class="dot"></span> THIS IS SOUTHWEST SHOOT</p><h2>${escapeHTML(siteSettings.communityTitle)}<br><em>${escapeHTML(siteSettings.communityAccent)}</em></h2><p>${escapeHTML(siteSettings.communityCopy)}</p><p>Come to create content, learn more about photography, or connect with people who share your passion. From studio sets to desert light, it starts with showing up.</p><a class="text-button" href="#members">Find your people ${arrow}</a></div></div>${partners()}</section>`;}
 function heroTitle(slide) {

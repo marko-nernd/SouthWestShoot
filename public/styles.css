@@ -13,6 +13,10 @@
  line-height: 1.2;
  margin: 0 0 8px;
 }
+.home-event-meta { align-items: baseline; gap: 8px; white-space: nowrap; }
+.event-card .home-event-meta h3 { min-width: 0; flex: 1 1 auto; margin: 0; font: inherit; letter-spacing: inherit; font-weight: 800; color: var(--ink); }
+.home-event-meta h3 a, .home-event-meta > span { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.home-event-meta > span { flex: 0 1 auto; }
 .event-date-badge {
  position: absolute;
  inset: auto auto 10px 10px;

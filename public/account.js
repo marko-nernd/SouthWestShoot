@@ -633,9 +633,8 @@ function memberCard(u) {
 function directory(members){return page('Find your <em>people.</em>','MODELS & PHOTOGRAPHERS',`<section class="section light directory-section"><div class="toolbar"><div class="filters" aria-label="Filter members"><button class="chip active" data-member-role="all" aria-pressed="true">Everyone</button><button class="chip" data-member-role="model" aria-pressed="false">Models</button><button class="chip" data-member-role="photographer" aria-pressed="false">Photographers</button></div>${currentUser?'<label><span class="visually-hidden">Search creatives</span><input class="search" id="member-search" type="search" placeholder="Search name or location…"></label>':'<a class="text-button" href="#login">Sign in to view profiles ↗</a>'}</div><div class="creative-grid" id="member-results">${members.length?members.map(memberCard).join(''):'<div class="empty"><h2>Make the first introduction.</h2><p>Approved members appear here when they choose to publish their profiles.</p><a href="#signup" class="button">Join the community ↗</a></div>'}</div></section>`,`Meet the models and photographers behind the work. Find your next creative connection.`);}
 let directoryMembers=[],directoryRole='all';
 function filterMembers(){const query=$('#member-search')?.value.toLowerCase()??'';const rows=directoryMembers.filter(u=>(directoryRole==='all'||u.role===directoryRole)&&[u.name,u.profile.location,u.profile.specialties].filter(Boolean).join(' ').toLowerCase().includes(query));$('#member-results').innerHTML=rows.length?rows.map(memberCard).join(''):'<div class="empty"><h2>No matches yet.</h2><p>Try another name, location, or role.</p></div>';}
-function memberProfileContent(u) {
+function memberProfileStats(u) {
  const p=u.profile;
- if(u.blurred)return `<div class="profile-cover guest-profile">${blurredProfile(u)}<div>${socialLinks(p)}<a class="button" href="/#login">Sign in to view this profile ↗</a></div></div>`;
  const stats=[['Location',p.location],['Availability',p.available?'Open to collaborate':''],['Height',u.role==='model'?p.height:'']];
  if(u.role==='model'){
   const measurements=[['Bust',p.bustInches],['Waist',p.waistInches],['Hips',p.hipsInches]].filter(([,value])=>Number(value)>0);
@@ -643,10 +642,15 @@ function memberProfileContent(u) {
  }else stats.push(['Camera / equipment',p.camera]);
  const facts=stats.filter(([,value])=>value);
  const specialties=p.specialtyList??String(p.specialties??'').split(',').map(item=>item.trim()).filter(Boolean);
+ return `${facts.length?`<dl class="creative-stats">${facts.map(([label,value])=>`<div><dt>${label}</dt><dd>${esc(value)}</dd></div>`).join('')}</dl>`:''}
+  ${specialties.length?`<section class="creative-specialties"><h2 class="eyebrow">Specialties</h2><ul>${specialties.map(item=>`<li>${esc(item)}</li>`).join('')}</ul></section>`:''}`;
+}
+function memberProfileContent(u) {
+ const p=u.profile;
+ if(u.blurred)return `<div class="profile-cover guest-profile">${blurredProfile(u)}<div>${socialLinks(p)}<a class="button" href="/#login">Sign in to view this profile ↗</a></div></div>`;
  return `<div class="profile-cover">${avatar(u,'large')}<div>
   <p class="eyebrow">${roleLabel(u.role)}</p><p>${esc(p.bio||'This creative is still writing their introduction.')}</p>
-  ${facts.length?`<dl class="creative-stats">${facts.map(([label,value])=>`<div><dt>${label}</dt><dd>${esc(value)}</dd></div>`).join('')}</dl>`:''}
-  ${specialties.length?`<section class="creative-specialties"><h2 class="eyebrow">Specialties</h2><ul>${specialties.map(item=>`<li>${esc(item)}</li>`).join('')}</ul></section>`:''}
+  ${memberProfileStats(u)}
   ${socialLinks(p,true)}</div></div>
   ${p.portfolio?.length?`<h2 class="portfolio-title">Selected work.</h2><div class="public-portfolio">${p.portfolio.map(ref=>`<img src="/media/${esc(ref)}" alt="Portfolio work by ${esc(u.name)}" loading="lazy">`).join('')}</div>`:''}`;
 }
@@ -668,7 +672,7 @@ async function renderNamedProfile(role,segment) {
   if(isCurrent())main.innerHTML=page('Profile unavailable','SOUTHWEST SHOOT',`<section class="section"><p>${esc(error.message)}</p><a class="text-button" href="/#members">Browse creatives ↗</a></section>`);
  }
 }
-async function openShootProfile(memberId) {
+async function openShootProfile(memberId,adminPreview=false) {
  const dialog=$('#shoot-profile-dialog');
  const title=$('#shoot-profile-title',dialog),content=$('[data-shoot-profile-content]',dialog);
  title.textContent='Creative profile';
@@ -677,10 +681,15 @@ async function openShootProfile(memberId) {
  if(!dialog.open)dialog.showModal();
  dialog.scrollTop=0;
  try {
-  const {member}=await api('/api/members/'+encodeURIComponent(memberId));
+  const id=encodeURIComponent(memberId);
+  const {member}=await api(adminPreview?'/api/admin/members/'+id+'/preview':'/api/members/'+id);
   if(!dialog.open||!loading.isConnected)return;
   title.textContent=member.blurred?'Creative profile':member.name;
-  content.innerHTML=memberProfileContent(member)+`<a class="text-button" href="${profileHref(member)}">Open full profile ↗</a>`;
+  content.innerHTML=member.blurred?memberProfileContent(member):`<div class="profile-cover shoot-mini-profile">
+   ${avatar(member,'large')}<div><p class="eyebrow">${roleLabel(member.role)}</p>
+    ${memberProfileStats(member)}${socialLinks(member.profile)}
+   </div></div>
+   ${member.profileUrl?`<a class="text-button" href="${profileHref(member)}">Open full profile ↗</a>`:''}`;
  }catch(error){
   if(dialog.open&&loading.isConnected)loading.textContent=error.message;
  }
@@ -1298,7 +1307,7 @@ document.addEventListener('click',e=>{
  const profile=e.target.closest('[data-shoot-profile]');
  if(profile&&e.button===0&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&!e.altKey){
   e.preventDefault();
-  void openShootProfile(profile.dataset.shootProfile);
+  void openShootProfile(profile.dataset.shootProfile,profile.hasAttribute('data-admin-preview'));
   return;
  }
  const b=e.target.closest('button');if(!b)return;

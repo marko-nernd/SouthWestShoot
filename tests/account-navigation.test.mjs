@@ -315,7 +315,7 @@ test('a shoot avatar opens the member’s profile in a popup without navigating'
   fetch:async url=>{
    assert.equal(url,'/api/members/model-id');
    return {ok:true,json:async()=>({member:{id:'model-id',role:'model',name:'Example Model',profileUrl:'/model/example-model',
-    profile:{avatar:'portrait',bio:'My profile bio',height:'5 ft 8 in'}}})};
+    profile:{avatar:'portrait',bio:'My profile bio',height:'5 ft 8 in',location:'Phoenix, AZ',instagram:'https://www.instagram.com/example'}}})};
   }
  };
  await runInNewContext(source+'\nopenShootProfile("model-id")',context);
@@ -323,7 +323,10 @@ test('a shoot avatar opens the member’s profile in a popup without navigating'
  assert.equal(context.location.pathname,'/shoots/destination');
  assert.equal(title.textContent,'Example Model');
  assert.match(content.innerHTML,/src="\/media\/portrait"/);
- assert.match(content.innerHTML,/My profile bio/);
+ assert.doesNotMatch(content.innerHTML,/My profile bio/);
+ assert.match(content.innerHTML,/Phoenix, AZ/);
+ assert.match(content.innerHTML,/5 ft 8 in/);
+ assert.match(content.innerHTML,/www.instagram.com\/example/);
  assert.match(content.innerHTML,/href="\/model\/example-model"/);
 });
 

@@ -152,13 +152,13 @@ test('destination details and the admin payment and attendee summary have distin
  const admin=adminShootSummary({model:[{id:'model',name:'Example Model'}],photographer:[]},0,5375);
  assert.match(admin,/<dt>Live payments<\/dt><dd>\$0.00/);
  assert.match(admin,/<dt>Stripe test payments<\/dt><dd>\$53.75/);
- assert.match(admin,/Photographers <span>0/);
- assert.match(admin,/Models <span>1/);
+ assert.match(admin,/Confirmed photographers <span>0/);
+ assert.match(admin,/Confirmed models <span>1/);
  assert.match(admin,/href="\/#admin\/members\/model"/);
 });
 
 
-test('signed-in shoot pages show an avatar-only roster for the opposite role',()=>{
+test('signed-in shoot pages show both confirmed rosters with names reserved for avatar tooltips',()=>{
  const node={addEventListener(){}};
  const event={id:'travel',title:'Travel shoot',status:'published',startsAt:'2099-05-01',image:'/assets/hero.jpg',
   alreadyAttending:true,attendingModels:[{id:'old-public-circle',avatar:'photo'}]};
@@ -166,16 +166,19 @@ test('signed-in shoot pages show an avatar-only roster for the opposite role',()
   document:{querySelector:()=>node,querySelectorAll:()=>[],addEventListener(){}},window:{addEventListener(){}},
   currentUser:{role:'model'},avatar:user=>`<img src="/media/${user.profile.avatar}" alt="">`
  };
- const {shootPage,shootRosterAvatars}=runInNewContext(script+'\n({shootPage,shootRosterAvatars})',context);
- assert.match(shootPage(event),/Confirmed photographers/);
+ const {shootPage,shootRosters,shootRosterAvatars}=runInNewContext(script+'\n({shootPage,shootRosters,shootRosterAvatars})',context);
+ assert.match(shootPage(event),/data-shoot-member-roster/);
  assert.doesNotMatch(shootPage(event),/old-public-circle|Admin event details/);
  context.currentUser.role='photographer';
- assert.match(shootPage(event),/Confirmed models/);
+ assert.match(shootPage(event),/data-shoot-member-roster/);
+ const both=shootRosters({model:[{id:'model-123',name:'Example Model',avatar:'photo'}],photographer:[]});
+ assert.match(both,/Confirmed models <span>1/);
+ assert.match(both,/Confirmed photographers <span>0/);
  const row=shootRosterAvatars([{id:'model-123',name:'Example Model',avatar:'photo'}]);
  assert.match(row,/href="\/#member\/model-123"/);
  assert.match(row,/aria-haspopup="dialog"/);
  assert.match(row,/src="\/media\/photo"/);
- assert.doesNotMatch(row,/>Example Model</);
+ assert.match(row,/<span class="shoot-roster-name" aria-hidden="true">Example Model<\/span>/);
 });
 
 

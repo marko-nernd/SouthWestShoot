@@ -77,15 +77,28 @@
 .shoot-admin-payments dt { color: var(--muted); font-size: .75rem; margin-bottom: 4px; }
 .shoot-admin-payments dd { margin: 0; font-size: 1.35rem; line-height: 1.2; color: var(--orange); font-weight: 700; font-variant-numeric: tabular-nums; }
 .shoot-admin-payments .shoot-admin-test-payments dd { color: var(--paper); font-size: 1.1rem; }
-.shoot-admin-rosters { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(140px,100%),1fr)); gap: 10px; }
-.shoot-admin-roster { min-width: 0; padding: 10px; border: 1px solid var(--line); }
-.shoot-admin-roster h3 { display: flex; align-items: center; justify-content: space-between; gap: 4px; font-size: .875rem; }
-.shoot-admin-roster h3 span { display: inline-grid; place-items: center; min-width: 21px; height: 21px; padding-inline: 4px; border: 1px solid var(--line); color: var(--muted); font-size: .75rem; }
-.shoot-admin-roster p { color: var(--muted); font-size: .8125rem; margin-top: 8px; }
-.shoot-admin-roster ul { display: grid; gap: 8px; list-style: none; padding: 0; margin: 8px 0 0; }
-.shoot-admin-roster a { display: flex; gap: 8px; align-items: center; font-size: .8125rem; }
-.shoot-admin-roster a:hover { color: var(--orange); }
-.shoot-admin-roster .member-avatar { width: 28px; height: 28px; margin: 0; object-fit: cover; font-size: .75rem; }
+.shoot-rosters { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(168px,100%),1fr)); gap: 10px; }
+.shoot-roster-group { min-width: 0; padding: 12px; border: 1px solid var(--line); }
+.shoot-roster-group h3 { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 10px; font-size: .875rem; }
+.shoot-roster-group h3 span { display: inline-grid; place-items: center; min-width: 21px; height: 21px; padding-inline: 4px; border: 1px solid var(--line); color: var(--muted); font-size: .75rem; }
+.shoot-roster-avatars a { position: relative; }
+.shoot-roster-name {
+ position: absolute;
+ z-index: 2;
+ bottom: calc(100% + 6px);
+ left: 0;
+ width: max-content;
+ max-width: 140px;
+ padding: 4px 7px;
+ border: 1px solid var(--line);
+ background: var(--ink);
+ color: var(--text-on-page);
+ font-size: 12px;
+ visibility: hidden;
+ pointer-events: none;
+}
+.shoot-roster-avatars a:hover .shoot-roster-name,
+.shoot-roster-avatars a:focus-visible .shoot-roster-name { visibility: visible; }
 
 @media (max-width: 620px) {
  .shoot-page-details { grid-template-columns: minmax(0,1fr); }

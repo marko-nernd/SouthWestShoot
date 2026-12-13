@@ -635,7 +635,7 @@ test('a member’s own shoot status includes the opposite role’s confirmed, pu
  assert.equal(data.request.attendingModels,undefined);
  const model=await add('roster-paid-model','approved',true,{live:1,refunded:0},null,'model');
  await add('roster-withdrawn-model','withdrawn',true,{live:1,refunded:0},null,'model');
- await add('roster-private-model','approved',false,{live:1,refunded:0},null,'model');
+ const privateModel=await add('roster-private-model','approved',false,{live:1,refunded:0},null,'model');
  const photographer=await call('/api/my-requests/'+paid.requestId,'GET',undefined,photographerSession);
  assert.equal(photographer.data.request.attendingPhotographers,undefined);
  assert.deepEqual(photographer.data.request.attendingModels,[{
@@ -646,10 +646,16 @@ test('a member’s own shoot status includes the opposite role’s confirmed, pu
  assert.equal((await call(roster,'GET',undefined,admin)).status,403);
  const modelRoster=await call(roster,'GET',undefined,modelSession);
  assert.equal(modelRoster.status,200);
- assert.deepEqual(modelRoster.data.members,data.request.attendingPhotographers);
+ assert.deepEqual(modelRoster.data.attendees.photographer,data.request.attendingPhotographers);
+ assert.deepEqual(modelRoster.data.attendees.model,photographer.data.request.attendingModels);
  const photographerRoster=await call(roster,'GET',undefined,photographerSession);
  assert.equal(photographerRoster.status,200);
- assert.deepEqual(photographerRoster.data.members,photographer.data.request.attendingModels);
+ assert.deepEqual(photographerRoster.data.attendees,modelRoster.data.attendees);
+ const preview='/api/admin/members/'+privateModel.memberId+'/preview';
+ assert.equal((await call(preview,'GET',undefined,modelSession)).status,403);
+ const privatePreview=await call(preview,'GET',undefined,admin);
+ assert.equal(privatePreview.data.member.name,'roster-private-model');
+ assert.equal(privatePreview.data.member.profileUrl,undefined);
  const stored=await app.store.one('SELECT data FROM events WHERE id=?',eventId);
  await app.store.run('UPDATE events SET data=? WHERE id=?',JSON.stringify({...JSON.parse(stored.data),status:'draft'}),eventId);
  assert.equal((await call(roster,'GET',undefined,modelSession)).status,404);

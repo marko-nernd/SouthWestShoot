@@ -226,3 +226,10 @@
  .account-menu summary > span:not(.member-avatar):not(.account-menu-caret) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
  .dashboard-heading { align-items: flex-start; flex-wrap: wrap; }
 }
+
+.security-form { width: min(100%,24rem); }
+.security-code-step { margin-top: 18px; }
+.security-code-step[hidden] { display: none; }
+#delete-account-title { padding-right: 26px; margin-bottom: 12px; }
+#delete-account-dialog > p { margin-bottom: 18px; }
+#delete-account-dialog .form-actions { flex-wrap: wrap; gap: 10px; }

@@ -29,7 +29,17 @@ const roleLabel=r=>r==='model'?'Model':r==='photographer'?'Photographer':'Admini
 const formMessage='<p class="form-message" role="status" aria-live="polite"></p>';
 function avatar(user,size=''){const p=user.profile||{};return p.avatar?`<img class="member-avatar ${size}" src="/media/${esc(p.avatar)}" alt="${esc(user.name)}">`:`<span class="member-avatar initials ${size}" aria-hidden="true">${esc(user.name?.split(' ').map(n=>n[0]).join('').slice(0,2).toUpperCase()||'SW')}</span>`;}
 function page(title,eyebrow,content,description=''){return `<section class="page-heading account-heading"><p class="eyebrow"><span class="dot"></span> ${eyebrow}</p><h1>${title}</h1>${description?`<p>${description}</p>`:''}</section>${content}`;}
-function passwordForm(required=false){return `<section class="work-panel"><p class="eyebrow">ACCOUNT SECURITY</p><h2>${required?'Choose your own password.':'Change your password.'}</h2><p class="panel-intro">${required?'Your account uses a temporary password. Choose a new password to continue.':'Changing your password signs out all other sessions.'}</p><form data-form="password" class="platform-form">${field('Current password','current','','password','autocomplete="current-password" required')}${field('New password','password','','password','autocomplete="new-password" minlength="8" maxlength="200" required')}${field('Confirm new password','confirm','','password','autocomplete="new-password" minlength="8" required')}${formMessage}<button class="button" type="submit">Save new password ↗</button></form></section>`;}
+function passwordForm(required=false) {
+ return `<section class="work-panel"><h2>${required?'Choose your own password.':'Change your password.'}</h2>
+  <p class="panel-intro">${required?'Your account uses a temporary password. Choose a new password to continue.':'Changing your password signs out all other sessions.'}</p>
+  <form data-form="password" class="platform-form security-form">
+   ${field('Current password','current','','password','autocomplete="current-password" required')}
+   ${field('New password','password','','password','autocomplete="new-password" minlength="8" maxlength="200" aria-describedby="change-strength-label change-strength-hint" required')}
+   ${passwordStrengthMeter('change')}
+   ${field('Confirm new password','confirm','','password','autocomplete="new-password" minlength="8" maxlength="200" required')}
+   ${formMessage}<button class="button" type="submit">Save new password ↗</button>
+  </form></section>`;
+}
 function nameFields(user, requireLast=false) {
  const [first='',...rest]=(user?.name??'').trim().split(/\s+/);
  const profile=user?.profile??{};
@@ -389,6 +399,51 @@ async function verificationPanel() {
  const {verified,configured}=await api('/api/email-verification');
  return `<section class="work-panel"><h2>Email verification</h2><p class="panel-intro">${verified?'Your email address is verified.':'Verify your email address to confirm where we send your account and event updates.'}</p>
   ${!verified&&configured?'<button class="quiet-button" data-resend-verification>Send verification email</button>':''}</section>`;
+}
+const securityCodeField=()=>field('Verification code','code','','text','inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{8}" minlength="8" maxlength="8" required');
+function changeEmailPanel() {
+ return `<section class="work-panel"><h2>Change your email</h2>
+  <p class="panel-intro">Current email <strong>${esc(currentUser.email)}</strong>. Your sign-in email changes after you verify the new address.</p>
+  <form data-form="email-change-code" class="platform-form security-form">
+   ${field('New email address','email','','email','autocomplete="email" maxlength="254" required')}
+   ${field('Current password','password','','password','autocomplete="current-password" required')}
+   ${formMessage}<button class="quiet-button" type="submit">Send verification code</button>
+  </form>
+  <form data-form="email-change-confirm" class="platform-form security-form security-code-step" hidden>
+   <p data-code-recipient></p>${securityCodeField()}${formMessage}
+   <button class="button" type="submit">Confirm email change</button>
+  </form>
+ </section>`;
+}
+function deleteAccountPanel() {
+ return `<section class="work-panel"><h2>Delete your account</h2>
+  <p class="panel-intro">Permanently delete your account, profile, and uploaded media. Your account cannot be restored.</p>
+  <button class="quiet-button danger" type="button" data-open-delete-account>Delete account</button>
+  <dialog id="delete-account-dialog" aria-labelledby="delete-account-title">
+   <button class="close" type="button" data-close aria-label="Close account deletion">×</button>
+   <h2 id="delete-account-title">Permanently delete your account?</h2>
+   <p>This removes your profile, uploaded photos, and access to your bookings. Payment records are kept without your Southwest Shoot account details.</p>
+   <form data-form="delete-account-code" class="platform-form security-form">
+    <p>Send a verification code to <strong>${esc(currentUser.email)}</strong>.</p>
+    ${formMessage}<button class="quiet-button" type="submit">Send verification code</button>
+   </form>
+   <form data-form="delete-account-confirm" class="platform-form security-form security-code-step" hidden>
+    <p data-code-recipient></p>${securityCodeField()}${formMessage}
+    <div class="form-actions"><button class="quiet-button" type="button" data-close>Cancel</button>
+     <button class="quiet-button danger" type="submit">Permanently delete account</button></div>
+   </form>
+  </dialog>
+ </section>`;
+}
+async function showAccountCodeStep(form,purpose,request) {
+ const container=form.parentElement;
+ const step=$(`[data-form="${purpose}-confirm"]`,container);
+ const {address}=await api(request.route,'POST',request.data);
+ $('[data-code-recipient]',step).textContent='Code sent to '+address+'. It expires in 15 minutes.';
+ step.hidden=false;
+ form.reset();
+ $('.form-message',form).textContent='';
+ $('[name="code"]',step).focus();
 }
 function requestRows(requests) {
  if(!requests.length)return '<section class="work-panel"><h2>My shoot requests</h2><div class="empty"><h3>No shoot requests yet</h3><a href="#shoots" class="button">Explore shoots ↗</a></div></section>';
@@ -878,14 +933,17 @@ function passwordStrength(value) {
  if((value.length>=12&&variety>=3)||(value.length>=16&&distinct>=8))return 3;
  return 2;
 }
+function passwordStrengthMeter(prefix) {
+ return `<div class="password-strength" data-password-strength="0">
+  <div><span>Password strength</span><strong id="${prefix}-strength-label" data-strength-label role="status">Enter a password</strong></div>
+  <meter min="0" max="4" value="0" aria-label="Password strength" aria-valuetext="Enter a password"></meter>
+  <small id="${prefix}-strength-hint">Use at least 8 characters. A longer, unique passphrase is stronger.</small>
+ </div>`;
+}
 function resetPasswordForm(token) {
  return `<section class="account-narrow work-panel"><form class="platform-form" data-form="reset" data-token="${esc(token||'')}">
   ${field('New password','password','','password','minlength="8" maxlength="200" autocomplete="new-password" aria-describedby="reset-strength-label reset-strength-hint" required')}
-  <div class="password-strength" data-password-strength="0">
-   <div><span>Password strength</span><strong id="reset-strength-label" role="status">Enter a password</strong></div>
-   <meter min="0" max="4" value="0" aria-label="Password strength" aria-valuetext="Enter a password"></meter>
-   <small id="reset-strength-hint">Use at least 8 characters. A longer, unique passphrase is stronger.</small>
-  </div>
+  ${passwordStrengthMeter('reset')}
   ${field('Confirm password','confirm','','password','minlength="8" maxlength="200" autocomplete="new-password" required')}
   ${formMessage}<button class="button" type="submit">Reset password ↗</button>
  </form></section>`;
@@ -929,7 +987,7 @@ async function renderAccountPage(hash){const version=++accountPageVersion;const 
   let content;
   if(active==='profile')content=profileForm();
   else if(active==='portfolio')content=portfolioPanel();
-  else if(active==='security')content=passwordForm()+await verificationPanel();
+  else if(active==='security')content=passwordForm()+await verificationPanel()+changeEmailPanel()+deleteAccountPanel();
   else {
    const {requests}=await api('/api/my-requests');
    content=active==='overview'?memberDashboard(requests,currentUser):active==='payments'?memberPayments(requests):requestRows(requests);
@@ -939,7 +997,7 @@ async function renderAccountPage(hash){const version=++accountPageVersion;const 
  }
  if(view==='admin'){
   if(currentUser.role!=='admin'){show(page('Admin access <em>only.</em>','WORKSPACE ACCESS',`<section class="section"><p>Your member account cannot manage the website.</p><a class="button" href="#dashboard">Open my workspace ↗</a></section>`));return;}
-  if(sub==='security'){show(page('Behind the <em>scenes.</em>','SOUTHWEST SHOOT ADMIN',workspaceShell('security',passwordForm()+await verificationPanel(),true)));return;}
+  if(sub==='security'){show(page('Behind the <em>scenes.</em>','SOUTHWEST SHOOT ADMIN',workspaceShell('security',passwordForm()+await verificationPanel()+changeEmailPanel(),true)));return;}
   if(sub==='website'){
    const [{partners,columns},slides]=await Promise.all([api('/api/admin/partners'),api('/api/admin/slides')]);
    show(page('Behind the <em>scenes.</em>','SOUTHWEST SHOOT ADMIN',workspaceShell('website',adminSlides(slides)+adminWebsite(siteSettings)+adminPartners(partners,columns),true)));
@@ -989,6 +1047,13 @@ async function bookShoot(eventId) {
  if(result.status==='approved')notify('Your spot is confirmed.');
 }
 async function refreshAccount(){await Promise.all([loadSession(),loadPublic()]);updateAccountHeader();}
+async function leaveAccount(message) {
+ currentUser=null;
+ if(location.pathname&&location.pathname!=='/'){location.assign('/');return;}
+ await loadPublic().catch(()=>{priceRole=null;events=[];});
+ if(location.hash==='#home')render();else location.hash='home';
+ notify(message);
+}
 async function busyForm(form,fn){const button=$('button[type="submit"]',form)||$('button',form),message=$('.form-message',form);if(button.disabled)return;button.disabled=true;if(message)message.textContent='Saving…';try{await fn();}catch(e){if(message){message.textContent=e.message;message.classList.add('error-copy');}else notify(e.message);}finally{button.disabled=false;}}
 document.addEventListener('submit',e=>{const form=e.target;if(!form.matches('[data-form]'))return;e.preventDefault();busyForm(form,async()=>{
  const formData=new FormData(form),data=Object.fromEntries(formData),kind=form.dataset.form;
@@ -1038,6 +1103,20 @@ document.addEventListener('submit',e=>{const form=e.target;if(!form.matches('[da
  }
  if(kind==='profile'){currentUser=(await api('/api/profile','PATCH',{...data,available:form.elements.available.checked,published:form.elements.published.checked})).user;notify('Profile saved.');$('.form-message',form).textContent='Your profile is saved.';updateAccountHeader();}
  if(kind==='password'){if(data.password!==data.confirm)throw new Error('New passwords do not match.');await api('/api/password','POST',data);await refreshAccount();notify('Password changed. Other sessions have been signed out.');render();}
+ if(kind==='email-change-code')await showAccountCodeStep(form,'email-change',{route:'/api/account/email/code',data});
+ if(kind==='email-change-confirm'){
+  const {user}=await api('/api/account/email/confirm','POST',data);
+  currentUser=user;
+  updateAccountHeader();
+  await renderAccountPage(location.hash.slice(1));
+  notify('Email changed and verified.');
+ }
+ if(kind==='delete-account-code')await showAccountCodeStep(form,'delete-account',{route:'/api/account/delete/code',data});
+ if(kind==='delete-account-confirm'){
+  const {confirmationSent}=await api('/api/account/delete/confirm','POST',data);
+  form.closest('dialog').close();
+  await leaveAccount(confirmationSent?'Your account was permanently deleted.':'Your account was permanently deleted. The confirmation email could not be sent.');
+ }
  if(kind==='forgot-password'){
   await api('/api/forgot-password','POST',data);
   $('.form-message',form).textContent='If an account matches that address, a reset link will arrive by email.';
@@ -1120,12 +1199,9 @@ document.addEventListener('click',e=>{
  if(b.matches('[data-rebook]'))accountAction(b,()=>bookShoot(b.dataset.rebook));
  if(b.matches('[data-logout]'))accountAction(b,async()=>{
   await api('/api/logout','POST',{});
-  currentUser=null;
-  if(location.pathname&&location.pathname!=='/'){location.assign('/');return;}
-  await loadPublic().catch(()=>{priceRole=null;events=[];});
-  if(location.hash==='#home')render();else location.hash='home';
-  notify('Signed out.');
+  await leaveAccount('Signed out.');
  });
+ if(b.matches('[data-open-delete-account]'))$('#delete-account-dialog').showModal();
  if(b.matches('[data-view-receipt]')){
   const row=document.getElementById(b.getAttribute('aria-controls'));
   if(!row)return;
@@ -1276,7 +1352,7 @@ document.addEventListener('keydown',e=>{
  e.preventDefault();
 });
 document.addEventListener('input',e=>{
- if(e.target.matches('[data-form="reset"] [name="password"]')){
+ if(e.target.matches('[data-form="reset"] [name="password"], [data-form="password"] [name="password"]')){
   const meter=$('[data-password-strength]',e.target.form);
   const score=passwordStrength(e.target.value),label=passwordStrengthLabels[score];
   if(meter.dataset.passwordStrength!==String(score)){
@@ -1284,7 +1360,7 @@ document.addEventListener('input',e=>{
    const progress=$('meter',meter);
    progress.value=score;
    progress.setAttribute('aria-valuetext',label);
-   $('#reset-strength-label',meter).textContent=label;
+   $('[data-strength-label]',meter).textContent=label;
   }
  }
  if(e.target.matches('[name=modelSpots],[name=photographerSpots]')){

@@ -18,7 +18,7 @@ const mailOptions={
   assert.equal(options.requireTLS,true);
   return {async sendMail(message){
    outgoing.push(message);
-   if(message.to.address==="delivery-fails@example.test")throw Object.assign(new Error("Fixture delivery error"),{code:"EENVELOPE"});
+   if(["delivery-fails@example.test","security-delivery-fails@example.test"].includes(message.to.address))throw Object.assign(new Error("Fixture delivery error"),{code:"EENVELOPE"});
   }};
  }
 };
@@ -368,7 +368,7 @@ test('admin template changes are private, render tokens safely, and can restore 
  const route='/api/admin/email-templates',signupRoute=route+'/signupConfirmation';
  assert.equal((await call(route)).status,401);
  const {data}=await call(route,'GET',undefined,admin);
- assert.equal(data.templates.length,9);
+ assert.ok(['accountDeletionCode','emailChangeCode','accountDeleted'].every(id=>data.templates.some(template=>template.id===id)));
  assert.ok(data.templates.some(template=>template.id==='eventInvoice'&&template.tokens.includes('amount')));
  const custom={subject:'Welcome, {name}',heading:'Application received',body:'Hi {name},\n\nYour application is in review.',action:'Open workspace'};
  assert.equal((await call(signupRoute,'PATCH',{...custom,body:'Hi {password}'},admin)).status,400);
@@ -648,5 +648,50 @@ test('destination shoots publish their travel details and reject unsafe map URLs
  assert.deepEqual((await publicShoot()).destinationTravel,destinationTravel);
  assert.equal((await call(eventEndpoint,'PATCH',{...payload,category:'Outside',destinationTravel},admin)).status,200);
  assert.equal((await publicShoot()).destinationTravel,undefined);
+});
+test('members confirm email changes and deletion with emailed codes',async()=>{
+ const uid=id(),address='security-member@example.test',newAddress='security-new@example.test';
+ await app.store.run("INSERT INTO users(id,email,name,role,password,status,created) VALUES(?,?,?,'model',?,'approved',?)",
+  uid,address,'Security Fixture',await hashPassword(password),new Date().toISOString());
+ const session=await login(address),otherSession=await login(address);
+ const latestMail=(address,subject)=>outgoing.findLast(message=>message.to.address===address&&message.subject===subject);
+ const readCode=message=>message.text.match(/code is (\d{8})/)[1];
+ const codeRoute='/api/account/email/code',confirmRoute='/api/account/email/confirm';
+ assert.equal((await call(codeRoute,'POST',{email:newAddress,password:'incorrect'},session)).status,400);
+ assert.equal(await app.store.one('SELECT 1 FROM account_challenges WHERE user_id=?',uid),undefined);
+ assert.equal((await call(codeRoute,'POST',{email:'security-delivery-fails@example.test',password},session)).status,503);
+ assert.equal(await app.store.one('SELECT 1 FROM account_challenges WHERE user_id=?',uid),undefined);
+ assert.equal((await call(codeRoute,'POST',{email:newAddress,password},session)).status,200);
+ const emailCode=readCode(latestMail(newAddress,'Confirm your new Southwest Shoot email address'));
+ assert.equal((await call('/api/me','GET',undefined,session)).data.user.email,address);
+ assert.equal((await call(confirmRoute,'POST',{code:emailCode},otherSession)).status,400);
+ assert.equal((await call(confirmRoute,'POST',{code:emailCode},session)).data.user.email,newAddress);
+ assert.equal((await call(confirmRoute,'POST',{code:emailCode},session)).status,400);
+ assert.equal((await call('/api/me','GET',undefined,otherSession)).data.user,null);
+ assert.equal((await call('/api/email-verification','GET',undefined,session)).data.verified,true);
+ assert.equal((await call('/api/login','POST',{email:address,password})).status,401);
+ const signIn=await login(newAddress);
+ const image='data:image/png;base64,'+(await sharp({create:{width:30,height:30,channels:3,background:'#e87324'}}).png().toBuffer()).toString('base64');
+ const uploaded=await call('/api/uploads','POST',{purpose:'profile',data:image},signIn);
+ assert.equal(uploaded.status,201);
+ const file=await app.store.one('SELECT filename FROM uploads WHERE id=?',uploaded.data.id);
+ const deletion='/api/account/delete';
+ assert.equal((await call(deletion+'/code','POST',{},admin)).status,403);
+ assert.equal((await call(deletion+'/code','POST',{},signIn)).status,200);
+ const expiredCode=readCode(latestMail(newAddress,'Your Southwest Shoot account deletion code'));
+ await app.store.run("UPDATE account_challenges SET expires=0 WHERE user_id=? AND purpose='delete'",uid);
+ assert.equal((await call(deletion+'/confirm','POST',{code:expiredCode},signIn)).status,400);
+ assert.equal((await call(deletion+'/code','POST',{},signIn)).status,200);
+ const deletionCode=readCode(latestMail(newAddress,'Your Southwest Shoot account deletion code'));
+ const wrong=deletionCode==='11111111'?'22222222':'11111111';
+ assert.equal((await call(deletion+'/confirm','POST',{code:wrong},signIn)).status,400);
+ assert.equal((await call(deletion+'/confirm','POST',{code:deletionCode},signIn)).data.confirmationSent,true);
+ assert.equal((await call('/api/me','GET',undefined,session)).data.user,null);
+ assert.equal((await call('/api/login','POST',{email:newAddress,password})).status,401);
+ assert.equal(await app.store.one('SELECT 1 FROM users WHERE id=?',uid),undefined);
+ assert.equal(await app.store.one('SELECT 1 FROM account_challenges WHERE user_id=?',uid),undefined);
+ assert.equal(await app.store.one('SELECT 1 FROM user_logins WHERE user_id=?',uid),undefined);
+ await assert.rejects(access(path.join(dir,'uploads',file.filename)),{code:'ENOENT'});
+ assert.match(latestMail(newAddress,'Your Southwest Shoot account was permanently deleted').text,/cannot be restored/);
 });
 test('admin website changes persist and logout invalidates its session',async()=>{const settings=(await call('/api/public')).data.settings;assert.equal((await call('/api/admin/settings','PATCH',{...settings,headline:'Updated test headline'},admin)).status,200);assert.equal((await call('/api/public')).data.settings.headline,'Updated test headline');assert.equal((await call('/api/logout','POST',{},admin)).status,200);assert.equal((await call('/api/admin/overview','GET',undefined,admin)).status,401);});

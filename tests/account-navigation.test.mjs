@@ -379,3 +379,19 @@ test('member dashboard highlights the next confirmed shoot, its invoice, and unp
  assert.match(html,/Published profile · Profile photo added/);
  assert.doesNotMatch(html,/Cancelled shoot/);
 });
+
+
+test('Account security shows the password meter and two-step account actions',()=>{
+ const source=readFileSync(new URL('../public/account.js',import.meta.url),'utf8');
+ const context={document:{addEventListener(){}},escapeHTML:value=>String(value??'')};
+ const [password,email,deletion]=runInNewContext(source+`\ncurrentUser={email:'example@example.test'};[passwordForm(),changeEmailPanel(),deleteAccountPanel()]`,context);
+ assert.match(password,/class="platform-form security-form"/);
+ assert.match(password,/aria-describedby="change-strength-label change-strength-hint"/);
+ assert.match(password,/<meter min="0" max="4"/);
+ assert.match(email,/data-form="email-change-code"/);
+ assert.match(email,/data-form="email-change-confirm"[^>]+hidden/);
+ assert.match(email,/autocomplete="one-time-code"/);
+ assert.match(deletion,/<dialog id="delete-account-dialog"/);
+ assert.match(deletion,/data-form="delete-account-confirm"[^>]+hidden/);
+ assert.match(deletion,/Permanently delete account/);
+});

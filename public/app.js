@@ -71,12 +71,11 @@ const eventDate=e=>e.startsAt?new Intl.DateTimeFormat('en-US',{dateStyle:'medium
 const admissionPrice = (event, role) => (role === 'photographer' ? event.photographerPriceCents : event.modelPriceCents) ?? event.priceCents ?? 0;
 const admissionLabel = cents => cents ? formatPrice(cents) : 'Free';
 let shootServiceFee=250,shootProcessingRate=0.025;
+function shootRolePrices(event) {
+ return `<p class="shoot-role-prices">Photographers <strong>${admissionLabel(admissionPrice(event,'photographer'))}</strong> · Models <strong>${admissionLabel(admissionPrice(event,'model'))}</strong></p>`;
+}
 function shootAdmission(event) {
- if (!currentUser) return '<p><a class="text-button" href="#login" data-view-admission>Sign in to see your admission price</a></p>';
- if (priceRole !== currentUser.role) return '<p>Admission pricing is temporarily unavailable.</p>';
- if (currentUser.role === 'admin') {
-  return `<p>Photographers <strong>${admissionLabel(admissionPrice(event, 'photographer'))}</strong> · Models <strong>${admissionLabel(admissionPrice(event, 'model'))}</strong></p>`;
- }
+ if(priceRole!==currentUser?.role)return '<p>Admission pricing is temporarily unavailable.</p>';
  if (!Number.isInteger(event.admissionCents)) return '<p>Admission pricing is temporarily unavailable.</p>';
  const admission=event.admissionCents, processing=Math.round(admission*shootProcessingRate);
  return `<dl class="shoot-price">
@@ -109,13 +108,13 @@ function shootAvailability(event) {
  </ul>`;
 }
 function confirmedModelCircles(event) {
- if (!event.paidModels?.length) return '';
- return `<div class="confirmed-models"><div class="confirmed-model-circles">${event.paidModels.map(model=>{
+ if (!event.attendingModels?.length) return '';
+ return `<div class="confirmed-models"><div class="confirmed-model-circles">${event.attendingModels.map(model=>{
   if(!model)return '<span class="confirmed-model-circle" aria-label="Private profile" role="img">•</span>';
   const name=escapeHTML(model.name);
   const image=model.avatar ? `<img src="/media/${escapeHTML(model.avatar)}" alt="" loading="lazy">` : escapeHTML(model.name.slice(0,1).toUpperCase());
   return `<a class="confirmed-model-circle" href="#member/${escapeHTML(model.id)}" aria-label="View ${name}’s profile" data-view-creative>${image}</a>`;
- }).join('')}</div><span>Confirmed models</span></div>`;
+ }).join('')}</div><span>Models attending</span></div>`;
 }
 function card(e){const past=!isOpen(e);return `<article class="event-card"><div class="event-image"><button data-event="${escapeHTML(e.id)}" aria-label="View ${escapeHTML(e.title)} details"><img src="${escapeHTML(asset(e.image))}" alt="${escapeHTML(e.title)} event flyer" loading="lazy"></button><span class="tag">${past?'Past shoot · '+escapeHTML(e.year):e.availability?.remaining===0?'Shoot is full':'Accepting requests'}</span><button class="save-button" data-save="${escapeHTML(e.id)}" aria-label="${saved.has(e.id)?'Unsave':'Save'} ${escapeHTML(e.title)}" aria-pressed="${saved.has(e.id)}">${saved.has(e.id)?'♥':'♡'}</button></div><div class="event-meta"><span>${escapeHTML(e.category)}${past?' / Archive':''}</span><span>${escapeHTML(e.location||'Southwest Shoot')}</span></div><div class="shoot-date">${eventScheduleMarkup(e)}</div><h3>${escapeHTML(e.title)}</h3><div class="event-bottom">${past?'<span>Models + photographers</span>':shootAvailability(e)}<button data-event="${escapeHTML(e.id)}">${past?'View the flyer':'View shoot'} ↗</button></div>${route==='shoots'?confirmedModelCircles(e):''}</article>`;}
 function cta(){return `<section class="cta-strip"><div><h2>You bring the vision.<br>We’ll find the light.</h2><p>Models, photographers, and good company. There’s room for you here.</p></div><button class="button" data-inquire>Let’s create together ${arrow}</button></section>`;}
@@ -183,6 +182,19 @@ startPartnerCarousel();
 if(route==='home'&&!matchMedia('(prefers-reduced-motion: reduce)').matches)playHero();}
 function playHero(){const v=$('.hero-media');if(!v)return;v.play().then(()=>{$('#video-toggle')?.setAttribute('aria-label','Pause background video');if($('#video-toggle'))$('#video-toggle').textContent='Ⅱ';}).catch(()=>{});}
 function notify(s){clearTimeout(toastTimer);$('.toast').textContent=s;$('.toast').classList.add('show');toastTimer=setTimeout(()=>$('.toast').classList.remove('show'),2400);}
+async function loadAdminShootAttendees(eventId,holder) {
+ try{
+  const {attendees,liveNetCents,testNetCents}=await api('/api/admin/events/'+encodeURIComponent(eventId)+'/attendees');
+  if(!holder.isConnected)return;
+  holder.innerHTML=`<p class="shoot-payment-total">Total payments <strong>${formatPrice(liveNetCents)}</strong></p>
+   ${testNetCents?`<p>Stripe test payments ${formatPrice(testNetCents)}</p>`:''}
+   ${[['photographer','Photographers'],['model','Models']].map(([role,label])=>`
+    <div class="shoot-admin-roster"><h4>${label} (${attendees[role].length})</h4>
+    ${attendees[role].length?`<ul>${attendees[role].map(member=>`<li>
+     <a href="#admin/members/${encodeURIComponent(member.id)}" data-view-creative>${avatar({...member,profile:{avatar:member.avatar}})}<span>${escapeHTML(member.name)}</span></a>
+    </li>`).join('')}</ul>`:'<p>No confirmed attendees.</p>'}</div>`).join('')}`;
+ }catch(error){if(holder.isConnected)holder.textContent=error.message;}
+}
 function openMedia(item, isEvent = false) {
  if (!item) return;
  const holder = $('#media-content');
@@ -195,22 +207,27 @@ function openMedia(item, isEvent = false) {
   const role=currentUser?.role;
   const full=item.availability?.remaining===0;
   const roleFull=(role==='model'&&item.availability?.modelFull)||(role==='photographer'&&item.availability?.photographerFull);
-  const action = open
-   ? `<button class="button shoot-dialog-action" data-apply="${escapeHTML(item.id)}" ${full||roleFull ? 'disabled' : ''}>${full ? 'Shoot is full' : roleFull ? `${roleLabel(role)} spots are full` : `Request a Spot ${arrow}`}</button>`
-   : `<button class="button outline shoot-dialog-action" data-inquire>Ask about future shoots ${arrow}</button>`;
+  const admin=role==='admin';
+  const action = admin?'':!open
+   ? `<p>Past event. Dates and prices on this flyer are historical.</p><button class="button outline shoot-dialog-action" data-inquire>Ask about future shoots ${arrow}</button>`
+   : !currentUser
+    ? `${shootRolePrices(item)}<a class="button shoot-dialog-action" href="#signup" data-view-admission>Register to Get a Spot ${arrow}</a>`
+    : `<button class="button shoot-dialog-action" data-apply="${escapeHTML(item.id)}" ${full||roleFull ? 'disabled' : ''}>${full ? 'Shoot is full' : roleFull ? `${roleLabel(role)} spots are full` : `Request a Spot ${arrow}`}</button>${shootAdmission(item)}`;
   holder.innerHTML = `<header class="shoot-dialog-head">
    ${title}
    <div class="shoot-date">${eventScheduleMarkup(item)}</div>
    ${item.location?`<p class="shoot-dialog-location">${escapeHTML(item.location)}</p>`:''}
-   ${item.description?`<p class="shoot-dialog-description">${escapeHTML(item.description)}</p>`:''}
   </header>
   <div class="shoot-dialog-details">
    <div class="shoot-dialog-flyer">${mediaMarkup}</div>
    <div class="shoot-dialog-booking">
-    ${action}
-    ${open?`${shootAdmission(item)}${shootAvailability(item)}${confirmedModelCircles(item)}`:'<p>Past event. Dates and prices on this flyer are historical.</p>'}
+    ${!admin&&!currentUser?action:''}
+    ${item.description?`<p class="shoot-dialog-description">${escapeHTML(item.description)}</p>`:''}
+    ${admin?`<section class="shoot-admin-details"><h3>Admin Event Details</h3><div data-shoot-admin-roster aria-live="polite">Loading attendees and payments…</div></section>`
+     :`${currentUser?action:''}${open?shootAvailability(item)+confirmedModelCircles(item):''}`}
    </div>
   </div>`;
+  if(admin)void loadAdminShootAttendees(item.id,$('[data-shoot-admin-roster]',holder));
  } else {
   holder.innerHTML = `${mediaMarkup}${title}<p>${escapeHTML(item.caption)}</p>`;
  }

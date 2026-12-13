@@ -69,7 +69,14 @@ test('shoot prices are scoped to the signed-in role and new categories are saved
   const {data}=await call('/api/public','GET',undefined,session);
   const event=data.events.find(e=>e.id===shoot);
   assert.equal(event.admissionCents,price);
-  for(const field of ['priceCents','modelPriceCents','photographerPriceCents'])assert.ok(!Object.hasOwn(event,field));
+  assert.ok(!Object.hasOwn(event,'priceCents'));
+  if(session){
+   assert.ok(!Object.hasOwn(event,'modelPriceCents'));
+   assert.ok(!Object.hasOwn(event,'photographerPriceCents'));
+  }else{
+   assert.equal(event.modelPriceCents,0);
+   assert.equal(event.photographerPriceCents,3200);
+  }
  }
  const {data}=await call('/api/admin/overview','GET',undefined,admin);
  const event=data.events.find(e=>e.id===shoot);
@@ -144,8 +151,8 @@ test('role limits control approvals and public availability only counts down bel
  const {data}=await call('/api/admin/overview','GET',undefined,admin);
  assert.deepEqual(data.events.find(e=>e.id===eventId).approvedSpots,{model:1,photographer:1});
 });
-test('six live paid models unlock public circles, with private profiles anonymized',async()=>{
- const event={id:id(),title:'Paid models',status:'published',startsAt:'2099-01-01',capacity:20};
+test('attending models appear immediately and Admin sees both roles and net payments',async()=>{
+ const event={id:id(),title:'Attending models',status:'published',startsAt:'2099-01-01',capacity:20,photographerPriceCents:5500,modelPriceCents:2500};
  const now=new Date().toISOString();
  const hash=await hashPassword(password);
  await app.store.run('INSERT INTO events VALUES(?,?)',event.id,JSON.stringify(event));
@@ -157,17 +164,31 @@ test('six live paid models unlock public circles, with private profiles anonymiz
   await app.store.run('INSERT INTO requests VALUES(?,?,?,?,?,?,?)',lastRequest,event.id,user,'approved','',now,now);
   await app.store.run("INSERT INTO event_payments(request_id,amount_cents,status,live_mode,created,updated) VALUES(?,2500,'paid',?,?,?)",lastRequest,i===5?0:1,now,now);
  }
- const circles=async(session=photographer)=>(await call('/api/public','GET',undefined,session)).data.events.find(e=>e.id===event.id).paidModels;
- assert.deepEqual(await circles(),[]);
- await app.store.run('UPDATE event_payments SET live_mode=1 WHERE request_id=?',lastRequest);
+ const responseEvent=async(session='')=>(await call('/api/public','GET',undefined,session)).data.events.find(e=>e.id===event.id);
+ const circles=async(session=photographer)=>(await responseEvent(session)).attendingModels;
  const visible=await circles();
- assert.equal(visible.length,6);
- assert.equal(visible.filter(circle=>circle===null).length,5);
+ assert.equal(visible.length,5);
+ assert.equal(visible.filter(circle=>circle===null).length,4);
  assert.equal(visible.find(Boolean).name,'Paid model 0');
- assert.deepEqual(await circles(''),Array(6).fill(null));
+ assert.deepEqual(await circles(''),Array(5).fill(null));
  assert.ok(!Object.hasOwn(visible.find(Boolean),'email'));
+ const guest=await responseEvent();
+ assert.equal(guest.photographerPriceCents,5500);
+ assert.equal(guest.modelPriceCents,2500);
+ const signedIn=await responseEvent(photographer);
+ assert.equal(signedIn.admissionCents,5500);
+ assert.equal(signedIn.modelPriceCents,undefined);
+ await app.store.run('INSERT INTO requests VALUES(?,?,?,?,?,?,?)',id(),event.id,photoId,'approved','',now,now);
  await app.store.run('UPDATE event_payments SET refunded_cents=2500 WHERE request_id=?',lastRequest);
- assert.deepEqual(await circles(),[]);
+ const endpoint='/api/admin/events/'+event.id+'/attendees';
+ assert.equal((await call(endpoint)).status,401);
+ assert.equal((await call(endpoint,'GET',undefined,model)).status,403);
+ const details=await call(endpoint,'GET',undefined,admin);
+ assert.equal(details.status,200);
+ assert.equal(details.data.attendees.model.length,6);
+ assert.equal(details.data.attendees.photographer.length,1);
+ assert.equal(details.data.liveNetCents,12500);
+ assert.equal(details.data.testNetCents,0);
 });
 test('paid attendance approval emails an invoice QR and preserves the price for the owner',async()=>{
  const payload={title:'Private invoice test',status:'published',startsAt:'2099-06-01T10:00:00-07:00',location:'Phoenix',image:'/assets/hero.jpg',modelSpots:4,photographerSpots:4,photographerPriceCents:3500};

@@ -592,6 +592,12 @@ test('homepage slides can be reordered, added with a photo, or removed',async()=
 test('member deletion revokes sessions and deletes files while retaining anonymized payment records',async()=>{
  const uid=id(),email='delete-fixture@example.test',now=new Date().toISOString();
  await app.store.run("INSERT INTO users(id,email,name,role,password,status,created) VALUES(?,?,?,'model',?,'approved',?)",uid,email,'Delete Fixture',await hashPassword(password),now);
+ const qaId='model-qa-'+id();
+ await app.store.run("INSERT INTO users(id,email,name,role,password,status,created) VALUES(?,?,?,'model','','approved',?)",qaId,qaId+'@example.test','Checkout Fixture',now);
+ const overviewRoute='/api/admin/overview';
+ const {users:before}= (await call(overviewRoute,'GET',undefined,admin)).data;
+ assert.ok(before.some(user=>user.id===uid&&user.status==='approved'));
+ assert.ok(before.every(user=>user.id!==qaId));
  const session=await login(email);
  const endpoint='/api/admin/members/'+uid;
  assert.equal((await call(endpoint,'DELETE',undefined,session)).status,403);
@@ -618,7 +624,11 @@ test('member deletion revokes sessions and deletes files while retaining anonymi
  assert.equal(request.status,'withdrawn');
  assert.equal(request.note,'');
  const {members}= (await call('/api/admin/members','GET',undefined,admin)).data;
- assert.ok(members.every(member=>member.id!==uid&&member.id!==request.user_id));
+ const {users:after}= (await call(overviewRoute,'GET',undefined,admin)).data;
+ assert.deepEqual(after.map(user=>user.id),members.map(member=>member.id));
+ assert.ok(after.every(member=>member.id!==uid&&member.id!==request.user_id&&member.id!==qaId));
+ assert.equal(after.filter(user=>user.status==='approved').length,before.filter(user=>user.status==='approved').length-1);
+ await app.store.run('DELETE FROM users WHERE id=?',qaId);
 });
 test('a member’s own shoot status includes the opposite role’s confirmed, published profiles',async()=>{
  const modelSession=await login('other-model@example.test');

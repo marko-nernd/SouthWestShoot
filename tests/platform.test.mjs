@@ -574,4 +574,41 @@ test('member deletion revokes sessions and deletes files while retaining anonymi
  const {members}= (await call('/api/admin/members','GET',undefined,admin)).data;
  assert.ok(members.every(member=>member.id!==uid&&member.id!==request.user_id));
 });
+test('only a model’s own shoot status includes confirmed photographers with published profiles',async()=>{
+ const modelSession=await login('other-model@example.test');
+ const viewer=(await call('/api/me','GET',undefined,modelSession)).data.user;
+ const eventId=id(),booking=id(),now=new Date().toISOString(),hash=await hashPassword(password);
+ await app.store.run('INSERT INTO events VALUES(?,?)',eventId,JSON.stringify({
+  id:eventId,title:'Photographer roster',status:'published',startsAt:'2099-06-01',photographerPriceCents:2000,capacity:15
+ }));
+ await app.store.run('INSERT INTO requests VALUES(?,?,?,?,?,?,?)',booking,eventId,viewer.id,'approved','',now,now);
+ const add=async(label,status,published,payment,invoice=null)=>{
+  const memberId=id(),requestId=id(),email=label+'@example.test';
+  await app.store.run("INSERT INTO users(id,email,name,role,password,status,profile,created) VALUES(?,?,?,'photographer',?,'approved',?,?)",
+   memberId,email,label,hash,JSON.stringify({published,avatar:label+'-avatar'}),now);
+  await app.store.run('INSERT INTO requests VALUES(?,?,?,?,?,?,?)',requestId,eventId,memberId,status,'',now,now);
+  if(invoice!==null)await app.store.run('INSERT INTO event_invoices VALUES(?,?)',requestId,invoice);
+  if(payment)await app.store.run("INSERT INTO event_payments(request_id,amount_cents,status,live_mode,refunded_cents,created,updated) VALUES(?,2000,'paid',?,?,?,?)",
+   requestId,payment.live,payment.refunded,now,now);
+  return {memberId,requestId,email};
+ };
+ const paid=await add('roster-paid','approved',true,{live:1,refunded:0});
+ const free=await add('roster-free','approved',true,null,0);
+ await add('roster-unpaid','approved',true,null,2000);
+ await add('roster-pending','pending',true,{live:1,refunded:0});
+ await add('roster-private','approved',false,{live:1,refunded:0});
+ await add('roster-refunded','approved',true,{live:1,refunded:2000});
+ await add('roster-test','approved',true,{live:0,refunded:0});
+ const route='/api/my-requests/'+booking;
+ assert.equal((await call(route)).status,401);
+ const photographerSession=await login(paid.email);
+ assert.equal((await call(route,'GET',undefined,photographerSession)).status,404);
+ const {data}=await call(route,'GET',undefined,modelSession);
+ assert.deepEqual(new Set(data.request.attendingPhotographers.map(member=>member.id)),new Set([paid.memberId,free.memberId]));
+ assert.deepEqual(data.request.attendingPhotographers.find(member=>member.id===paid.memberId),{
+  id:paid.memberId,name:'roster-paid',avatar:'roster-paid-avatar'
+ });
+ const photographer=await call('/api/my-requests/'+paid.requestId,'GET',undefined,photographerSession);
+ assert.equal(photographer.data.request.attendingPhotographers,undefined);
+});
 test('admin website changes persist and logout invalidates its session',async()=>{const settings=(await call('/api/public')).data.settings;assert.equal((await call('/api/admin/settings','PATCH',{...settings,headline:'Updated test headline'},admin)).status,200);assert.equal((await call('/api/public')).data.settings.headline,'Updated test headline');assert.equal((await call('/api/logout','POST',{},admin)).status,200);assert.equal((await call('/api/admin/overview','GET',undefined,admin)).status,401);});

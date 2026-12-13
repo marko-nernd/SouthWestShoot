@@ -248,7 +248,8 @@ test('View status opens the booking details in place without navigating',async()
   location:{hash:'#dashboard/requests'},
   fetch:async url=>{
    assert.equal(url,'/api/my-requests/booking-id');
-   return {ok:true,json:async()=>({request:{id:'booking-id',status:'approved',admissionCents:0,event:{title:'Desert shoot'}}})};
+   return {ok:true,json:async()=>({request:{id:'booking-id',status:'approved',admissionCents:0,event:{title:'Desert shoot'},
+    attendingPhotographers:[{id:'photographer-id',name:'Example Photographer',avatar:'profile-image'}]}})};
   }
  };
  await runInNewContext(source+'\nshowRequestStatus("booking-id")',context);
@@ -256,6 +257,9 @@ test('View status opens the booking details in place without navigating',async()
  assert.equal(context.location.hash,'#dashboard/requests');
  assert.match(content.innerHTML,/Desert shoot/);
  assert.match(content.innerHTML,/Free admission/);
+ assert.match(content.innerHTML,/Confirmed photographers/);
+ assert.match(content.innerHTML,/href="\/#member\/photographer-id" target="_blank" rel="noopener noreferrer"/);
+ assert.match(content.innerHTML,/src="\/media\/profile-image"/);
 });
 
 

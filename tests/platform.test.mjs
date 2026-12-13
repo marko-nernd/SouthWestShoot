@@ -30,6 +30,22 @@ after(async()=>{await new Promise(r=>app.server.close(r));const persisted=await 
 test('public archive is seeded and database is not served as a static file',async()=>{const r=await call('/api/public');assert.equal(r.status,200);assert.equal(r.data.events.length,3);assert.ok(r.data.events.every(e=>e.status==='archived'));assert.equal((await call('/data/southwest.sqlite')).status,404);});
 test('public signup accepts eight characters, rejects seven, and creates pending members only',async()=>{assert.equal((await call('/api/signup','POST',{name:'Short password',email:'short@example.test',role:'model',password:'Seven77'})).status,400);assert.equal((await call('/api/signup','POST',{name:'Bad admin',email:'bad@example.test',role:'admin',password})).status,400);let r=await call('/api/signup','POST',{name:'Test Model',email:'model@example.test',role:'model',password});assert.equal(r.status,201);model=r.cookie;modelId=r.data.user.id;assert.equal(r.data.user.status,'pending');assert.equal(r.data.user.profile.published,true);assert.equal(r.data.user.password,undefined);r=await call('/api/signup','POST',{name:'Test Photographer',email:'photo@example.test',role:'photographer',password,published:false});assert.equal(r.data.user.profile.published,false);photographer=r.cookie;photoId=r.data.user.id;assert.equal((await call('/api/members')).data.members.length,0);});
 test('admin operations reject anonymous and member sessions and cross-site requests',async()=>{assert.equal((await call('/api/admin/overview')).status,401);assert.equal((await call('/api/admin/overview','GET',undefined,model)).status,403);assert.equal((await call('/api/profile','PATCH',{},model,{'X-SW-Request':''})).status,403);assert.equal((await call('/api/logout','POST',{},admin,{Origin:'https://evil.example'})).status,403);});
+test('the admin members endpoint records successful password sign-ins only',async()=>{
+ const get=async()=>(await call('/api/admin/members','GET',undefined,admin)).data.members.find(member=>member.id===modelId);
+ assert.equal((await get()).lastLoginAt,null);
+ assert.equal((await call('/api/admin/members','GET',undefined,model)).status,403);
+ assert.equal((await call('/api/login','POST',{email:'model@example.test',password:'incorrect password'})).status,401);
+ assert.equal((await get()).lastLoginAt,null);
+ const before=Date.now();
+ const cookie=await login('model@example.test');
+ const first=(await get()).lastLoginAt;
+ assert.ok(Date.parse(first)>=before&&Date.parse(first)<=Date.now());
+ assert.equal((await call('/api/me','GET',undefined,cookie)).data.user.lastLoginAt,undefined);
+ await call('/api/logout','POST',{},cookie);
+ assert.equal((await get()).lastLoginAt,first);
+ await login('model@example.test');
+ assert.ok(Date.parse((await get()).lastLoginAt)>Date.parse(first));
+});
 test('configured production URLs normalize trailing slashes and allow explicit aliases',async()=>{
  const credentials={email:'admin@example.test',password};
  for(const Origin of ['https://southwestshoot.com','https://preview.example.test']){

@@ -231,7 +231,7 @@ test('Admin activity and filtered media link to uploader or actor, and paid book
  assert.match(media,/<option value="member-id" selected>/);
  assert.match(media,/<a href="#admin\/members\/member-id">Fixture Member<\/a>/);
  assert.match(media,/#admin\/media\/3\/member-id/);
- assert.equal(attendanceAction({status:'approved',automatic:true,payment_status:'paid',amount_cents:5000,refunded_cents:0}),'<p>Confirmed by payment</p>');
+ assert.equal(attendanceAction({status:'approved',automatic:true,payment_status:'paid',amount_cents:5000,refunded_cents:0}),'Confirmed by payment');
  for(const role of ['model','photographer']){
   const fields=shootRoleFields({},role);
   assert.match(fields,new RegExp('<fieldset[^>]*>[\\s\\S]*name="'+role+'Price"[\\s\\S]*name="'+role+'Spots"[\\s\\S]*</fieldset>'));
@@ -256,4 +256,29 @@ test('View status opens the booking details in place without navigating',async()
  assert.equal(context.location.hash,'#dashboard/requests');
  assert.match(content.innerHTML,/Desert shoot/);
  assert.match(content.innerHTML,/Free admission/);
+});
+
+
+test('admin member and attendance information stays in a compact table row',()=>{
+ const source=readFileSync(new URL('../public/account.js',import.meta.url),'utf8');
+ const {adminMembers,adminRequests}=runInNewContext(source+'\n({adminMembers,adminRequests})',{
+  document:{addEventListener(){}},escapeHTML:String
+ });
+ const recorded='2026-12-11T16:00:00Z';
+ const member={id:'member-id',name:'Example Model',role:'model',email:'model@example.test',status:'approved',lastLoginAt:recorded,profile:{}};
+ const memberRows=adminMembers([member,{...member,id:'second-member',lastLoginAt:null}]);
+ const attendance=adminRequests({requests:[{id:'request-id',created:recorded,user_id:member.id,
+  name:member.name,role:member.role,email:member.email,eventTitle:'Desert shoot',status:'approved',automatic:true,
+  payment_status:'paid',amount_cents:5000,refunded_cents:0,note:'Arrival note'}]});
+ assert.match(memberRows,/<th scope="col">Last login<\/th>/);
+ assert.equal((memberRows.match(/<tr data-member-search=/g)||[]).length,2);
+ assert.match(memberRows,/<time datetime="2026-12-11T16:00:00.000Z">.*9:00 AM AZ/);
+ assert.match(memberRows,/Not recorded/);
+ assert.match(memberRows,/data-edit-member="member-id"/);
+ assert.equal((attendance.match(/<tbody><tr>/g)||[]).length,1);
+ assert.match(attendance,/#admin\/members\/member-id/);
+ assert.match(attendance,/Desert shoot/);
+ assert.match(attendance,/Confirmed by payment/);
+ assert.match(attendance,/data-attendance-note="Arrival note"/);
+ assert.doesNotMatch(attendance,/data-request-decision/);
 });

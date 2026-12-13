@@ -522,33 +522,42 @@ function memberEditForm(user) {
 let adminMemberRecords=new Map();
 function adminMembers(members) {
  adminMemberRecords=new Map(members.map(member=>[member.id,member]));
- const joined=new Intl.DateTimeFormat('en-US',{dateStyle:'medium'});
- return `<section class="work-panel admin-members"><div class="panel-heading"><h2>Members & approvals</h2><span class="count-label">${members.length} members</span></div>
+ const rows=members.map(user=>`<tr data-member-search="${esc([user.name,user.email,user.role,user.status].join(' ').toLowerCase())}" data-type="${esc(user.role)}" data-status="${esc(user.status)}">
+  <td><span class="member-table-person">${avatar(user)}${esc(user.name)}</span></td>
+  <td>${roleLabel(user.role)}</td>
+  <td>${esc(user.email)}</td>
+  <td>${badge(user.status)}</td>
+  <td>${transactionTime(user.lastLoginAt)||'Not recorded'}</td>
+  <td><div class="ledger-actions"><button type="button" data-edit-member="${esc(user.id)}" aria-label="Edit ${esc(user.name)}">Edit ↗</button></div></td>
+ </tr>`).join('');
+ return `<section class="work-panel admin-members"><div class="panel-heading"><h2>Members & approvals</h2><span class="count-label">${members.length} ${members.length===1?'member':'members'}</span></div>
  ${members.length?`<div class="form-grid member-filters">
   <label>Search members<input type="search" id="admin-member-search" placeholder="Name or email"></label>
   <label>Type<select id="admin-member-role"><option value="">All types</option><option value="model">Model</option><option value="photographer">Photographer</option></select></label>
   <label>Status<select id="admin-member-status"><option value="">All statuses</option>${memberStatusOptions('')}</select></label>
- </div><p id="admin-member-empty" hidden>No matching members.</p>
- <div class="member-list-heading" aria-hidden="true"><span>Name</span><span>Type</span><span>Email</span><span>Status</span><span></span></div>
- ${members.map(user=>`<details id="member-edit-${esc(user.id)}" class="member-review" data-member-search="${esc([user.name,user.email,user.role,user.status].join(' ').toLowerCase())}" data-member-id="${esc(user.id)}" data-type="${esc(user.role)}" data-status="${esc(user.status)}">
-  <summary>
-   <span class="member-summary-person">${avatar(user)}<strong>${esc(user.name)}</strong></span>
-   <span class="member-summary-role">${roleLabel(user.role)}</span>
-   <span class="member-summary-email">${esc(user.email)}</span>
-   ${badge(user.status)}<span class="member-summary-edit">Edit <span aria-hidden="true">⌄</span></span>
-  </summary>
-  <div class="member-review-content">
-   <p class="muted">Joined ${esc(joined.format(new Date(user.created)))} · ${user.emailVerified?'Email verified':'Email verification pending'}</p>
-   <div data-member-fields></div>
-   <div class="portfolio-grid">${(user.profile.portfolio||[]).map(ref=>`<img src="/media/${esc(ref)}" alt="Member portfolio image" loading="lazy">`).join('')}</div>
+ </div>
+ ${ledgerTable('Members & approvals',['Name','Type','Email','Status','Last login','Actions'],rows)}
+ <p id="admin-member-empty" hidden>No matching members.</p>
+ <dialog id="admin-member-dialog" aria-labelledby="admin-member-dialog-title"></dialog>`:'<p>No member accounts yet.</p>'}</section>`;
+}
+function showMemberEditor(userId) {
+ const user=adminMemberRecords.get(userId),dialog=$('#admin-member-dialog');
+ if(!user||!dialog||(dialog.open&&dialog.dataset.memberId===userId))return;
+ dialog.dataset.memberId=userId;
+ dialog.innerHTML=`<button class="close" type="button" data-close aria-label="Close member editor">×</button>
+  <h2 id="admin-member-dialog-title">${esc(user.name)}</h2>
+  <div class="member-editor-content">
+   <p class="muted">Joined ${ledgerDate(user.created)} · ${user.emailVerified?'Email verified':'Email verification pending'}</p>
    <label class="account-status-label">Account status<select data-member-status="${esc(user.id)}">${memberStatusOptions(user.status)}</select></label>
-   <div class="form-actions member-account-actions">
-    <button class="quiet-button" data-reset-user="${esc(user.id)}">Create password reset link</button>
-    <button class="quiet-button danger" data-delete-member="${esc(user.id)}">Delete member</button>
+   <div class="member-account-actions">
+    <button class="quiet-button" type="button" data-reset-user="${esc(user.id)}">Create password reset link</button>
+    <button class="quiet-button danger" type="button" data-delete-member="${esc(user.id)}">Delete member</button>
    </div>
    <div class="reset-result" id="reset-${esc(user.id)}"></div>
-  </div>
- </details>`).join('')}`:'<div class="empty"><h2>No member accounts yet</h2><a class="button" href="#signup">View signup ↗</a></div>'}</section>`;
+   ${memberEditForm(user)}
+   ${user.profile.portfolio?.length?`<div class="portfolio-grid">${user.profile.portfolio.map(ref=>`<img src="/media/${esc(ref)}" alt="Member portfolio image" loading="lazy">`).join('')}</div>`:''}
+  </div>`;
+ if(!dialog.open)dialog.showModal();
 }
 function filterAdminMembers() {
  const query=$('#admin-member-search').value.trim().toLowerCase();
@@ -620,25 +629,36 @@ function attendanceAction(request) {
  if(status==='withdrawn')return '';
  if(payment_status==='paid'&&refunded_cents<amount_cents){
   const label=status==='approved'?'Confirmed by payment':status==='pending'&&automatic?'Payment received. Confirming spot…':'Payment received';
-  return `<p>${label}</p>`;
+  return label;
  }
  if(status==='pending'&&automatic){
-  return `<p>${payment_status==='expired'?'Checkout expired':'Waiting for checkout'}</p>`;
+  return payment_status==='expired'?'Checkout expired':'Waiting for checkout';
  }
  const canApprove=!automatic&&status!=='approved';
  const canDecline=status!=='declined'&&(!payment_status||payment_status==='expired'||refunded_cents===amount_cents);
- return canApprove||canDecline?`<div class="decision-actions">
+ return canApprove||canDecline?`<div class="ledger-actions">
   ${canApprove?`<button class="quiet-button" data-request-decision="${esc(request.id)}" data-status="approved">Approve</button>`:''}
   ${canDecline?`<button class="quiet-button danger" data-request-decision="${esc(request.id)}" data-status="declined">Decline</button>`:''}
  </div>`:'';
 }
 function adminRequests({requests}) {
- return `<section class="work-panel"><h2>Attendance requests</h2>${requests.length?requests.map(request=>`
-  <article class="attendance-row">
-   <div><h3>${esc(request.name)}</h3><p>${roleLabel(request.role)} · ${esc(request.eventTitle)}</p>
-    <small>${esc(request.email)}</small>${request.note?`<p class="request-note">${esc(request.note)}</p>`:''}</div>
-   <div>${badge(request.status)}${attendanceAction(request)}</div>
-  </article>`).join(''):'<p>No requests yet. Publish a future shoot so approved members can reserve a spot.</p>'}
+ const rows=requests.map(request=>`<tr>
+  <td>${transactionTime(request.created)}</td>
+  <td>${esc(request.eventTitle)}</td>
+  <td>${adminUserLink(request.user_id,request.role,request.name)}</td>
+  <td>${roleLabel(request.role)}</td>
+  <td>${esc(request.email)}</td>
+  <td>${badge(request.status)}</td>
+  <td>${attendanceAction(request)||'—'}</td>
+  <td>${request.note?`<div class="ledger-actions"><button type="button" data-attendance-note="${esc(request.note)}">View note</button></div>`:'—'}</td>
+ </tr>`).join('');
+ return `<section class="work-panel admin-attendance"><h2>Attendance requests</h2>
+  ${rows?ledgerTable('Attendance requests',['Requested','Shoot','Member','Type','Email','Status','Actions','Note'],rows):'<p>No requests yet. Publish a future shoot so approved members can reserve a spot.</p>'}
+  <dialog id="attendance-note-dialog" aria-labelledby="attendance-note-title">
+   <button class="close" type="button" data-close aria-label="Close attendance note">×</button>
+   <h2 id="attendance-note-title">Attendance note</h2>
+   <p class="request-note" data-attendance-note-text></p>
+  </dialog>
  </section>`;
 }
 function partnerRow(logo={},index=0,list=[logo]) {
@@ -826,10 +846,7 @@ async function renderAccountPage(hash){const version=++accountPageVersion;const 
   if(sub==='members'){
    const {members}=await api('/api/admin/members'+(tabPage?'?member='+encodeURIComponent(tabPage):''));
    show(page('Behind the <em>scenes.</em>','SOUTHWEST SHOOT ADMIN',workspaceShell('members',adminMembers(members),true)));
-   if(tabPage&&location.hash.slice(1)===hash){
-    const row=document.getElementById('member-edit-'+tabPage);
-    if(row){row.open=true;row.scrollIntoView({block:'center'});$('summary',row).focus({preventScroll:true});}
-   }
+   if(tabPage&&location.hash.slice(1)===hash)showMemberEditor(decodeURIComponent(tabPage));
    return;
   }
   if(sub==='settings'){
@@ -931,9 +948,9 @@ document.addEventListener('submit',e=>{const form=e.target;if(!form.matches('[da
  if(kind==='reset'){if(data.password!==data.confirm)throw new Error('Passwords do not match.');await api('/api/reset-password','POST',{token:form.dataset.token,password:data.password});currentUser=null;location.hash='login';notify('Password reset. Sign in with your new password.');}
  if(kind==='member-edit'){
   await api('/api/admin/members/'+encodeURIComponent(form.dataset.id),'PATCH',data);
-  await renderAccountPage(location.hash.slice(1));
-  const row=document.getElementById('member-edit-'+form.dataset.id);
-  if(row){row.open=true;$('summary',row).focus();}
+  const hash=location.hash.slice(1);
+  await renderAccountPage(hash);
+  if(location.hash.slice(1)===hash)showMemberEditor(form.dataset.id);
   notify('Member details saved.');
  }
  if(kind==='email-template'){
@@ -1030,6 +1047,12 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)r
    output.textContent=messages[status.status]+(status.accountId?` Account: ${status.accountName?status.accountName+' · ':''}${status.accountId}.`:'');
   }catch(error){output.textContent=error.message;}
  });
+ if(b.matches('[data-edit-member]'))showMemberEditor(b.dataset.editMember);
+ if(b.matches('[data-attendance-note]')){
+  const dialog=$('#attendance-note-dialog');
+  $('[data-attendance-note-text]',dialog).textContent=b.dataset.attendanceNote;
+  dialog.showModal();
+ }
  if(b.matches('[data-status-user]'))accountAction(b,async()=>{await api('/api/admin/users/'+b.dataset.statusUser,'PATCH',{status:b.dataset.status});await renderAccountPage(location.hash.slice(1));notify('Member approved.');});
  if(b.matches('[data-request-decision]'))accountAction(b,async()=>{await api('/api/admin/requests/'+b.dataset.requestDecision,'PATCH',{status:b.dataset.status});await loadPublic();await renderAccountPage(location.hash.slice(1));notify('Attendance request updated.');});
  if(b.matches('[data-withdraw]'))accountAction(b,async()=>{await api('/api/requests/'+b.dataset.withdraw,'PATCH',{});await loadPublic();await renderAccountPage(location.hash.slice(1));notify('Request withdrawn.');});
@@ -1122,13 +1145,6 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)r
   accountAction(b,()=>bookShoot(b.dataset.apply));
  }
 });
-document.addEventListener('toggle',e=>{
- const row=e.target;
- if(!row.matches?.('.member-review')||!row.open)return;
- const fields=$('[data-member-fields]',row);
- const member=adminMemberRecords.get(row.dataset.memberId);
- if(member&&fields&&!fields.firstElementChild)fields.innerHTML=memberEditForm(member);
-},true);
 document.addEventListener('input',e=>{
  if(e.target.matches('[data-form="reset"] [name="password"]')){
   const meter=$('[data-password-strength]',e.target.form);
@@ -1193,7 +1209,17 @@ document.addEventListener('change',async e=>{
   return;
  }
  if(input.matches('#admin-member-role,#admin-member-status'))filterAdminMembers();
- if(input.matches('[data-member-status]')){input.disabled=true;try{await api('/api/admin/users/'+input.dataset.memberStatus,'PATCH',{status:input.value});await renderAccountPage(location.hash.slice(1));notify('Member status updated.');}catch(err){notify(err.message);input.disabled=false;}}
+ if(input.matches('[data-member-status]')){
+  const memberId=input.dataset.memberStatus,hash=location.hash.slice(1);
+  input.disabled=true;
+  try{
+   await api('/api/admin/users/'+encodeURIComponent(memberId),'PATCH',{status:input.value});
+   await renderAccountPage(hash);
+   if(location.hash.slice(1)===hash)showMemberEditor(memberId);
+   notify('Member status updated.');
+  }catch(err){input.value=adminMemberRecords.get(memberId)?.status??input.value;notify(err.message);}
+  finally{input.disabled=false;}
+ }
  if(!input.matches('[data-upload]')||!input.files?.length)return;
  const purpose=input.dataset.upload,eventFlyer=purpose==='event',partner=purpose==='partner',slide=purpose==='slide';
  const profileUpload=!eventFlyer&&!partner&&!slide,slideItem=slide?input.closest('[data-slide-row]'):null,partnerItem=partner?input.closest('[data-partner-row]'):null;

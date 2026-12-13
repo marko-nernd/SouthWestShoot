@@ -130,6 +130,7 @@ function transactionDetails(request) {
 function memberPayments(requests) {
  const transactions=requests.filter(request=>request.payment).sort((a,b)=>Date.parse(b.payment.created)-Date.parse(a.payment.created));
  return `<section class="work-panel"><h2>Payments &amp; transactions</h2>
+  ${currentUser.id?.startsWith('model-qa-')&&sitePaymentsTestMode?'<button type="button" class="quiet-button" data-repeat-model-test>Run another model test</button>':''}
   ${transactions.length?`<div class="transaction-list">${transactions.map(request=>{
    const {event,payment}=request;
    return `<details class="transaction" ${payment.status==='paid'?'open':''}>
@@ -166,7 +167,7 @@ function checkoutPage(request) {
    <div>${eventScheduleMarkup(event)}</div>${event.location?`<p>${esc(event.location)}</p>`:''}
    <dl><div class="booking-admission"><dt>${esc(roleLabel(currentUser.role))} admission</dt><dd>${formatPrice(total-fee-(processing??0))}</dd></div>
    ${fee?`<div><dt>Service fee</dt><dd>${formatPrice(fee)}</dd></div>`:''}
-   ${processing!=null?`<div><dt>Processing fee (0.025%)</dt><dd>${formatPrice(processing)}</dd></div>`:''}
+   ${processing!=null?`<div><dt>Processing fee</dt><dd>${formatPrice(processing)}</dd></div>`:''}
    <div class="booking-total"><dt>Total</dt><dd data-payment-total>${formatPrice(total)} USD</dd></div></dl>
    <p>${request.automatic?'Your spot is held during checkout and confirmed when payment succeeds.':'Your booking is awaiting payment.'}</p>
    <a class="text-button" href="#dashboard/payments">My payments ↗</a>
@@ -320,11 +321,17 @@ function adminPayments(data) {
  </form>`}</details>`:''}
  <p class="panel-intro">${data.transactions.length} payment records. Open a transaction in Stripe to issue a refund.</p>
  ${received.length ? `<p class="panel-intro">Net collected · Live ${formatPrice(netCollected(received, 1))} · Test ${formatPrice(netCollected(received, 0))}</p>` : ''}
- ${data.transactions.map(payment => {
-  const stripePath = payment.payment_intent ? 'payments/' + encodeURIComponent(payment.payment_intent) : '';
-  const stripeLink = stripePath ? 'https://dashboard.stripe.com/' + (payment.live_mode ? '' : 'test/') + stripePath : '';
-  return `<article class="attendance-row"><div><h3>${esc(payment.eventTitle)}</h3><p>${esc(payment.name)} · ${esc(payment.email)}</p><p>${payment.live_mode ? 'Live' : 'Test'} · ${esc(new Date(payment.created).toLocaleDateString())}</p></div><div><strong>${formatPrice(payment.amount_cents)}</strong><span>${paymentLabel(payment)}</span>${payment.refunded_cents ? `<small>${formatPrice(payment.refunded_cents)} refunded</small>` : ''}${stripeLink ? `<a class="quiet-button" href="${stripeLink}" target="_blank" rel="noopener noreferrer">Open in Stripe ↗</a>` : ''}</div></article>`;
- }).join('')}</section>`;
+ ${data.transactions.length?`<div class="admin-payment-scroll" tabindex="0" role="region" aria-label="Event payment transactions"><table class="admin-payment-table">
+  <thead><tr><th scope="col">Date</th><th scope="col">Event</th><th scope="col">User</th><th scope="col">Status</th><th scope="col">Stripe</th></tr></thead>
+  <tbody>${data.transactions.map(payment=>{
+   const stripeLink=payment.payment_intent?'https://dashboard.stripe.com/'+(payment.live_mode?'':'test/')+'payments/'+encodeURIComponent(payment.payment_intent):'';
+   const userLink=payment.user_role==='admin'?'#admin/security':'#admin/members/'+encodeURIComponent(payment.user_id);
+   const date=new Date(payment.created).toLocaleDateString('en-US',{timeZone:'America/Phoenix'});
+   return `<tr><td><time datetime="${esc(payment.created)}">${esc(date)}</time></td><td>${esc(payment.eventTitle)}</td>
+    <td><a href="${userLink}">${esc(payment.name)}</a></td>
+    <td>${esc(paymentLabel(payment))} · ${formatPrice(payment.amount_cents)}${payment.live_mode?'':' · Test'}</td>
+    <td>${stripeLink?`<a href="${stripeLink}" target="_blank" rel="noopener noreferrer">Open in Stripe ↗</a>`:'—'}</td></tr>`;
+  }).join('')}</tbody></table></div>`:''}</section>`;
 }
 function netCollected(payments, liveMode) {
  return payments.filter(payment => payment.live_mode === liveMode)
@@ -586,8 +593,13 @@ async function renderAccountPage(hash){const version=++accountPageVersion;const 
    return;
   }
   if(sub==='members'){
-   const {members}=await api('/api/admin/members');
-   show(page('Behind the <em>scenes.</em>','SOUTHWEST SHOOT ADMIN',workspaceShell('members',adminMembers(members),true)));return;
+   const {members}=await api('/api/admin/members'+(tabPage?'?member='+encodeURIComponent(tabPage):''));
+   show(page('Behind the <em>scenes.</em>','SOUTHWEST SHOOT ADMIN',workspaceShell('members',adminMembers(members),true)));
+   if(tabPage&&location.hash.slice(1)===hash){
+    const row=document.getElementById('member-edit-'+tabPage);
+    if(row){row.open=true;row.scrollIntoView({block:'center'});$('summary',row).focus({preventScroll:true});}
+   }
+   return;
   }
   if(sub==='settings'){
    const {templates}=await api('/api/admin/email-templates');
@@ -715,6 +727,11 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)r
  });
  if(b.matches('[data-rebook]'))accountAction(b,()=>bookShoot(b.dataset.rebook));
  if(b.matches('[data-logout]'))accountAction(b,async()=>{await api('/api/logout','POST',{});currentUser=null;priceRole=null;location.hash='home';updateAccountHeader();render();notify('Signed out.');});
+ if(b.matches('[data-repeat-model-test]'))accountAction(b,async()=>{
+  await api('/api/billing/model-test/repeat','POST',{});
+  await loadPublic();
+  location.hash='shoots';
+ });
  if(b.matches('[data-start-model-test]'))accountAction(b,async()=>{
   const {email,password}=await api('/api/admin/payments/model-test','POST',{});
   const details=$('[data-model-test-details]',b.parentElement);

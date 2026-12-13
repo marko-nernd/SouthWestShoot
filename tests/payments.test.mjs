@@ -109,7 +109,7 @@ test('approved paid shoot checkout, signed reconciliation and out-of-order refun
   assert.equal(first.status,201);
   const reservation=await first.json();
   assert.equal(reservation.clientSecret,'fixture_client_secret');
-  assert.deepEqual(created.line_items.map(item=>item.price_data.unit_amount),[2600,250,1]);
+  assert.deepEqual(created.line_items.map(item=>item.price_data.unit_amount),[2600,250,65]);
   assert.ok(created.expires_at>Date.now()/1000+30*60);
   const expiry={id:session.id,metadata:created.metadata};
   const pending=await getRequest(reservation.requestId,member);
@@ -126,7 +126,7 @@ test('approved paid shoot checkout, signed reconciliation and out-of-order refun
   session.id='cs_test_second_reservation';
   const second=await (await book(secondModel)).json();
   assert.equal(second.clientSecret,'fixture_client_secret');
-  const paid={id:session.id,metadata:created.metadata,payment_status:'paid',currency:'usd',amount_total:2851,payment_intent:'pi_test_direct'};
+  const paid={id:session.id,metadata:created.metadata,payment_status:'paid',currency:'usd',amount_total:2915,payment_intent:'pi_test_direct'};
   assert.equal((await webhook('checkout.session.completed',{...paid,amount_total:2600})).status,200);
   assert.equal((await getRequest(second.requestId,secondModel)).status,'pending');
   assert.equal((await webhook('checkout.session.completed',paid)).status,200);
@@ -136,7 +136,7 @@ test('approved paid shoot checkout, signed reconciliation and out-of-order refun
   assert.equal(paidRequest.payment.status,'paid');
   assert.equal(paidRequest.payment.live_mode,0);
   assert.equal(paidRequest.payment.service_fee_cents,250);
-  assert.equal(paidRequest.payment.amount_cents,2851);
+  assert.equal(paidRequest.payment.amount_cents,2915);
   assert.ok(paidRequest.payment.created&&paidRequest.payment.updated);
   const history=await (await fetch(base+'/api/my-requests',{headers:{Cookie:secondModel}})).json();
   assert.equal(history.requests.find(request=>request.id===second.requestId).invoiceQr,paidRequest.invoiceQr);
@@ -171,16 +171,21 @@ test('approved paid shoot checkout, signed reconciliation and out-of-order refun
   session.id='cs_test_private_model';
   const booking=await post('/api/requests',{eventId},modelCookie);
   assert.equal(booking.status,201);
-  assert.deepEqual(created.line_items.map(item=>item.price_data.unit_amount),[5000,250,1]);
+  assert.deepEqual(created.line_items.map(item=>item.price_data.unit_amount),[5000,250,125]);
   const {requestId}=await booking.json();
-  const complete={id:session.id,metadata:created.metadata,payment_status:'paid',currency:'usd',amount_total:5251,payment_intent:'pi_test_model_sandbox'};
+  const complete={id:session.id,metadata:created.metadata,payment_status:'paid',currency:'usd',amount_total:5375,payment_intent:'pi_test_model_sandbox'};
   assert.equal((await webhook('checkout.session.completed',complete)).status,200);
   const mine=await(await fetch(base+'/api/my-requests',{headers:{Cookie:modelCookie}})).json();
   assert.equal(mine.requests[0].id,requestId);
   assert.equal(mine.requests[0].status,'approved');
-  assert.equal(mine.requests[0].payment.processing_fee_cents,1);
+  assert.equal(mine.requests[0].payment.processing_fee_cents,125);
   assert.ok(mine.requests[0].invoiceQr);
   assert.equal((await fetch(base+mine.requests[0].invoiceQr,{headers:{Cookie:modelCookie}})).status,200);
+  const repeat='/api/billing/model-test/repeat';
+  assert.equal((await post(repeat,{},member)).status,403);
+  assert.equal((await post(repeat,{},modelCookie)).status,201);
+  const repeatEvents=(await(await fetch(base+'/api/public',{headers:{Cookie:modelCookie}})).json()).events;
+  assert.equal(repeatEvents.length,2);
  });
 
  await t.test('the private $1 test uses hosted Stripe Checkout and appears in the admin ledger',async()=>{
@@ -281,11 +286,11 @@ test('a secret key alone can verify checkout without trusting the browser return
   assert.equal(sessionInput.ui_mode,'elements');
   assert.equal(sessionInput.return_url,origin+'/?checkout=returned#invoice/'+held.requestId);
   assert.equal(sessionInput.success_url,undefined);
-  assert.deepEqual(sessionInput.line_items.map(item=>item.price_data.unit_amount),[2500,250,1]);
+  assert.deepEqual(sessionInput.line_items.map(item=>item.price_data.unit_amount),[2500,250,63]);
   assert.equal((await post('/api/billing/checkout',{requestId:held.requestId},alternate)).status,404);
   const payment=await provider.forRequest(held.requestId);
   assert.equal(payment.service_fee_cents,250);
-  assert.equal(payment.amount_cents,2751);
+  assert.equal(payment.amount_cents,2813);
   const stored=await store.one('SELECT attempt,session_id FROM event_payments WHERE request_id=?',held.requestId);
   const old=sessions.get(stored.session_id);
   old.ui_mode='embedded_page';
@@ -296,6 +301,6 @@ test('a secret key alone can verify checkout without trusting the browser return
   const refreshed=await store.one('SELECT attempt,session_id,amount_cents FROM event_payments WHERE request_id=?',held.requestId);
   assert.equal(refreshed.attempt,stored.attempt+1);
   assert.notEqual(refreshed.session_id,stored.session_id);
-  assert.equal(refreshed.amount_cents,2751);
+  assert.equal(refreshed.amount_cents,2813);
  });
 });

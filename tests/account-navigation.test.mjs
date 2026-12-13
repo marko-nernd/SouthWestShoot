@@ -166,3 +166,19 @@ test('the themed payment form validates, retries errors, and opens the invoice a
  runInNewContext('stopStripeCheckout()',context);
  assert.deepEqual(calls,['mounted','confirmed','confirmed','destroyed']);
 });
+
+test('Admin Payments renders one compact row with the member and Stripe links',()=>{
+ const source=readFileSync(new URL('../public/account.js',import.meta.url),'utf8');
+ const html=runInNewContext(source+'\nadminPayments(data)',{
+  document:{addEventListener(){}},escapeHTML:String,formatPrice:cents=>'$'+(cents/100).toFixed(2),
+  data:{configured:false,transactions:[{
+   amount_cents:5375,refunded_cents:0,live_mode:0,status:'paid',created:'2026-12-12T18:00:00Z',
+   eventTitle:'Sandbox shoot',user_role:'model',user_id:'test-model',name:'Test Model',payment_intent:'pi_test_fixture'
+  }]}
+ });
+ assert.match(html,/<th scope="col">Date<\/th><th scope="col">Event<\/th><th scope="col">User<\/th><th scope="col">Status<\/th>/);
+ assert.match(html,/<tbody><tr>/);
+ assert.match(html,/href="#admin\/members\/test-model">Test Model<\/a>/);
+ assert.match(html,/Paid · \$53\.75 · Test/);
+ assert.match(html,/dashboard\.stripe\.com\/test\/payments\/pi_test_fixture/);
+});

@@ -150,5 +150,12 @@
 .booking-summary dl { font-size: 1rem; }
 .booking-summary .booking-admission dd { font-weight: 700; }
 .booking-summary .booking-admission { align-items: baseline; }
-.booking-summary .booking-total { color: var(--orange); font-size: clamp(1.4rem, 3.5vw, 1.85rem); }
+.booking-summary .booking-total { color: var(--orange); font-size: clamp(1.55rem, 3.8vw, 2.05rem); }
 .booking-payment-form > .button { font-size: 1rem; }
+
+.admin-payment-scroll { overflow-x: auto; }
+.admin-payment-table { width: 100%; border-collapse: collapse; white-space: nowrap; font-size: 12px; text-align: left; }
+.admin-payment-table th, .admin-payment-table td { padding: 6px 8px; border-bottom: 1px solid var(--line); }
+.admin-payment-table th { font-weight: 700; color: var(--muted); }
+.admin-payment-table td a { color: var(--orange); }
+.admin-payment-table td a:hover { text-decoration: underline; }

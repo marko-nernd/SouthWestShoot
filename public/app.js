@@ -70,7 +70,7 @@ const formatPrice = cents => usd.format(Number(cents)/100);
 const eventDate=e=>e.startsAt?new Intl.DateTimeFormat('en-US',{dateStyle:'medium',timeStyle:'short',timeZone:'America/Phoenix'}).format(new Date(e.startsAt))+' AZ':e.year;
 const admissionPrice = (event, role) => (role === 'photographer' ? event.photographerPriceCents : event.modelPriceCents) ?? event.priceCents ?? 0;
 const admissionLabel = cents => cents ? formatPrice(cents) : 'Free';
-let shootServiceFee=250,shootProcessingRate=0.00025;
+let shootServiceFee=250,shootProcessingRate=0.025;
 function shootAdmission(event) {
  if (!currentUser) return '<p><a class="text-button" href="#login" data-view-admission>Sign in to see your admission price</a></p>';
  if (priceRole !== currentUser.role) return '<p>Admission pricing is temporarily unavailable.</p>';
@@ -82,7 +82,7 @@ function shootAdmission(event) {
  return `<dl class="shoot-price">
   <div class="shoot-price-admission"><dt>${roleLabel(currentUser.role)} admission</dt><dd>${admissionLabel(admission)}</dd></div>
   ${admission?`<div><dt>Service fee</dt><dd>${formatPrice(shootServiceFee)}</dd></div>
-  <div><dt>Processing fee (0.025%)</dt><dd>${formatPrice(processing)}</dd></div>
+  <div><dt>Processing fee (2.5%)</dt><dd>${formatPrice(processing)}</dd></div>
   <div class="shoot-price-total"><dt>Total</dt><dd>${formatPrice(admission+shootServiceFee+processing)}</dd></div>`:''}
  </dl>`;
 }

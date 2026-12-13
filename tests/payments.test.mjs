@@ -18,6 +18,11 @@ test('approved paid shoot checkout, signed reconciliation and out-of-order refun
  const session={id:'cs_test_fixture',url:checkoutUrl,status:'open'};
  const stripe={webhooks:stripeSdk.webhooks,refunds:{
   async create({payment_intent,amount},{idempotencyKey}){
+   if(payment_intent==='pi_test_cancellation_45'){
+    assert.equal(amount,3750);
+    assert.match(idempotencyKey,/southwest-refund-cancellation-45-1-0/);
+    return {id:'re_policy_fixture',amount,status:'succeeded'};
+   }
    assert.equal(payment_intent,'pi_test_admin_refund');
    assert.equal(amount,900);
    assert.match(idempotencyKey,/southwest-refund-admin-refund-1-100/);
@@ -241,6 +246,36 @@ test('approved paid shoot checkout, signed reconciliation and out-of-order refun
   assert.equal(sent.filter(email=>email.subject.includes('refund for')).length,1);
  });
 
+ await t.test('member cancellations release the spot and cap the admin refund at the recorded tier',async()=>{
+  for(const [days,percent] of [[20,50],[45,75],[80,100]]){
+   const requestId='cancellation-'+days,eventId=requestId+'-shoot';
+   const startsAt=new Date(Date.now()+days*86_400_000).toISOString();
+   await store.run('INSERT INTO events VALUES(?,?)',eventId,JSON.stringify({id:eventId,title:eventId,status:'published',startsAt,priceCents:5000,capacity:2}));
+   await store.run('INSERT INTO requests VALUES(?,?,?,?,?,?,?)',requestId,eventId,'member','approved','',now,now);
+   await store.run("INSERT INTO event_payments(request_id,amount_cents,status,payment_intent,live_mode,created,updated) VALUES(?,5000,'paid',?,0,?,?)",requestId,'pi_test_cancellation_'+days,now,now);
+   const requestResponse=await(await fetch(base+'/api/my-requests/'+requestId,{headers:{Cookie:member}})).json();
+   const refundCents=5000*percent/100;
+   assert.deepEqual(requestResponse.request.cancellationQuote,{percent,total:refundCents,remaining:refundCents});
+   const getEvent=async cookie=>(await(await fetch(base+'/api/public',{headers:{Cookie:cookie}})).json()).events.find(e=>e.id===eventId);
+   assert.equal((await getEvent(member)).alreadyAttending,true);
+   assert.equal((await getEvent(admin)).alreadyAttending,undefined);
+   const cancel='/api/requests/'+requestId+'/cancel-attendance';
+   assert.equal((await post(cancel,{refundCents},admin)).status,404);
+   assert.equal((await post(cancel,{refundCents:999},member)).status,409);
+   assert.equal((await post(cancel,{refundCents},member)).status,200);
+   assert.equal((await post(cancel,{refundCents},member)).status,200);
+   assert.equal((await getEvent(member)).bookingCancelled,true);
+   assert.equal((await store.one('SELECT status FROM requests WHERE id=?',requestId)).status,'withdrawn');
+   assert.equal((await store.one('SELECT refunded_cents FROM event_payments WHERE request_id=?',requestId)).refunded_cents,0);
+   if(days===45){
+    const refund='/api/admin/payments/'+requestId+'/refund';
+    assert.equal((await post(refund,{attempt:1,amount:5000},admin)).status,409);
+    const outcome=await post(refund,{attempt:1,amount:refundCents},admin);
+    assert.deepEqual(await outcome.json(),{status:'refunded'});
+    assert.equal((await store.one('SELECT refunded_cents FROM event_payments WHERE request_id=?',requestId)).refunded_cents,3750);
+   }
+  }
+ });
  await t.test('the private $1 test uses hosted Stripe Checkout and appears in the admin ledger',async()=>{
   const endpoint='/api/admin/payments/test';
   assert.equal((await post(endpoint,{},member)).status,403);

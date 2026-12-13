@@ -210,7 +210,7 @@ test('member shoot requests retain payment and status actions in compact rows',(
  assert.match(html,/<table class="admin-payment-table">/);
  assert.match(html,/Desert shoot/);
  assert.match(html,/href="#checkout\/held-model">Pay \$53\.75/);
- assert.match(html,/href="#invoice\/held-model">View status/);
+ assert.match(html,/data-view-request-status="held-model">View status/);
 });
 
 test('Admin activity and filtered media link to uploader or actor, and paid bookings have no manual approval',()=>{
@@ -236,4 +236,24 @@ test('Admin activity and filtered media link to uploader or actor, and paid book
   const fields=shootRoleFields({},role);
   assert.match(fields,new RegExp('<fieldset[^>]*>[\\s\\S]*name="'+role+'Price"[\\s\\S]*name="'+role+'Spots"[\\s\\S]*</fieldset>'));
  }
+});
+
+
+test('View status opens the booking details in place without navigating',async()=>{
+ const source=readFileSync(new URL('../public/account.js',import.meta.url),'utf8');
+ const content={innerHTML:''},dialog={dataset:{},open:false,showModal(){this.open=true;}};
+ const context={
+  $:selector=>selector==='#request-status-dialog'?dialog:content,
+  document:{addEventListener(){}},escapeHTML:String,eventScheduleMarkup:()=>'<time>June 15</time>',
+  location:{hash:'#dashboard/requests'},
+  fetch:async url=>{
+   assert.equal(url,'/api/my-requests/booking-id');
+   return {ok:true,json:async()=>({request:{id:'booking-id',status:'approved',admissionCents:0,event:{title:'Desert shoot'}}})};
+  }
+ };
+ await runInNewContext(source+'\nshowRequestStatus("booking-id")',context);
+ assert.equal(dialog.open,true);
+ assert.equal(context.location.hash,'#dashboard/requests');
+ assert.match(content.innerHTML,/Desert shoot/);
+ assert.match(content.innerHTML,/Free admission/);
 });

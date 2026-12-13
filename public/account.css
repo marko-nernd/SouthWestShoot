@@ -188,3 +188,9 @@
 .slide-edit-preview { width: min(160px, 100%); aspect-ratio: 16/9; display: grid; place-items: center; background: #252b2d; font-size: .75rem; }
 .slide-edit-preview img { width: 100%; height: 100%; object-fit: cover; }
 .slide-edit-row .upload-label { margin-top: 12px; }
+
+#request-status-dialog { width: min(620px,calc(100% - 28px)); max-height: 90dvh; }
+#request-status-title { padding-right: 32px; margin-bottom: 15px; }
+#request-status-dialog .quiet-button { margin-top: 12px; }
+.booking-payment-form .checkout-disclaimer { font-size: 11px; line-height: 1.5; color: var(--muted); }
+.admin-media-video { min-height: 75px; display: grid; place-items: center; background: #22292b; }

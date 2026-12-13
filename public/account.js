@@ -192,6 +192,7 @@ function checkoutPage(request) {
     <div data-stripe-checkout aria-label="Card details"></div>
     <p data-checkout-status role="status" aria-live="polite">Loading secure payment…</p>
     <button type="submit" class="button" data-payment-submit disabled>Pay ${formatPrice(total)}</button>
+    <p class="checkout-disclaimer">By paying, you agree to the cancellation policy. Refunds are based on the total paid and the time before the shoot starts. More than 60 days: 100%. Over 30 days and up to 60 days: 75%. 30 days or less, before the shoot starts: 50%.</p>
    </form>
   </div>
  </section>`);
@@ -278,25 +279,45 @@ async function mountBookingCheckout(requestId,hash) {
   target.replaceChildren(link);
  }
 }
-function requestStatusPage(request) {
- const {event,status,payment,admissionCents}=request;
+function requestStatusDetails(request) {
+ const {event,status,payment,admissionCents,cancellation,cancellationQuote}=request;
  const amount=payment?.amount_cents??admissionCents;
  const paid=payment?.status==='paid';
- const title=paid?'Payment details':amount>0&&(status==='approved'||request.automatic)?'Event invoice':'Shoot request';
  const paymentStatus=amount===0?'Free admission':request.automatic&&payment?.status==='expired'?'Reservation expired':status==='approved'||request.automatic?'Unpaid':'Awaiting approval';
  const testMode=payment?Number(payment.live_mode)===0:request.paymentsTestMode;
- return page(title,'SOUTHWEST SHOOT',`<section class="account-narrow work-panel">
-  <h2>${esc(event.title)}</h2>
+ const refundDue=cancellation?Math.max(0,cancellation.refund_total_cents-(payment?.refunded_cents??0)):0;
+ return `
   ${request.note?`<p class="request-note">${esc(request.note)}</p>`:''}
   ${testMode&&amount>0?'<p class="panel-intro">Stripe test mode. No money is collected.</p>':''}
   ${paid?transactionDetails(request):`<div>${eventScheduleMarkup(event)}</div>${event.location?`<p>${esc(event.location)}</p>`:''}
    <p>Request status ${badge(status)}</p>
    ${status==='approved'||request.automatic?`<p>Payment status <strong>${paymentStatus}</strong>${amount?` · ${formatPrice(amount)}`:''}</p>`:''}
    ${requestPayment(request)}`}
-  ${payment?.status==='pending'?'<button class="quiet-button" type="button" data-refresh-request>Refresh payment status</button>':''}
+  ${cancellation?`<p class="notice"><strong>Attendance cancelled.</strong> ${refundDue?`Refund requested for ${formatPrice(refundDue)}.`:'No refund balance remains.'}</p>`:''}
+  ${cancellationQuote?`<button type="button" class="quiet-button danger" data-cancel-attendance="${esc(request.id)}" data-refund-cents="${cancellationQuote.remaining}">Cancel attendance</button>`:''}
+  ${payment?.status==='pending'?`<button class="quiet-button" type="button" data-refresh-request="${esc(request.id)}">Refresh payment status</button>`:''}`;
+}
+function requestStatusPage(request) {
+ const paid=request.payment?.status==='paid';
+ const title=paid?'Payment details':request.admissionCents>0&&(request.status==='approved'||request.automatic)?'Event invoice':'Shoot request';
+ return page(title,'SOUTHWEST SHOOT',`<section class="account-narrow work-panel">
+  <h2>${esc(request.event.title)}</h2>
+  ${requestStatusDetails(request)}
   <div class="invoice-links"><a class="text-button" href="#dashboard/payments">My payments ↗</a>
   <a class="text-button" href="#dashboard/requests">My shoot requests ↗</a></div>
  </section>`);
+}
+async function showRequestStatus(requestId) {
+ const dialog=$('#request-status-dialog'),content=$('[data-request-status-content]',dialog);
+ dialog.dataset.requestId=requestId;
+ content.innerHTML='<h2 id="request-status-title">Shoot request status</h2><p role="status">Loading booking…</p>';
+ if(!dialog.open)dialog.showModal();
+ try{
+  const {request}=await api('/api/my-requests/'+encodeURIComponent(requestId));
+  if(dialog.open&&dialog.dataset.requestId===requestId)content.innerHTML=`<h2 id="request-status-title">${esc(request.event.title)}</h2>${requestStatusDetails(request)}`;
+ }catch(error){
+  if(dialog.open&&dialog.dataset.requestId===requestId)content.innerHTML=`<h2 id="request-status-title">Shoot request status</h2><p class="error-copy">${esc(error.message)}</p>`;
+ }
 }
 async function verificationPanel() {
  const {verified,configured}=await api('/api/email-verification');
@@ -312,7 +333,7 @@ function requestRows(requests) {
   return `<tr><td>${ledgerDate(event.startsAt)}</td><td>${esc(event.title)}</td><td>${badge(request.status)}</td><td>${esc(paymentStatus)}</td>
     <td><div class="ledger-actions">
      ${payment?.status==='paid'?'':requestPayment(request)}
-     <a href="#invoice/${encodeURIComponent(request.id)}">View status ↗</a>
+     <button type="button" data-view-request-status="${esc(request.id)}">View status ↗</button>
      ${canWithdraw?`<button type="button" data-withdraw="${esc(request.id)}">Withdraw</button>`:''}
     </div></td></tr>`;
  }).join('');
@@ -332,7 +353,7 @@ function adminPagination(label,page,pages,pageLink) {
 }
 const mediaPageLink=(page,owner)=>`#admin/media/${page}${owner?'/'+encodeURIComponent(owner):''}`;
 function adminMedia({media,owners,ownerId,page,pages,total}) {
- const purposes={profile:'Member photo',event:'Shoot flyer',partner:'Partner logo',slide:'Homepage slide'};
+ const purposes={profile:'Member photo',event:'Shoot flyer',partner:'Partner logo',slide:'Homepage slide','slide-video':'Homepage slide video'};
  return `<section class="work-panel admin-media"><h2>Media library</h2>
   <div class="admin-media-toolbar">
    <label>Uploaded by <select data-media-owner><option value="">All users</option>
@@ -346,7 +367,7 @@ function adminMedia({media,owners,ownerId,page,pages,total}) {
    const fileSize=size>=1024*1024?(size/(1024*1024)).toFixed(1)+' MB':Math.max(1,Math.round(size/1024))+' KB';
    const date=new Date(file.created).toLocaleDateString('en-US',{timeZone:'America/Phoenix'});
    return `<article class="admin-media-item">
-    <a href="${url}" target="_blank" rel="noopener noreferrer" aria-label="Open ${esc(purposes[file.purpose]||'upload')} by ${esc(file.owner||'unknown uploader')}"><img src="${url}" alt="" loading="lazy" width="240" height="180"></a>
+    <a href="${url}" target="_blank" rel="noopener noreferrer" aria-label="Open ${esc(purposes[file.purpose]||'upload')} by ${esc(file.owner||'unknown uploader')}">${file.mime==='video/mp4'?'<span class="admin-media-video">MP4 video ↗</span>':`<img src="${url}" alt="" loading="lazy" width="240" height="180">`}</a>
     <strong>${esc(purposes[file.purpose]||'Upload')}</strong><span>${adminUserLink(file.owner_id,file.owner_role,file.owner||'Unknown uploader')}</span>
     <small>${esc(fileSize)} · ${esc(date)} · ${esc(file.mime.replace('image/','').toUpperCase())}</small>
    </article>`;
@@ -357,27 +378,30 @@ function adminMedia({media,owners,ownerId,page,pages,total}) {
 let adminTransactions=new Map();
 function adminPaymentStatus(payment) {
  if(payment.refund_status==='pending')return 'Refund processing';
+ if(payment.refund_total_cents>payment.refunded_cents&&!payment.refund_status)return 'Refund requested';
  if(['failed','canceled'].includes(payment.refund_status))return 'Refund failed';
  if(payment.status==='expired'&&payment.cancelled_attempt!=null)return 'Cancelled';
  return paymentLabel(payment);
 }
 function adminPaymentActions(payment,liveMode) {
  const refunded=payment.status==='paid'&&payment.refunded_cents===payment.amount_cents;
+ const partial=payment.refund_status==='succeeded'&&!refunded;
  const cancel=payment.status==='pending';
- const refund=payment.status==='paid'&&payment.payment_intent&&!refunded&&!payment.refund_status;
- return `<select data-admin-payment-action="${esc(payment.request_id)}" aria-label="Actions for ${esc(payment.name)} · ${esc(payment.eventTitle)}"${refunded?' class="refunded-action"':''}${payment.live_mode===liveMode&&(cancel||refund)?'':' disabled'}>
-  <option value="">${refunded?'Refunded':'Actions'}</option>
+ const available=(payment.refund_total_cents??payment.amount_cents)-payment.refunded_cents;
+ const refund=payment.status==='paid'&&payment.payment_intent&&available>0&&!payment.refund_status;
+ return `<select data-admin-payment-action="${esc(payment.request_id)}" aria-label="Actions for ${esc(payment.name)} · ${esc(payment.eventTitle)}"${refunded||partial?' class="refunded-action"':''}${payment.live_mode===liveMode&&(cancel||refund)?'':' disabled'}>
+  <option value="">${refunded?'Refunded':partial?'Partial refund':'Actions'}</option>
   ${cancel?'<option value="cancel">Cancel payment</option>':''}
   ${refund?'<option value="refund">Refund payment</option>':''}
  </select>`;
 }
 function paymentActionDialog(payment,action) {
  const refund=action==='refund';
- const amount=payment.amount_cents-payment.refunded_cents;
+ const amount=(payment.refund_total_cents??payment.amount_cents)-payment.refunded_cents;
  const title=refund?'Refund payment?':'Cancel payment?';
  return `<h2 id="payment-action-title">${title}</h2>
   <p>${esc(payment.eventTitle)} · ${esc(payment.name)}</p>
-  <p>${refund?`Refund <strong>${formatPrice(amount)}</strong> to the original payment method. The booking status stays as it is.`:'Close this pending checkout. Any spot held by it will become available.'}</p>
+  <p>${refund?`Refund <strong>${formatPrice(amount)}</strong> to the original payment method.${payment.refund_percent?` The member cancelled under the ${payment.refund_percent}% refund tier.`:''}`:'Close this pending checkout. Any spot held by it will become available.'}</p>
   ${payment.live_mode?'':'<p>Stripe test transaction. No real money will move.</p>'}
   <form class="platform-form" data-form="admin-payment-action" data-id="${esc(payment.request_id)}" data-attempt="${payment.attempt}" data-amount="${amount}" data-action="${action}">
    ${formMessage}<div class="form-actions">
@@ -663,6 +687,8 @@ function slideOptionList(choices,selected) {
 function slideRow(slide={},index=0,list=[slide]) {
  const choices={...slideMediaChoices.images};
  if(slide.image?.startsWith('/media/'))choices[slide.image]='Uploaded image';
+ const videos={...slideMediaChoices.videos};
+ if(slide.video?.startsWith('/media/'))videos[slide.video]='Uploaded MP4 video';
  return `<fieldset class="slide-edit-row" data-slide-row>
   <legend>Slide ${index+1}</legend>
   <div class="slide-edit-media">
@@ -679,9 +705,11 @@ function slideRow(slide={},index=0,list=[slide]) {
    ${field('Text above headline','slideEyebrow',slide.eyebrow,'text','maxlength="100"')}
    ${field('Caption','slideCaption',slide.caption,'text','maxlength="120"')}
    <label>Background image<select name="slideImage" required><option value="">Choose an image</option>${slideOptionList(choices,slide.image)}</select></label>
-   <label>Background video<select name="slideVideo"><option value="">None</option>${slideOptionList(slideMediaChoices.videos,slide.video)}</select></label>
+   <label>Background video<select name="slideVideo"><option value="">None</option>${slideOptionList(videos,slide.video)}</select></label>
   </div>
   <label class="upload-label">Upload background image<input type="file" accept="image/jpeg,image/png,image/webp" data-upload="slide"></label>
+  <label class="upload-label">Upload MP4 video<input type="file" accept="video/mp4,.mp4" data-slide-video-upload></label>
+  <small>MP4 up to 20 MB.</small>
   <p class="form-message" data-slide-upload-status role="status"></p>
  </fieldset>`;
 }
@@ -916,7 +944,7 @@ document.addEventListener('submit',e=>{const form=e.target;if(!form.matches('[da
   notify('Email template saved.');
  }
  if(kind==='slides'){
-  if($('input[data-upload="slide"]:disabled',form))throw new Error('Wait for the image to finish uploading.');
+  if($('input[data-upload="slide"]:disabled,input[data-slide-video-upload]:disabled',form))throw new Error('Wait for the image to finish uploading.');
   const slides=$$('[data-slide-row]',form).map(row=>Object.fromEntries(['headline','accent','eyebrow','caption','image','video']
    .map(key=>[key,$('[name=slide'+key[0].toUpperCase()+key.slice(1)+']',row).value])));
   await api('/api/admin/slides','PATCH',{slides});
@@ -1034,7 +1062,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)r
  }
  if(b.matches('[data-remove-slide]')){
   const row=b.closest('[data-slide-row]'),rows=row.parentElement,form=b.closest('form');
-  if($('input[data-upload="slide"]:disabled',row)){notify('Wait for the image to finish uploading.');return;}
+  if($('input[data-upload="slide"]:disabled,input[data-slide-video-upload]:disabled',row)){notify('Wait for the image to finish uploading.');return;}
   row.remove();
   updateSlideOrder(rows);
   $('[data-add-slide]',form).focus();
@@ -1059,7 +1087,20 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)r
   updatePartnerMoves($('[data-partner-rows]',form));
   $('[data-add-partner]',form).focus();
  }
- if(b.matches('[data-refresh-request]'))accountAction(b,()=>renderAccountPage(location.hash.slice(1)));
+ if(b.matches('[data-view-request-status]'))accountAction(b,()=>showRequestStatus(b.dataset.viewRequestStatus));
+ if(b.matches('[data-refresh-request]'))accountAction(b,()=>b.closest('#request-status-dialog')
+  ?showRequestStatus(b.dataset.refreshRequest):renderAccountPage(location.hash.slice(1)));
+ if(b.matches('[data-cancel-attendance]')){
+  const refundCents=Number(b.dataset.refundCents),requestId=b.dataset.cancelAttendance;
+  if(!window.confirm(`Cancel your attendance and release your spot? ${refundCents?`Southwest Shoot will review a refund request for ${formatPrice(refundCents)}.`:'There is no additional refund due.'}`))return;
+  accountAction(b,async()=>{
+   await api('/api/requests/'+encodeURIComponent(requestId)+'/cancel-attendance','POST',{refundCents});
+   await loadPublic();
+   await renderAccountPage(location.hash.slice(1));
+   if($('#request-status-dialog').open)await showRequestStatus(requestId);
+   notify('Attendance cancelled.');
+  });
+ }
  if(b.matches('[data-new-event],[data-edit-event]')){const e=b.dataset.editEvent?adminData.events.find(e=>e.id===b.dataset.editEvent):{};$('#event-editor').innerHTML=eventEditor(e);$('#event-editor').scrollIntoView({behavior:'smooth',block:'start'});$('[name=title]',$('#event-editor')).focus({preventScroll:true});}
  if(b.matches('[data-cancel-event]'))$('#event-editor').innerHTML='';
  if(b.matches('[data-add-shoot-day]')){
@@ -1117,6 +1158,22 @@ const imageDataUrl=blob=>new Promise((resolve,reject)=>{
 let profileUploadInProgress=false;
 document.addEventListener('change',async e=>{
  const input=e.target;
+ if(input.matches('[data-slide-video-upload]')&&input.files?.length){
+  const row=input.closest('[data-slide-row]'),file=input.files[0],status=$('[data-slide-upload-status]',row);
+  input.disabled=true;
+  try{
+   if(file.size>20*1024*1024)throw new Error('Choose an MP4 video no larger than 20 MB.');
+   status.textContent='Uploading video…';
+   const response=await fetch('/api/admin/slides/video',{method:'POST',headers:{'Content-Type':'video/mp4','X-SW-Request':'1'},body:file});
+   if(response.status===413)throw new Error('This video exceeds the upload limit. Try a smaller file.');
+   const upload=await response.json();
+   if(!response.ok)throw new Error(upload.error||'Video upload failed.');
+   $('[name=slideVideo]',row).add(new Option('Uploaded MP4 video',upload.url,true,true));
+   status.textContent='Video uploaded. Save slides to publish it.';
+  }catch(error){status.textContent=error.message;}
+  finally{input.disabled=false;input.value='';}
+  return;
+ }
  if(input.matches('[name=slideImage]')){
   $('.slide-edit-preview',input.closest('[data-slide-row]')).innerHTML=input.value?`<img src="${esc(asset(input.value))}" alt="">`:'<span>No preview</span>';
   return;

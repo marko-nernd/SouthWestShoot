@@ -16,7 +16,7 @@ const media = [
 let saved;
 try {saved = new Set(JSON.parse(localStorage.getItem('sw-saved') || '[]').filter(id => typeof id === 'string'));} catch {saved = new Set();}
 let route = '', category = 'All shoots', search = '', toastTimer;
-let siteSlides;
+let siteSlides,heroSlideIndex=0,heroTimer;
 const arrow = '<span aria-hidden="true">↗</span>';
 let sitePartners=[],partnerTimer,partnerResize;
 function partners() {
@@ -111,16 +111,16 @@ function shootAvailability(event) {
  </ul>`;
 }
 function confirmedModelCircles(event) {
- if (!event.attendingModels?.length) return '';
- return `<div class="confirmed-models"><div class="confirmed-model-circles">${event.attendingModels.map(model=>{
-  if(!model)return '<span class="confirmed-model-circle" aria-label="Private profile" role="img">•</span>';
-  const name=escapeHTML(model.name);
-  const image=model.avatar ? `<img src="/media/${escapeHTML(model.avatar)}" alt="" loading="lazy">` : escapeHTML(model.name.slice(0,1).toUpperCase());
-  return `<a class="confirmed-model-circle" href="#member/${escapeHTML(model.id)}" aria-label="View ${name}’s profile">${image}</a>`;
+ const models=event.attendingModels?.filter(Boolean);
+ if(!models?.length)return '';
+ return `<div class="confirmed-models"><div class="confirmed-model-circles">${models.map(model=>{
+  const source=model.avatar?'/media/'+encodeURIComponent(model.avatar):model.preview;
+  const image=source?`<img src="${escapeHTML(source)}" alt="" loading="lazy">`:'•';
+  return `<a class="confirmed-model-circle" href="/#member/${encodeURIComponent(model.id)}" aria-label="View attending model’s profile">${image}</a>`;
  }).join('')}</div><span>Models attending</span></div>`;
 }
 const shootUrl=id=>'/shoots/'+encodeURIComponent(id);
-function card(e){const past=!isOpen(e),url=shootUrl(e.id);return `<article class="event-card"><div class="event-image"><a href="${url}" aria-label="View ${escapeHTML(e.title)} details"><img src="${escapeHTML(asset(e.image))}" alt="${escapeHTML(e.title)} event flyer" loading="lazy"></a><span class="tag">${past?'Past shoot · '+escapeHTML(e.year):e.availability?.remaining===0?'Shoot is full':'Accepting requests'}</span><button class="save-button" data-save="${escapeHTML(e.id)}" aria-label="${saved.has(e.id)?'Unsave':'Save'} ${escapeHTML(e.title)}" aria-pressed="${saved.has(e.id)}">${saved.has(e.id)?'♥':'♡'}</button></div><div class="event-meta"><span>${escapeHTML(e.category)}${past?' / Archive':''}</span><span>${escapeHTML(e.location||'Southwest Shoot')}</span></div><div class="shoot-date">${eventScheduleMarkup(e)}</div><h3><a href="${url}">${escapeHTML(e.title)}</a></h3><div class="event-bottom">${past?'<span>Models + photographers</span>':shootAvailability(e)}<a href="${url}">${past?'View the flyer':'View shoot'} ↗</a></div>${route==='shoots'?confirmedModelCircles(e):''}</article>`;}
+function card(e){const past=!isOpen(e),url=shootUrl(e.id);return `<article class="event-card"><div class="event-image"><a href="${url}" aria-label="View ${escapeHTML(e.title)} details"><img src="${escapeHTML(asset(e.image))}" alt="${escapeHTML(e.title)} event flyer" loading="lazy"></a><span class="tag">${past?'Past shoot · '+escapeHTML(e.year):e.availability?.remaining===0?'Shoot is full':'Accepting requests'}</span><button class="save-button" data-save="${escapeHTML(e.id)}" aria-label="${saved.has(e.id)?'Unsave':'Save'} ${escapeHTML(e.title)}" aria-pressed="${saved.has(e.id)}">${saved.has(e.id)?'♥':'♡'}</button></div><div class="event-meta"><span>${escapeHTML(e.category)}${past?' / Archive':''}</span><span>${escapeHTML(e.location||'Southwest Shoot')}</span></div><div class="shoot-date">${eventScheduleMarkup(e)}</div><h3><a href="${url}">${escapeHTML(e.title)}</a></h3><div class="event-bottom">${past?'<span>Models + photographers</span>':shootAvailability(e)}<a href="${url}">${past?'View the flyer':'View shoot'} ↗</a></div>${confirmedModelCircles(e)}</article>`;}
 function cta(){return `<section class="cta-strip"><div><h2>You bring the vision.<br>We’ll find the light.</h2><p>Models, photographers, and good company. There’s room for you here.</p></div><button class="button" data-inquire>Let’s create together ${arrow}</button></section>`;}
 function community(){return `<section class="section"><div class="community"><div class="community-image"><img src="assets/studio.jpg" alt="Photography studio with an infinity wall" loading="lazy"><span>BUILT AROUND THE PEOPLE BEHIND THE WORK</span></div><div class="community-copy"><p class="eyebrow"><span class="dot"></span> THIS IS SOUTHWEST SHOOT</p><h2>${escapeHTML(siteSettings.communityTitle)}<br><em>${escapeHTML(siteSettings.communityAccent)}</em></h2><p>${escapeHTML(siteSettings.communityCopy)}</p><p>Come to create content, learn more about photography, or connect with people who share your passion. From studio sets to desert light, it starts with showing up.</p><a class="text-button" href="#members">Find your people ${arrow}</a></div></div>${partners()}</section>`;}
 function heroTitle(slide) {
@@ -140,10 +140,11 @@ function home(){
  <div data-hero-media>${heroMedia(slide)}</div><div class="hero-shade"></div>
  <div class="hero-copy"><p class="eyebrow" id="hero-kicker" ${slide.eyebrow?'':'hidden'}><span class="dot"></span><span id="hero-eyebrow">${escapeHTML(slide.eyebrow)}</span></p>
  <h1 id="hero-title">${heroTitle(slide)}</h1><p>${escapeHTML(siteSettings.intro)}</p>
- <div class="hero-buttons"><a class="button" href="#shoots">Explore the shoots ${arrow}</a><button class="text-button" data-media="mountain"><span aria-hidden="true">▷</span> Watch the film</button></div></div>
+ <div class="hero-buttons"><a class="button" href="#shoots">Explore the shoots ${arrow}</a><button class="text-button" data-hero-film ${slide.video?'':'hidden'}><span aria-hidden="true">▷</span> Watch the film</button></div></div>
  <span class="hero-side">MODELS + PHOTOGRAPHERS + COMMUNITY</span>
  <div class="hero-bottom"><span class="hero-caption" id="hero-caption">${escapeHTML(slide.caption)}</span>
   <div class="hero-controls">${slides.length>1?slides.map((item,index)=>`<button class="slide-dot ${index===0?'active':''}" data-slide="${index}" aria-label="Show ${escapeHTML(item.headline)}" aria-pressed="${index===0}">${String(index+1).padStart(2,'0')}</button>`).join(''):''}
+   ${slides.length>1?'<button type="button" class="quiet-button" data-pause-hero>Pause slides</button>':''}
    <button id="video-toggle" ${slide.video?'':'hidden'} aria-label="Play background video">▶</button></div>
  </div></section><div class="ticker"><span>MADE IN THE SOUTHWEST</span><b aria-hidden="true">✳</b><span>BUILT FOR THE CREATIVE COMMUNITY</span><b aria-hidden="true">✳</b><span>MAKE YOUR NEXT CONNECTION</span></div><section class="section light"><div class="section-head"><div><p class="eyebrow">GOOD LIGHT. GOOD COMPANY.</p><h2>Every shoot has a story.</h2></div><p>A look back at the shoots that brought us together. Find your inspiration for the next one.</p></div><div class="event-grid">${[...events].sort((a,b)=>Number(isOpen(b))-Number(isOpen(a))).slice(0,3).map(card).join('')}</div></section>${community()}${cta()}`;}
 const archivePageSize=6;
@@ -209,6 +210,7 @@ if(['shoots','saved'].includes(route)){$('#event-search').value=search;renderEve
 $$('[data-route]').forEach(a=>{if(a.dataset.route===(route==='shoot'?'shoots':route))a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');});
 $('#mobile-nav').hidden=true;$('.menu-toggle').setAttribute('aria-expanded','false');updateCount();document.title=`${{home:'Create something out here.',shoot:shoot?.title||'Shoot unavailable',shoots:'The shoots',about:'Our community',saved:'Saved shoots',members:'Meet the creatives',member:'Creative profile',login:'Sign in',signup:'Join the community',dashboard:'My workspace',admin:'Admin workspace',reset:'Reset password','forgot-password':'Forgot password','verify-email':'Verify email',invoice:'Shoot request',checkout:'Checkout'}[route]} — Southwest Shoot`;
 startPartnerCarousel();
+startHeroCarousel();
 if(route==='home'&&!matchMedia('(prefers-reduced-motion: reduce)').matches)playHero();}
 function playHero(){const v=$('video.hero-media');if(!v)return;v.play().then(()=>{$('#video-toggle')?.setAttribute('aria-label','Pause background video');if($('#video-toggle'))$('#video-toggle').textContent='Ⅱ';}).catch(()=>{});}
 function notify(s){clearTimeout(toastTimer);$('.toast').textContent=s;$('.toast').classList.add('show');toastTimer=setTimeout(()=>$('.toast').classList.remove('show'),2400);}
@@ -231,7 +233,9 @@ function shootPage(shoot) {
  const open=isOpen(shoot),role=currentUser?.role,admin=role==='admin';
  const full=shoot.availability?.remaining===0;
  const roleFull=(role==='model'&&shoot.availability?.modelFull)||(role==='photographer'&&shoot.availability?.photographerFull);
- const action=admin?'':!open
+ const action=admin?'':shoot.alreadyAttending
+  ? '<p class="notice shoot-attendance-status"><strong>Already attending</strong><br>Your spot is confirmed. <a href="/#dashboard/requests">My shoot requests</a></p>'
+  : shoot.bookingCancelled?'<p class="notice shoot-attendance-status"><strong>Attendance cancelled</strong><br><a href="/#dashboard/requests">View refund status</a></p>':!open
   ? `<p>Past event. Dates and prices on this flyer are historical.</p><button class="button outline" data-inquire>Ask about future shoots ${arrow}</button>`
   : siteMaintenance?'<p class="notice">Bookings are paused during maintenance.</p>':!currentUser
    ? `${shootRolePrices(shoot)}<a class="button" href="/#signup">Register to Get a Spot ${arrow}</a>`
@@ -248,7 +252,7 @@ function shootPage(shoot) {
     ${action}
     ${shoot.description?`<p class="shoot-description">${escapeHTML(shoot.description)}</p>`:''}
     ${admin?`<section class="shoot-admin-details"><h2>Admin Event Details</h2><div data-shoot-admin-roster aria-live="polite">Loading attendees and payments…</div></section>`
-     :`${open?shootAvailability(shoot)+confirmedModelCircles(shoot):''}`}
+     :`${open&&!shoot.alreadyAttending?shootAvailability(shoot):''}${confirmedModelCircles(shoot)}`}
    </div>
   </div>
  </section>`;
@@ -268,6 +272,8 @@ function openMedia(item) {
 function showSlide(index) {
  const slide=siteSlides?.[index];
  if(!slide)return;
+ heroSlideIndex=index;
+ $('[data-hero-film]').hidden=!slide.video;
  $('[data-hero-media]').innerHTML=heroMedia(slide);
  $('#hero-title').innerHTML=heroTitle(slide);
  $('#hero-eyebrow').textContent=slide.eyebrow;
@@ -284,6 +290,20 @@ function showSlide(index) {
  toggle.setAttribute('aria-label','Play background video');
  if(slide.video&&!matchMedia('(prefers-reduced-motion: reduce)').matches)playHero();
 }
+function startHeroCarousel() {
+ clearInterval(heroTimer);
+ heroSlideIndex=0;
+ const pause=$('[data-pause-hero]');
+ if(!pause)return;
+ const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+ pause.dataset.paused=String(reduced);
+ pause.textContent=reduced?'Play slides':'Pause slides';
+ heroTimer=setInterval(()=>{
+  if(!document.hidden&&pause.dataset.paused!=='true'&&!$('dialog[open]')){
+   showSlide((heroSlideIndex+1)%siteSlides.length);
+  }
+ },4000);
+}
 document.addEventListener('click',e=>{
  if(e.target.closest('.skip')){e.preventDefault();main.focus();main.scrollIntoView();return;}
  const b=e.target.closest('button');if(!b)return;
@@ -291,6 +311,15 @@ document.addEventListener('click',e=>{
  if(b.matches('[data-close]')){b.closest('dialog').close();return;}
  if(b.matches('[data-save]')){const id=b.dataset.save;saved.has(id)?saved.delete(id):saved.add(id);try{localStorage.setItem('sw-saved',JSON.stringify([...saved]));}catch{notify('Browser storage unavailable. Saved for this visit.');}updateCount();if(route==='saved')renderEvents();else $$(`[data-save="${id}"]`).forEach(el=>{el.textContent=saved.has(id)?'♥':'♡';el.setAttribute('aria-pressed',String(saved.has(id)));el.setAttribute('aria-label',`${saved.has(id)?'Unsave':'Save'} ${events.find(x=>x.id===id).title}`);});notify(saved.has(id)?'Added to your saved shoots':'Removed from saved shoots');}
  if(b.matches('[data-media]'))openMedia(media.find(x=>x.id===b.dataset.media));
+ if(b.matches('[data-hero-film]')){
+  const slide=siteSlides?.[heroSlideIndex];
+  if(slide?.video)openMedia({...slide,title:slide.headline});
+ }
+ if(b.matches('[data-pause-hero]')){
+  b.dataset.paused=String(b.dataset.paused!=='true');
+  b.textContent=b.dataset.paused==='true'?'Play slides':'Pause slides';
+ }
+
  if(b.matches('[data-partner-slide]'))movePartnerCarousel($('[data-partner-track]',b.closest('.partner-carousel')),Number(b.dataset.partnerSlide));
  if(b.matches('[data-partner-pause]')){
   b.dataset.paused=String(b.dataset.paused!=='true');

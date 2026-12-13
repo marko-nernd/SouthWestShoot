@@ -76,5 +76,33 @@ test('shoot cards link to shareable full pages with guest pricing and registrati
  assert.match(details,/Meet at the studio/);
  assert.match(details,/Register to Get a Spot/);
  assert.doesNotMatch(details,/<dialog/);
+ const confirmed=shootPage({...event,alreadyAttending:true,attendingModels:[{id:'model-id',name:'Hidden Name',preview:'/api/member-preview/model-id'}]});
+ assert.match(confirmed,/Already attending/);
+ assert.doesNotMatch(confirmed,/data-apply|Hidden Name/);
+ assert.match(confirmed,/href="\/#member\/model-id"/);
+ assert.match(confirmed,/src="\/api\/member-preview\/model-id"/);
  assert.match(shootPage(null),/Shoot unavailable/);
+});
+
+
+test('homepage slides rotate every four seconds and users can pause rotation',()=>{
+ let advance,interval;
+ const button=()=>({dataset:{},classList:{toggle(){}},setAttribute(){},addEventListener(){}});
+ const nodes=new Map(['#main','#year','#inquiry-form','[data-pause-hero]','[data-hero-film]','[data-hero-media]','#hero-title','#hero-eyebrow','#hero-kicker','#hero-caption','#video-toggle'].map(selector=>[selector,button()]));
+ const context={
+  document:{hidden:false,querySelector:selector=>nodes.get(selector),querySelectorAll:()=>[],addEventListener(){}},
+  window:{addEventListener(){}},matchMedia:()=>({matches:false}),clearInterval(){},
+  setInterval(callback,ms){advance=callback;interval=ms;}
+ };
+ runInNewContext(script+`
+siteSlides=[{headline:'First',image:'/assets/hero.jpg'},{headline:'Second',image:'/assets/pool.jpg'}];startHeroCarousel();`,context);
+ assert.equal(interval,4000);
+ advance();
+ assert.equal(nodes.get('#hero-title').innerHTML,'Second');
+ nodes.get('[data-pause-hero]').dataset.paused='true';
+ advance();
+ assert.equal(nodes.get('#hero-title').innerHTML,'Second');
+ nodes.get('[data-pause-hero]').dataset.paused='false';
+ advance();
+ assert.equal(nodes.get('#hero-title').innerHTML,'First');
 });

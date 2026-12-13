@@ -15,11 +15,8 @@ const media = [
 ];
 let saved;
 try {saved = new Set(JSON.parse(localStorage.getItem('sw-saved') || '[]').filter(id => typeof id === 'string'));} catch {saved = new Set();}
-let route = '', category = 'All shoots', search = '', heroIndex = 0, toastTimer;
-const slides = [
- {title:'Create something<br><em>out here.</em>',eyebrow:'ARIZONA ROOTS. CREATIVE ENERGY.',image:'hero.jpg',video:'hero.mp4',caption:'SOUTH MOUNTAIN / ARIZONA'},
- {title:'Good people.<br><em>Great frames.</em>',eyebrow:'MODELS. PHOTOGRAPHERS. COLLABORATORS.',image:'pool.jpg',video:'pool.mp4',caption:'FROM SHOOTS & EXPERIENCES'}
-];
+let route = '', category = 'All shoots', search = '', toastTimer;
+let siteSlides;
 const arrow = '<span aria-hidden="true">↗</span>';
 let sitePartners=[],partnerTimer,partnerResize;
 function partners() {
@@ -64,7 +61,7 @@ const escapeHTML=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;'
 const asset=v=>v?.startsWith('/')?v:'assets/'+v;
 let siteSettings={headline:'Create something',accent:'out here.',intro:'Bring your camera. Bring your ideas. Find your people in the Southwest.',communityTitle:'Less scrolling.',communityAccent:'More creating.',communityCopy:'A place for models and photographers to meet, make work, and build something together.',contactEmail:'southwestshoot@gmail.com'};
 let priceRole=null,sitePaymentsEnabled=false,sitePaymentsTestMode=false,siteMaintenance=false,partnerColumns=null;
-async function loadPublic(){const data=await api('/api/public');events=data.events;priceRole=data.priceRole;sitePaymentsEnabled=data.paymentsEnabled;sitePaymentsTestMode=data.paymentsTestMode;shootServiceFee=data.serviceFeeCents;shootProcessingRate=data.processingFeeRate;sitePartners=data.partners??[];partnerColumns=data.partnerColumns;siteMaintenance=data.maintenance===true;updateMaintenanceNotice();siteSettings=data.settings;slides[0].title=escapeHTML(siteSettings.headline)+'<br><em>'+escapeHTML(siteSettings.accent)+'</em>';}
+async function loadPublic(){const data=await api('/api/public');events=data.events;priceRole=data.priceRole;sitePaymentsEnabled=data.paymentsEnabled;sitePaymentsTestMode=data.paymentsTestMode;shootServiceFee=data.serviceFeeCents;shootProcessingRate=data.processingFeeRate;sitePartners=data.partners??[];partnerColumns=data.partnerColumns;siteMaintenance=data.maintenance===true;updateMaintenanceNotice();siteSettings=data.settings;siteSlides=data.slides;}
 function updateMaintenanceNotice() {
  const notice=$('#maintenance-notice');
  if(!notice)return;
@@ -119,13 +116,36 @@ function confirmedModelCircles(event) {
   if(!model)return '<span class="confirmed-model-circle" aria-label="Private profile" role="img">•</span>';
   const name=escapeHTML(model.name);
   const image=model.avatar ? `<img src="/media/${escapeHTML(model.avatar)}" alt="" loading="lazy">` : escapeHTML(model.name.slice(0,1).toUpperCase());
-  return `<a class="confirmed-model-circle" href="#member/${escapeHTML(model.id)}" aria-label="View ${name}’s profile" data-view-creative>${image}</a>`;
+  return `<a class="confirmed-model-circle" href="#member/${escapeHTML(model.id)}" aria-label="View ${name}’s profile">${image}</a>`;
  }).join('')}</div><span>Models attending</span></div>`;
 }
-function card(e){const past=!isOpen(e);return `<article class="event-card"><div class="event-image"><button data-event="${escapeHTML(e.id)}" aria-label="View ${escapeHTML(e.title)} details"><img src="${escapeHTML(asset(e.image))}" alt="${escapeHTML(e.title)} event flyer" loading="lazy"></button><span class="tag">${past?'Past shoot · '+escapeHTML(e.year):e.availability?.remaining===0?'Shoot is full':'Accepting requests'}</span><button class="save-button" data-save="${escapeHTML(e.id)}" aria-label="${saved.has(e.id)?'Unsave':'Save'} ${escapeHTML(e.title)}" aria-pressed="${saved.has(e.id)}">${saved.has(e.id)?'♥':'♡'}</button></div><div class="event-meta"><span>${escapeHTML(e.category)}${past?' / Archive':''}</span><span>${escapeHTML(e.location||'Southwest Shoot')}</span></div><div class="shoot-date">${eventScheduleMarkup(e)}</div><h3>${escapeHTML(e.title)}</h3><div class="event-bottom">${past?'<span>Models + photographers</span>':shootAvailability(e)}<button data-event="${escapeHTML(e.id)}">${past?'View the flyer':'View shoot'} ↗</button></div>${route==='shoots'?confirmedModelCircles(e):''}</article>`;}
+const shootUrl=id=>'/shoots/'+encodeURIComponent(id);
+function card(e){const past=!isOpen(e),url=shootUrl(e.id);return `<article class="event-card"><div class="event-image"><a href="${url}" aria-label="View ${escapeHTML(e.title)} details"><img src="${escapeHTML(asset(e.image))}" alt="${escapeHTML(e.title)} event flyer" loading="lazy"></a><span class="tag">${past?'Past shoot · '+escapeHTML(e.year):e.availability?.remaining===0?'Shoot is full':'Accepting requests'}</span><button class="save-button" data-save="${escapeHTML(e.id)}" aria-label="${saved.has(e.id)?'Unsave':'Save'} ${escapeHTML(e.title)}" aria-pressed="${saved.has(e.id)}">${saved.has(e.id)?'♥':'♡'}</button></div><div class="event-meta"><span>${escapeHTML(e.category)}${past?' / Archive':''}</span><span>${escapeHTML(e.location||'Southwest Shoot')}</span></div><div class="shoot-date">${eventScheduleMarkup(e)}</div><h3><a href="${url}">${escapeHTML(e.title)}</a></h3><div class="event-bottom">${past?'<span>Models + photographers</span>':shootAvailability(e)}<a href="${url}">${past?'View the flyer':'View shoot'} ↗</a></div>${route==='shoots'?confirmedModelCircles(e):''}</article>`;}
 function cta(){return `<section class="cta-strip"><div><h2>You bring the vision.<br>We’ll find the light.</h2><p>Models, photographers, and good company. There’s room for you here.</p></div><button class="button" data-inquire>Let’s create together ${arrow}</button></section>`;}
 function community(){return `<section class="section"><div class="community"><div class="community-image"><img src="assets/studio.jpg" alt="Photography studio with an infinity wall" loading="lazy"><span>BUILT AROUND THE PEOPLE BEHIND THE WORK</span></div><div class="community-copy"><p class="eyebrow"><span class="dot"></span> THIS IS SOUTHWEST SHOOT</p><h2>${escapeHTML(siteSettings.communityTitle)}<br><em>${escapeHTML(siteSettings.communityAccent)}</em></h2><p>${escapeHTML(siteSettings.communityCopy)}</p><p>Come to create content, learn more about photography, or connect with people who share your passion. From studio sets to desert light, it starts with showing up.</p><a class="text-button" href="#members">Find your people ${arrow}</a></div></div>${partners()}</section>`;}
-function home(){return `<section class="hero" aria-label="Southwest Shoot highlights"><video class="hero-media" poster="assets/hero.jpg" src="assets/hero.mp4" muted loop playsinline preload="metadata" aria-label="South Mountain landscape"></video><div class="hero-shade"></div><div class="hero-copy"><p class="eyebrow"><span class="dot"></span><span id="hero-eyebrow">${slides[0].eyebrow}</span></p><h1 id="hero-title">${slides[0].title}</h1><p>${escapeHTML(siteSettings.intro)}</p><div class="hero-buttons"><a class="button" href="#shoots">Explore the shoots ${arrow}</a><button class="text-button" data-media="mountain"><span aria-hidden="true">▷</span> Watch the film</button></div></div><span class="hero-side">MODELS + PHOTOGRAPHERS + COMMUNITY</span><div class="hero-bottom"><span class="hero-caption" id="hero-caption">${slides[0].caption}</span><div class="hero-controls"><button class="slide-dot active" data-slide="0" aria-label="Show South Mountain" aria-pressed="true">01</button><button class="slide-dot" data-slide="1" aria-label="Show poolside" aria-pressed="false">02</button><button id="video-toggle" aria-label="Play background video">▶</button></div></div></section><div class="ticker"><span>MADE IN THE SOUTHWEST</span><b aria-hidden="true">✳</b><span>BUILT FOR THE CREATIVE COMMUNITY</span><b aria-hidden="true">✳</b><span>MAKE YOUR NEXT CONNECTION</span></div><section class="section light"><div class="section-head"><div><p class="eyebrow">GOOD LIGHT. GOOD COMPANY.</p><h2>Every shoot has a story.</h2></div><p>A look back at the shoots that brought us together. Find your inspiration for the next one.</p></div><div class="event-grid">${[...events].sort((a,b)=>Number(isOpen(b))-Number(isOpen(a))).slice(0,3).map(card).join('')}</div></section>${community()}${cta()}`;}
+function heroTitle(slide) {
+ return escapeHTML(slide.headline)+(slide.accent?`<br><em>${escapeHTML(slide.accent)}</em>`:'');
+}
+function heroMedia(slide) {
+ if(!slide?.image)return '';
+ const image=escapeHTML(asset(slide.image));
+ return slide.video
+  ? `<video class="hero-media" poster="${image}" src="${escapeHTML(asset(slide.video))}" muted loop playsinline preload="metadata" aria-hidden="true"></video>`
+  : `<img class="hero-media" src="${image}" alt="">`;
+}
+function home(){
+ const slides=siteSlides??[];
+ const slide=slides[0]??siteSettings;
+ return `<section class="hero" aria-label="Southwest Shoot highlights">
+ <div data-hero-media>${heroMedia(slide)}</div><div class="hero-shade"></div>
+ <div class="hero-copy"><p class="eyebrow" id="hero-kicker" ${slide.eyebrow?'':'hidden'}><span class="dot"></span><span id="hero-eyebrow">${escapeHTML(slide.eyebrow)}</span></p>
+ <h1 id="hero-title">${heroTitle(slide)}</h1><p>${escapeHTML(siteSettings.intro)}</p>
+ <div class="hero-buttons"><a class="button" href="#shoots">Explore the shoots ${arrow}</a><button class="text-button" data-media="mountain"><span aria-hidden="true">▷</span> Watch the film</button></div></div>
+ <span class="hero-side">MODELS + PHOTOGRAPHERS + COMMUNITY</span>
+ <div class="hero-bottom"><span class="hero-caption" id="hero-caption">${escapeHTML(slide.caption)}</span>
+  <div class="hero-controls">${slides.length>1?slides.map((item,index)=>`<button class="slide-dot ${index===0?'active':''}" data-slide="${index}" aria-label="Show ${escapeHTML(item.headline)}" aria-pressed="${index===0}">${String(index+1).padStart(2,'0')}</button>`).join(''):''}
+   <button id="video-toggle" ${slide.video?'':'hidden'} aria-label="Play background video">▶</button></div>
+ </div></section><div class="ticker"><span>MADE IN THE SOUTHWEST</span><b aria-hidden="true">✳</b><span>BUILT FOR THE CREATIVE COMMUNITY</span><b aria-hidden="true">✳</b><span>MAKE YOUR NEXT CONNECTION</span></div><section class="section light"><div class="section-head"><div><p class="eyebrow">GOOD LIGHT. GOOD COMPANY.</p><h2>Every shoot has a story.</h2></div><p>A look back at the shoots that brought us together. Find your inspiration for the next one.</p></div><div class="event-grid">${[...events].sort((a,b)=>Number(isOpen(b))-Number(isOpen(a))).slice(0,3).map(card).join('')}</div></section>${community()}${cta()}`;}
 const archivePageSize=6;
 let archivesOpen=false,archivePage=1;
 function shootEnd(event) {
@@ -177,16 +197,20 @@ function renderEvents() {
  if(route==='shoots')renderArchiveResults();
 }
 function updateCount(){$$('.saved-count').forEach(e=>e.textContent=saved.size);}
-function render(){stopStripeCheckout();const hash=location.hash.slice(1)||'home',next=hash.split('/')[0];route=['home','shoots','about','saved','login','signup','dashboard','admin','members','member','reset','forgot-password','verify-email','invoice','checkout'].includes(next)?next:'home';heroIndex=0;
+function render(){stopStripeCheckout();
+const shootPath=location.pathname?.match(/^\/shoots\/([A-Za-z0-9_-]+)\/?$/);
+const shoot=shootPath?events.find(event=>event.id===shootPath[1]):null;
+const hash=location.hash.slice(1)||(shootPath?'shoot':'home'),next=hash.split('/')[0];route=['home','shoot','shoots','about','saved','login','signup','dashboard','admin','members','member','reset','forgot-password','verify-email','invoice','checkout'].includes(next)?next:'home';
 updateAccountHeader();
 if(['login','signup','dashboard','admin','members','member','reset','forgot-password','verify-email','invoice','checkout'].includes(route)){renderAccountPage(hash);}
-else {main.innerHTML=route==='home'?home():route==='shoots'||route==='saved'?shoots(route==='saved'):`<section class="page-heading"><p class="eyebrow"><span class="dot"></span> ROOTED IN THE SOUTHWEST</p><h1>Make work.<br><em>Make connections.</em></h1><p>A creative community for people who would rather be out making something.</p></section>${community()}${cta()}`;
+else {main.innerHTML=route==='shoot'?shootPage(shoot):route==='home'?home():route==='shoots'||route==='saved'?shoots(route==='saved'):`<section class="page-heading"><p class="eyebrow"><span class="dot"></span> ROOTED IN THE SOUTHWEST</p><h1>Make work.<br><em>Make connections.</em></h1><p>A creative community for people who would rather be out making something.</p></section>${community()}${cta()}`;
+if(route==='shoot'&&shoot&&currentUser?.role==='admin')void loadAdminShootAttendees(shoot.id,$('[data-shoot-admin-roster]',main));
 if(['shoots','saved'].includes(route)){$('#event-search').value=search;renderEvents();}}
-$$('[data-route]').forEach(a=>{if(a.dataset.route===route)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');});
-$('#mobile-nav').hidden=true;$('.menu-toggle').setAttribute('aria-expanded','false');updateCount();document.title=`${{home:'Create something out here.',shoots:'The shoots',about:'Our community',saved:'Saved shoots',members:'Meet the creatives',member:'Creative profile',login:'Sign in',signup:'Join the community',dashboard:'My workspace',admin:'Admin workspace',reset:'Reset password','forgot-password':'Forgot password','verify-email':'Verify email',invoice:'Shoot request',checkout:'Checkout'}[route]} — Southwest Shoot`;
+$$('[data-route]').forEach(a=>{if(a.dataset.route===(route==='shoot'?'shoots':route))a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');});
+$('#mobile-nav').hidden=true;$('.menu-toggle').setAttribute('aria-expanded','false');updateCount();document.title=`${{home:'Create something out here.',shoot:shoot?.title||'Shoot unavailable',shoots:'The shoots',about:'Our community',saved:'Saved shoots',members:'Meet the creatives',member:'Creative profile',login:'Sign in',signup:'Join the community',dashboard:'My workspace',admin:'Admin workspace',reset:'Reset password','forgot-password':'Forgot password','verify-email':'Verify email',invoice:'Shoot request',checkout:'Checkout'}[route]} — Southwest Shoot`;
 startPartnerCarousel();
 if(route==='home'&&!matchMedia('(prefers-reduced-motion: reduce)').matches)playHero();}
-function playHero(){const v=$('.hero-media');if(!v)return;v.play().then(()=>{$('#video-toggle')?.setAttribute('aria-label','Pause background video');if($('#video-toggle'))$('#video-toggle').textContent='Ⅱ';}).catch(()=>{});}
+function playHero(){const v=$('video.hero-media');if(!v)return;v.play().then(()=>{$('#video-toggle')?.setAttribute('aria-label','Pause background video');if($('#video-toggle'))$('#video-toggle').textContent='Ⅱ';}).catch(()=>{});}
 function notify(s){clearTimeout(toastTimer);$('.toast').textContent=s;$('.toast').classList.add('show');toastTimer=setTimeout(()=>$('.toast').classList.remove('show'),2400);}
 async function loadAdminShootAttendees(eventId,holder) {
  try{
@@ -195,59 +219,77 @@ async function loadAdminShootAttendees(eventId,holder) {
   holder.innerHTML=`<p class="shoot-payment-total">Total payments <strong>${formatPrice(liveNetCents)}</strong></p>
    ${testNetCents?`<p>Stripe test payments ${formatPrice(testNetCents)}</p>`:''}
    ${[['photographer','Photographers'],['model','Models']].map(([role,label])=>`
-    <div class="shoot-admin-roster"><h4>${label} (${attendees[role].length})</h4>
+    <div class="shoot-admin-roster"><h3>${label} (${attendees[role].length})</h3>
     ${attendees[role].length?`<ul>${attendees[role].map(member=>`<li>
-     <a href="#admin/members/${encodeURIComponent(member.id)}" data-view-creative>${avatar({...member,profile:{avatar:member.avatar}})}<span>${escapeHTML(member.name)}</span></a>
+     <a href="#admin/members/${encodeURIComponent(member.id)}">${avatar({...member,profile:{avatar:member.avatar}})}<span>${escapeHTML(member.name)}</span></a>
     </li>`).join('')}</ul>`:'<p>No confirmed attendees.</p>'}</div>`).join('')}`;
  }catch(error){if(holder.isConnected)holder.textContent=error.message;}
 }
-function openMedia(item, isEvent = false) {
- if (!item) return;
- const holder = $('#media-content');
- const mediaMarkup = item.video
-  ? `<video src="${escapeHTML(asset(item.video))}" poster="${escapeHTML(asset(item.image))}" controls playsinline preload="metadata"></video>`
-  : `<img src="${escapeHTML(asset(item.image))}" alt="${escapeHTML(item.title)}">`;
- const title = `<h2 id="media-title">${escapeHTML(item.title)}</h2>`;
- if (isEvent) {
-  const open = isOpen(item);
-  const role=currentUser?.role;
-  const full=item.availability?.remaining===0;
-  const roleFull=(role==='model'&&item.availability?.modelFull)||(role==='photographer'&&item.availability?.photographerFull);
-  const admin=role==='admin';
-  const action = admin?'':!open
-   ? `<p>Past event. Dates and prices on this flyer are historical.</p><button class="button outline shoot-dialog-action" data-inquire>Ask about future shoots ${arrow}</button>`
-   : siteMaintenance?'<p class="notice">Bookings are paused during maintenance.</p>':!currentUser
-    ? `${shootRolePrices(item)}<a class="button shoot-dialog-action" href="#signup" data-view-admission>Register to Get a Spot ${arrow}</a>`
-    : `<button class="button shoot-dialog-action" data-apply="${escapeHTML(item.id)}" ${full||roleFull ? 'disabled' : ''}>${full ? 'Shoot is full' : roleFull ? `${roleLabel(role)} spots are full` : `Request a Spot ${arrow}`}</button>${shootAdmission(item)}`;
-  holder.innerHTML = `<header class="shoot-dialog-head">
-   ${title}
-   <div class="shoot-date">${eventScheduleMarkup(item)}</div>
-   ${item.location?`<p class="shoot-dialog-location">${escapeHTML(item.location)}</p>`:''}
+function shootPage(shoot) {
+ const back='<a class="shoot-back" href="/#shoots">← All shoots</a>';
+ if(!shoot)return `<section class="section shoot-page">${back}<h1>Shoot unavailable</h1><p>This shoot may have been moved or removed.</p></section>`;
+ const open=isOpen(shoot),role=currentUser?.role,admin=role==='admin';
+ const full=shoot.availability?.remaining===0;
+ const roleFull=(role==='model'&&shoot.availability?.modelFull)||(role==='photographer'&&shoot.availability?.photographerFull);
+ const action=admin?'':!open
+  ? `<p>Past event. Dates and prices on this flyer are historical.</p><button class="button outline" data-inquire>Ask about future shoots ${arrow}</button>`
+  : siteMaintenance?'<p class="notice">Bookings are paused during maintenance.</p>':!currentUser
+   ? `${shootRolePrices(shoot)}<a class="button" href="/#signup">Register to Get a Spot ${arrow}</a>`
+   : `<button class="button" data-apply="${escapeHTML(shoot.id)}" ${full||roleFull?'disabled':''}>${full?'Shoot is full':roleFull?`${roleLabel(role)} spots are full`:`Request a Spot ${arrow}`}</button>${shootAdmission(shoot)}`;
+ return `<section class="section shoot-page">
+  ${back}
+  <header class="shoot-page-head"><h1>${escapeHTML(shoot.title)}</h1>
+   <div class="shoot-date">${eventScheduleMarkup(shoot)}</div>
+   ${shoot.location?`<p>${escapeHTML(shoot.location)}</p>`:''}
   </header>
-  <div class="shoot-dialog-details">
-   <div class="shoot-dialog-flyer">${mediaMarkup}</div>
-   <div class="shoot-dialog-booking">
-    ${!admin&&!currentUser?action:''}
-    ${item.description?`<p class="shoot-dialog-description">${escapeHTML(item.description)}</p>`:''}
-    ${admin?`<section class="shoot-admin-details"><h3>Admin Event Details</h3><div data-shoot-admin-roster aria-live="polite">Loading attendees and payments…</div></section>`
-     :`${currentUser?action:''}${open?shootAvailability(item)+confirmedModelCircles(item):''}`}
+  <div class="shoot-page-details">
+   <div class="shoot-page-flyer"><img src="${escapeHTML(asset(shoot.image))}" alt="${escapeHTML(shoot.title)} flyer"></div>
+   <div class="shoot-page-booking">
+    ${action}
+    ${shoot.description?`<p class="shoot-description">${escapeHTML(shoot.description)}</p>`:''}
+    ${admin?`<section class="shoot-admin-details"><h2>Admin Event Details</h2><div data-shoot-admin-roster aria-live="polite">Loading attendees and payments…</div></section>`
+     :`${open?shootAvailability(shoot)+confirmedModelCircles(shoot):''}`}
    </div>
-  </div>`;
-  if(admin)void loadAdminShootAttendees(item.id,$('[data-shoot-admin-roster]',holder));
- } else {
-  holder.innerHTML = `${mediaMarkup}${title}<p>${escapeHTML(item.caption)}</p>`;
- }
- $('#media-dialog').showModal();
- if (item.video) $('video',holder).play().catch(()=>{});
- $('.hero-media')?.pause();
+  </div>
+ </section>`;
 }
-function inquiry(title=''){ $('#media-dialog').close();$('#inquiry').showModal();if(title)$('[name=message]').value=`Hi! I’d like to hear about upcoming ${title} shoots.`; }
-function showSlide(index){heroIndex=index;const s=slides[index],v=$('.hero-media');v.pause();v.poster=`assets/${s.image}`;v.src=`assets/${s.video}`;v.setAttribute('aria-label',s.caption);$('#hero-title').innerHTML=s.title;$('#hero-eyebrow').textContent=s.eyebrow;$('#hero-caption').textContent=s.caption;$$('[data-slide]').forEach(b=>{b.classList.toggle('active',Number(b.dataset.slide)===index);b.setAttribute('aria-pressed',String(Number(b.dataset.slide)===index));});$('#video-toggle').textContent='▶';$('#video-toggle').setAttribute('aria-label','Play background video');if(!matchMedia('(prefers-reduced-motion: reduce)').matches)playHero();}
-document.addEventListener('click',e=>{if(e.target.closest('[data-view-admission],[data-view-creative]')&&$('#media-dialog').open)$('#media-dialog').close();const b=e.target.closest('button');if(!b)return;
+function openMedia(item) {
+ if(!item)return;
+ const holder=$('#media-content');
+ const image=escapeHTML(asset(item.image));
+ const mediaMarkup=item.video
+  ? `<video src="${escapeHTML(asset(item.video))}" poster="${image}" controls playsinline preload="metadata"></video>`
+  : `<img src="${image}" alt="${escapeHTML(item.title)}">`;
+ holder.innerHTML=`${mediaMarkup}<h2 id="media-title">${escapeHTML(item.title)}</h2><p>${escapeHTML(item.caption)}</p>`;
+ $('#media-dialog').showModal();
+ if(item.video)$('video',holder).play().catch(()=>{});
+ $('video.hero-media')?.pause();
+}
+function showSlide(index) {
+ const slide=siteSlides?.[index];
+ if(!slide)return;
+ $('[data-hero-media]').innerHTML=heroMedia(slide);
+ $('#hero-title').innerHTML=heroTitle(slide);
+ $('#hero-eyebrow').textContent=slide.eyebrow;
+ $('#hero-kicker').hidden=!slide.eyebrow;
+ $('#hero-caption').textContent=slide.caption;
+ $$('[data-slide]').forEach(button=>{
+  const selected=Number(button.dataset.slide)===index;
+  button.classList.toggle('active',selected);
+  button.setAttribute('aria-pressed',String(selected));
+ });
+ const toggle=$('#video-toggle');
+ toggle.hidden=!slide.video;
+ toggle.textContent='▶';
+ toggle.setAttribute('aria-label','Play background video');
+ if(slide.video&&!matchMedia('(prefers-reduced-motion: reduce)').matches)playHero();
+}
+document.addEventListener('click',e=>{
+ if(e.target.closest('.skip')){e.preventDefault();main.focus();main.scrollIntoView();return;}
+ const b=e.target.closest('button');if(!b)return;
  if(b.matches('[data-inquire]')){inquiry();return;}
  if(b.matches('[data-close]')){b.closest('dialog').close();return;}
  if(b.matches('[data-save]')){const id=b.dataset.save;saved.has(id)?saved.delete(id):saved.add(id);try{localStorage.setItem('sw-saved',JSON.stringify([...saved]));}catch{notify('Browser storage unavailable. Saved for this visit.');}updateCount();if(route==='saved')renderEvents();else $$(`[data-save="${id}"]`).forEach(el=>{el.textContent=saved.has(id)?'♥':'♡';el.setAttribute('aria-pressed',String(saved.has(id)));el.setAttribute('aria-label',`${saved.has(id)?'Unsave':'Save'} ${events.find(x=>x.id===id).title}`);});notify(saved.has(id)?'Added to your saved shoots':'Removed from saved shoots');}
- if(b.matches('[data-event]'))openMedia(events.find(x=>x.id===b.dataset.event),true);
  if(b.matches('[data-media]'))openMedia(media.find(x=>x.id===b.dataset.media));
  if(b.matches('[data-partner-slide]'))movePartnerCarousel($('[data-partner-track]',b.closest('.partner-carousel')),Number(b.dataset.partnerSlide));
  if(b.matches('[data-partner-pause]')){
@@ -267,7 +309,7 @@ document.addEventListener('click',e=>{if(e.target.closest('[data-view-admission]
  }
  if(b.matches('[data-category]')){archivePage=1;category=b.dataset.category;$$('[data-category]').forEach(el=>{el.classList.toggle('active',el===b);el.setAttribute('aria-pressed',String(el===b));});renderEvents();}
  if(b.matches('[data-slide]'))showSlide(Number(b.dataset.slide));
- if(b.id==='video-toggle'){const v=$('.hero-media');if(v.paused)playHero();else{v.pause();b.textContent='▶';b.setAttribute('aria-label','Play background video');}}
+ if(b.id==='video-toggle'){const v=$('video.hero-media');if(!v)return;if(v.paused)playHero();else{v.pause();b.textContent='▶';b.setAttribute('aria-label','Play background video');}}
  if(b.matches('.menu-toggle')){const open=$('#mobile-nav').hidden;$('#mobile-nav').hidden=!open;b.setAttribute('aria-expanded',String(open));}
 });
 document.addEventListener('input',e=>{if(e.target.id==='event-search'){archivePage=1;search=e.target.value;renderEvents();}});

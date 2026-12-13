@@ -60,3 +60,21 @@ test('partner logos rotate every four seconds and advance by the visible width',
  timer();assert.equal(lastScroll,0);
  pause.dataset.paused='true';timer();assert.equal(lastScroll,0);
 });
+
+test('shoot cards link to shareable full pages with guest pricing and registration',()=>{
+ const node={addEventListener(){}};
+ const context={
+  document:{querySelector:()=>node,querySelectorAll:()=>[],addEventListener(){}},
+  window:{addEventListener(){}},currentUser:null,admissionPrice:()=>5000,formatPrice:()=>'$50.00'
+ };
+ const {card,shootPage}=runInNewContext(script+'\n({card,shootPage})',context);
+ const event={id:'desert',title:'Desert shoot',description:'Meet at the studio',location:'Phoenix',status:'published',startsAt:'2099-05-01',image:'/assets/hero.jpg',modelPriceCents:5000,photographerPriceCents:5000,availability:{remaining:4}};
+ assert.match(card(event),/href="\/shoots\/desert"/);
+ assert.doesNotMatch(card(event),/data-event=/);
+ const details=shootPage(event);
+ assert.match(details,/<h1>Desert shoot<\/h1>/);
+ assert.match(details,/Meet at the studio/);
+ assert.match(details,/Register to Get a Spot/);
+ assert.doesNotMatch(details,/<dialog/);
+ assert.match(shootPage(null),/Shoot unavailable/);
+});

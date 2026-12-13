@@ -319,7 +319,7 @@ function requestRows(requests) {
  return `<section class="work-panel"><h2>My shoot requests</h2>${ledgerTable('My shoot requests',['Shoot date','Event','Booking','Payment','Actions'],rows)}</section>`;
 }
 function adminUserLink(id,role,name) {
- if(!id)return esc(name);
+ if(!id||id.startsWith('deleted-'))return esc(name);
  const url=role==='admin'?'#admin/security':'#admin/members/'+encodeURIComponent(id);
  return `<a href="${url}">${esc(name)}</a>`;
 }
@@ -332,7 +332,7 @@ function adminPagination(label,page,pages,pageLink) {
 }
 const mediaPageLink=(page,owner)=>`#admin/media/${page}${owner?'/'+encodeURIComponent(owner):''}`;
 function adminMedia({media,owners,ownerId,page,pages,total}) {
- const purposes={profile:'Member photo',event:'Shoot flyer',partner:'Partner logo'};
+ const purposes={profile:'Member photo',event:'Shoot flyer',partner:'Partner logo',slide:'Homepage slide'};
  return `<section class="work-panel admin-media"><h2>Media library</h2>
   <div class="admin-media-toolbar">
    <label>Uploaded by <select data-media-owner><option value="">All users</option>
@@ -404,9 +404,8 @@ function adminPayments(data) {
   <thead><tr><th scope="col">Date</th><th scope="col">Event</th><th scope="col">User</th><th scope="col">Status</th><th scope="col">Stripe</th><th scope="col">Actions</th></tr></thead>
   <tbody>${data.transactions.map(payment=>{
    const stripeLink=payment.payment_intent?'https://dashboard.stripe.com/'+(payment.live_mode?'':'test/')+'payments/'+encodeURIComponent(payment.payment_intent):'';
-   const userLink=payment.user_role==='admin'?'#admin/security':'#admin/members/'+encodeURIComponent(payment.user_id);
    return `<tr><td>${ledgerDate(payment.created)}</td><td>${esc(payment.eventTitle)}</td>
-    <td><a href="${userLink}">${esc(payment.name)}</a></td>
+    <td>${adminUserLink(payment.user_id,payment.user_role,payment.name)}</td>
     <td>${esc(adminPaymentStatus(payment))} · ${formatPrice(payment.amount_cents)}${payment.live_mode?'':' · Test'}</td>
     <td>${stripeLink?`<a href="${stripeLink}" target="_blank" rel="noopener noreferrer">Open in Stripe ↗</a>`:'—'}</td><td>${adminPaymentActions(payment,data.liveMode)}</td></tr>`;
   }).join('')}</tbody></table></div>`:''}
@@ -423,7 +422,7 @@ const adminPageIntro={
  shoots:'Create and publish shoots, set prices and capacity, and manage past events.',
  requests:'See who is attending each shoot and review older manual requests. Paid reservations confirm automatically after Stripe verifies payment. Pending checkouts hold a spot until they expire or are cancelled.',
  payments:'Review event transactions, check Stripe status, and cancel or refund eligible payments.',
- website:'Update the site’s public content, contact details, and partner carousel.',
+ website:'Manage homepage slides, site copy, contact details, and the partner carousel.',
  media:'Browse uploaded member photos, event flyers, and partner icons.',
  settings:'Turn maintenance mode on or off and edit the emails Southwest Shoot sends.',
  activity:'Review recent changes to members, shoots, payments, and site settings.',
@@ -518,8 +517,11 @@ function adminMembers(members) {
    <p class="muted">Joined ${esc(joined.format(new Date(user.created)))} · ${user.emailVerified?'Email verified':'Email verification pending'}</p>
    <div data-member-fields></div>
    <div class="portfolio-grid">${(user.profile.portfolio||[]).map(ref=>`<img src="/media/${esc(ref)}" alt="Member portfolio image" loading="lazy">`).join('')}</div>
-   <label>Account status<select data-member-status="${esc(user.id)}">${memberStatusOptions(user.status)}</select></label>
-   <button class="quiet-button" data-reset-user="${esc(user.id)}">Create password reset link</button>
+   <label class="account-status-label">Account status<select data-member-status="${esc(user.id)}">${memberStatusOptions(user.status)}</select></label>
+   <div class="form-actions member-account-actions">
+    <button class="quiet-button" data-reset-user="${esc(user.id)}">Create password reset link</button>
+    <button class="quiet-button danger" data-delete-member="${esc(user.id)}">Delete member</button>
+   </div>
    <div class="reset-result" id="reset-${esc(user.id)}"></div>
   </div>
  </details>`).join('')}`:'<div class="empty"><h2>No member accounts yet</h2><a class="button" href="#signup">View signup ↗</a></div>'}</section>`;
@@ -654,7 +656,55 @@ function adminMaintenance(enabled) {
   </form>
  </section>`;
 }
-function adminWebsite(s){return `<section class="work-panel"><p class="eyebrow">MAKE IT YOURS</p><h2>Website content.</h2><p class="panel-intro">Update your home screen and community introduction. Text is saved as plain text; the original logo, orange palette, and videos stay in place.</p><form class="platform-form" data-form="settings"><div class="form-grid">${field('Home headline','headline',s.headline,'text','maxlength="80" required')}${field('Home accent line','accent',s.accent,'text','maxlength="80" required')}</div>${area('Home introduction','intro',s.intro,'maxlength="500"')}<div class="form-grid">${field('Community heading','communityTitle',s.communityTitle,'text','maxlength="80" required')}${field('Community accent line','communityAccent',s.communityAccent,'text','maxlength="80"')}</div>${area('Community introduction','communityCopy',s.communityCopy,'maxlength="2000"')}${field('Public contact email','contactEmail',s.contactEmail,'email','required')}${formMessage}<button class="button" type="submit">Save website content ↗</button></form></section>`;}
+let slideMediaChoices;
+function slideOptionList(choices,selected) {
+ return Object.entries(choices).map(([url,label])=>`<option value="${esc(url)}"${url===selected?' selected':''}>${esc(label)}</option>`).join('');
+}
+function slideRow(slide={},index=0,list=[slide]) {
+ const choices={...slideMediaChoices.images};
+ if(slide.image?.startsWith('/media/'))choices[slide.image]='Uploaded image';
+ return `<fieldset class="slide-edit-row" data-slide-row>
+  <legend>Slide ${index+1}</legend>
+  <div class="slide-edit-media">
+   <div class="slide-edit-preview">${slide.image?`<img src="${esc(asset(slide.image))}" alt="">`:'<span>No preview</span>'}</div>
+   <div class="slide-edit-actions">
+    <button type="button" class="quiet-button" data-move-slide="up" ${index===0?'disabled':''}>Move up</button>
+    <button type="button" class="quiet-button" data-move-slide="down" ${index===list.length-1?'disabled':''}>Move down</button>
+    <button type="button" class="quiet-button danger" data-remove-slide>Delete slide</button>
+   </div>
+  </div>
+  <div class="form-grid">
+   ${field('Headline','slideHeadline',slide.headline,'text','required maxlength="80"')}
+   ${field('Accent line','slideAccent',slide.accent,'text','maxlength="80"')}
+   ${field('Text above headline','slideEyebrow',slide.eyebrow,'text','maxlength="100"')}
+   ${field('Caption','slideCaption',slide.caption,'text','maxlength="120"')}
+   <label>Background image<select name="slideImage" required><option value="">Choose an image</option>${slideOptionList(choices,slide.image)}</select></label>
+   <label>Background video<select name="slideVideo"><option value="">None</option>${slideOptionList(slideMediaChoices.videos,slide.video)}</select></label>
+  </div>
+  <label class="upload-label">Upload background image<input type="file" accept="image/jpeg,image/png,image/webp" data-upload="slide"></label>
+  <p class="form-message" data-slide-upload-status role="status"></p>
+ </fieldset>`;
+}
+function updateSlideOrder(rows) {
+ const items=$$('[data-slide-row]',rows);
+ items.forEach((row,index)=>{
+  $('legend',row).textContent='Slide '+(index+1);
+  $('[data-move-slide="up"]',row).disabled=index===0;
+  $('[data-move-slide="down"]',row).disabled=index===items.length-1;
+ });
+}
+function adminSlides({slides,images,videos}) {
+ slideMediaChoices={images,videos};
+ return `<section class="work-panel"><h2>Homepage slides</h2>
+  <p class="panel-intro">The first slide opens on the homepage. Save to publish the order and apply additions or deletions.</p>
+  <form class="platform-form" data-form="slides">
+   <div data-slide-rows>${slides.map(slideRow).join('')}</div>
+   ${formMessage}<div class="form-actions"><button class="button" type="submit">Save slides</button>
+    <button class="quiet-button" type="button" data-add-slide>Add slide</button></div>
+  </form>
+ </section>`;
+}
+function adminWebsite(s){return `<section class="work-panel"><p class="eyebrow">MAKE IT YOURS</p><h2>Website content.</h2><p class="panel-intro">Edit the homepage introduction, community section, and public contact email.</p><form class="platform-form" data-form="settings">${area('Home introduction','intro',s.intro,'maxlength="500"')}<div class="form-grid">${field('Community heading','communityTitle',s.communityTitle,'text','maxlength="80" required')}${field('Community accent line','communityAccent',s.communityAccent,'text','maxlength="80"')}</div>${area('Community introduction','communityCopy',s.communityCopy,'maxlength="2000"')}${field('Public contact email','contactEmail',s.contactEmail,'email','required')}${formMessage}<button class="button" type="submit">Save website content ↗</button></form></section>`;}
 function adminActivity({activity,page,pages}) {
  const rows=activity.map(entry=>`<tr>
   <td>${transactionTime(entry.created)}</td>
@@ -741,8 +791,8 @@ async function renderAccountPage(hash){const version=++accountPageVersion;const 
   if(currentUser.role!=='admin'){show(page('Admin access <em>only.</em>','WORKSPACE ACCESS',`<section class="section"><p>Your member account cannot manage the website.</p><a class="button" href="#dashboard">Open my workspace ↗</a></section>`));return;}
   if(sub==='security'){show(page('Behind the <em>scenes.</em>','SOUTHWEST SHOOT ADMIN',workspaceShell('security',passwordForm()+await verificationPanel(),true)));return;}
   if(sub==='website'){
-   const {partners,columns}=await api('/api/admin/partners');
-   show(page('Behind the <em>scenes.</em>','SOUTHWEST SHOOT ADMIN',workspaceShell('website',adminWebsite(siteSettings)+adminPartners(partners,columns),true)));
+   const [{partners,columns},slides]=await Promise.all([api('/api/admin/partners'),api('/api/admin/slides')]);
+   show(page('Behind the <em>scenes.</em>','SOUTHWEST SHOOT ADMIN',workspaceShell('website',adminSlides(slides)+adminWebsite(siteSettings)+adminPartners(partners,columns),true)));
    return;
   }
   if(sub==='members'){
@@ -787,6 +837,7 @@ function profilePayload() {
 async function bookShoot(eventId) {
  const result=await api('/api/requests','POST',{eventId,prepareOnly:true});
  const hash=(result.status==='approved'?'invoice/':'checkout/')+encodeURIComponent(result.requestId);
+ if(route==='shoot'){location.assign('/#'+hash);return;}
  if(location.hash.slice(1)===hash)await renderAccountPage(hash);else location.hash=hash;
  if(result.status==='approved')notify('Your spot is confirmed.');
 }
@@ -863,6 +914,15 @@ document.addEventListener('submit',e=>{const form=e.target;if(!form.matches('[da
   const editor=document.getElementById('email-template-'+form.dataset.id);
   if(editor){editor.open=true;$('summary',editor).focus();}
   notify('Email template saved.');
+ }
+ if(kind==='slides'){
+  if($('input[data-upload="slide"]:disabled',form))throw new Error('Wait for the image to finish uploading.');
+  const slides=$$('[data-slide-row]',form).map(row=>Object.fromEntries(['headline','accent','eyebrow','caption','image','video']
+   .map(key=>[key,$('[name=slide'+key[0].toUpperCase()+key.slice(1)+']',row).value])));
+  await api('/api/admin/slides','PATCH',{slides});
+  await loadPublic();
+  $('.form-message',form).textContent='Homepage slides saved.';
+  notify('Homepage slides saved.');
  }
  if(kind==='partners'){
   if($('input[data-upload="partner"]:disabled',form))throw new Error('Wait for the icon to finish uploading.');
@@ -946,6 +1006,39 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)r
  if(b.matches('[data-request-decision]'))accountAction(b,async()=>{await api('/api/admin/requests/'+b.dataset.requestDecision,'PATCH',{status:b.dataset.status});await loadPublic();await renderAccountPage(location.hash.slice(1));notify('Attendance request updated.');});
  if(b.matches('[data-withdraw]'))accountAction(b,async()=>{await api('/api/requests/'+b.dataset.withdraw,'PATCH',{});await loadPublic();await renderAccountPage(location.hash.slice(1));notify('Request withdrawn.');});
  if(b.matches('[data-reset-user]'))accountAction(b,async()=>{const d=await api('/api/admin/reset/'+b.dataset.resetUser,'POST',{}),container=$('#reset-'+b.dataset.resetUser);container.innerHTML=`<p class="help-copy">Send this private link directly to the member. It expires in 60 minutes and works once. No email has been sent.</p><label>Private reset link<input readonly value="${esc(location.origin+'/'+d.path)}"></label>`;});
+ if(b.matches('[data-delete-member]')){
+  const member=adminMemberRecords.get(b.dataset.deleteMember);
+  if(member&&window.confirm(`Permanently delete ${member.name} and all their uploaded files? Any payment history will be kept without their account details.`)){
+   accountAction(b,async()=>{
+    await api('/api/admin/members/'+encodeURIComponent(member.id),'DELETE');
+    await loadPublic();
+    if(location.hash==='#admin/members')await renderAccountPage('admin/members');
+    else location.hash='admin/members';
+    notify('Member and uploads deleted.');
+   });
+  }
+ }
+ if(b.matches('[data-add-slide]')){
+  const rows=$('[data-slide-rows]',b.closest('form'));
+  if(rows.children.length>=12){notify('You can add up to 12 homepage slides.');return;}
+  rows.insertAdjacentHTML('beforeend',slideRow());
+  updateSlideOrder(rows);
+  $('[name=slideHeadline]',rows.lastElementChild).focus();
+ }
+ if(b.matches('[data-move-slide]')){
+  const row=b.closest('[data-slide-row]'),rows=row.parentElement;
+  if(b.dataset.moveSlide==='up')row.previousElementSibling?.before(row);
+  else row.nextElementSibling?.after(row);
+  updateSlideOrder(rows);
+  (b.disabled?$('button[data-move-slide]:not(:disabled)',row):b)?.focus();
+ }
+ if(b.matches('[data-remove-slide]')){
+  const row=b.closest('[data-slide-row]'),rows=row.parentElement,form=b.closest('form');
+  if($('input[data-upload="slide"]:disabled',row)){notify('Wait for the image to finish uploading.');return;}
+  row.remove();
+  updateSlideOrder(rows);
+  $('[data-add-slide]',form).focus();
+ }
  if(b.matches('[data-add-partner]')){
   const rows=$('[data-partner-rows]',b.closest('form'));
   if(rows.children.length>=24){notify('You can add up to 24 partner icons.');return;}
@@ -983,9 +1076,9 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)r
  if(b.matches('[data-remove-avatar],[data-remove-portfolio]'))accountAction(b,async()=>{const p=profilePayload();if(b.hasAttribute('data-remove-avatar'))p.avatar='';else p.portfolio=(p.portfolio||[]).filter(ref=>ref!==b.dataset.removePortfolio);currentUser=(await api('/api/profile','PATCH',p)).user;await renderAccountPage(location.hash.slice(1));notify('Image removed from your profile.');});
  if(b.matches('[data-member-role]')){directoryRole=b.dataset.memberRole;$$('[data-member-role]').forEach(el=>{el.classList.toggle('active',el===b);el.setAttribute('aria-pressed',String(el===b));});filterMembers();}
  if(b.matches('[data-apply]')){
-  if(!currentUser){$('#media-dialog').close();location.hash='login';notify('Sign in or create an account to request a spot.');return;}
+  if(!currentUser){location.assign('/#login');notify('Sign in or create an account to request a spot.');return;}
   if(currentUser.status!=='approved'||currentUser.role==='admin'){notify(currentUser.role==='admin'?'Manage attendance from your admin workspace.':'Your account needs admin approval first.');return;}
-  accountAction(b,async()=>{await bookShoot(b.dataset.apply);$('#media-dialog').close();});
+  accountAction(b,()=>bookShoot(b.dataset.apply));
  }
 });
 document.addEventListener('toggle',e=>{
@@ -1024,6 +1117,10 @@ const imageDataUrl=blob=>new Promise((resolve,reject)=>{
 let profileUploadInProgress=false;
 document.addEventListener('change',async e=>{
  const input=e.target;
+ if(input.matches('[name=slideImage]')){
+  $('.slide-edit-preview',input.closest('[data-slide-row]')).innerHTML=input.value?`<img src="${esc(asset(input.value))}" alt="">`:'<span>No preview</span>';
+  return;
+ }
  if(input.matches('[data-media-owner]')){
   location.hash=mediaPageLink(1,input.value);
   return;
@@ -1041,10 +1138,10 @@ document.addEventListener('change',async e=>{
  if(input.matches('#admin-member-role,#admin-member-status'))filterAdminMembers();
  if(input.matches('[data-member-status]')){input.disabled=true;try{await api('/api/admin/users/'+input.dataset.memberStatus,'PATCH',{status:input.value});await renderAccountPage(location.hash.slice(1));notify('Member status updated.');}catch(err){notify(err.message);input.disabled=false;}}
  if(!input.matches('[data-upload]')||!input.files?.length)return;
- const purpose=input.dataset.upload,eventFlyer=purpose==='event',partner=purpose==='partner';
- const profileUpload=!eventFlyer&&!partner,partnerItem=partner?input.closest('[data-partner-row]'):null;
+ const purpose=input.dataset.upload,eventFlyer=purpose==='event',partner=purpose==='partner',slide=purpose==='slide';
+ const profileUpload=!eventFlyer&&!partner&&!slide,slideItem=slide?input.closest('[data-slide-row]'):null,partnerItem=partner?input.closest('[data-partner-row]'):null;
  if(profileUpload&&profileUploadInProgress){input.value='';notify('Finish the current photo first.');return;}
- const status=partner?$('[data-partner-upload-status]',partnerItem):$(eventFlyer?'#event-upload-status':'#upload-status');
+ const status=slide?$('[data-slide-upload-status]',slideItem):partner?$('[data-partner-upload-status]',partnerItem):$(eventFlyer?'#event-upload-status':'#upload-status');
  input.disabled=true;
  if(profileUpload)profileUploadInProgress=true;
  if(status)status.textContent='';
@@ -1060,6 +1157,13 @@ document.addEventListener('change',async e=>{
    const option=new Option('Uploaded event flyer',upload.url,true,true);
    $('#event-image').add(option);
    if(status)status.textContent='Flyer uploaded. Save the shoot to use it.';
+   return;
+  }
+  if(slide){
+   const select=$('[name=slideImage]',slideItem);
+   select.add(new Option('Uploaded image',upload.url,true,true));
+   $('.slide-edit-preview',slideItem).innerHTML=`<img src="${esc(upload.url)}" alt="">`;
+   if(status)status.textContent='Image uploaded. Save slides to publish it.';
    return;
   }
   if(partner){

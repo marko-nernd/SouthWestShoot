@@ -43,6 +43,11 @@ export async function createApp(options = {}) {
    res.redirect(302,'/#dashboard/payments');
    return;
   }
+  if (/^\/shoots\/[A-Za-z0-9_-]{1,100}\/?$/.test(url.pathname)) {
+   res.set('Cache-Control','no-cache');
+   res.sendFile(path.join(publicDirectory,'index.html'));
+   return;
+  }
   const workspace = workspaceRoutes.get(url.pathname.replace(/^\//, '').replace(/\/$/, ''));
   if (workspace) {
    res.redirect(307, '/#' + workspace);

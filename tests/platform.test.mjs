@@ -311,7 +311,7 @@ test('admin template changes are private, render tokens safely, and can restore 
  const route='/api/admin/email-templates',signupRoute=route+'/signupConfirmation';
  assert.equal((await call(route)).status,401);
  const {data}=await call(route,'GET',undefined,admin);
- assert.equal(data.templates.length,8);
+ assert.equal(data.templates.length,9);
  assert.ok(data.templates.some(template=>template.id==='eventInvoice'&&template.tokens.includes('amount')));
  const custom={subject:'Welcome, {name}',heading:'Application received',body:'Hi {name},\n\nYour application is in review.',action:'Open workspace'};
  assert.equal((await call(signupRoute,'PATCH',{...custom,body:'Hi {password}'},admin)).status,400);

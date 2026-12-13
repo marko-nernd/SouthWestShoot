@@ -198,15 +198,19 @@ function openMedia(item, isEvent = false) {
   const action = open
    ? `<button class="button shoot-dialog-action" data-apply="${escapeHTML(item.id)}" ${full||roleFull ? 'disabled' : ''}>${full ? 'Shoot is full' : roleFull ? `${roleLabel(role)} spots are full` : `Request a Spot ${arrow}`}</button>`
    : `<button class="button outline shoot-dialog-action" data-inquire>Ask about future shoots ${arrow}</button>`;
-  holder.innerHTML = `<div class="shoot-dialog-head">
-   <div>${title}<div class="shoot-date">${eventScheduleMarkup(item)}</div>${item.location ? `<p>${escapeHTML(item.location)}</p>` : ''}</div>
-   ${action}
-  </div>
+  holder.innerHTML = `<header class="shoot-dialog-head">
+   ${title}
+   <div class="shoot-date">${eventScheduleMarkup(item)}</div>
+   ${item.location?`<p class="shoot-dialog-location">${escapeHTML(item.location)}</p>`:''}
+   ${item.description?`<p class="shoot-dialog-description">${escapeHTML(item.description)}</p>`:''}
+  </header>
   <div class="shoot-dialog-details">
-   <p>${escapeHTML(item.description)}</p>
-   ${open ? `${shootAvailability(item)}<p>Approved members can book instantly. Paid spots are confirmed after checkout.</p>
-   ${shootAdmission(item)}${confirmedModelCircles(item)}` : '<p>Past event. Dates and prices on this flyer are historical.</p>'}
-  </div>${mediaMarkup}`;
+   <div class="shoot-dialog-flyer">${mediaMarkup}</div>
+   <div class="shoot-dialog-booking">
+    ${action}
+    ${open?`${shootAdmission(item)}${shootAvailability(item)}${confirmedModelCircles(item)}`:'<p>Past event. Dates and prices on this flyer are historical.</p>'}
+   </div>
+  </div>`;
  } else {
   holder.innerHTML = `${mediaMarkup}${title}<p>${escapeHTML(item.caption)}</p>`;
  }

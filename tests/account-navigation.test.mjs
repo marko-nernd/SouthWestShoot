@@ -96,9 +96,9 @@ test('members can open Payments and see transaction details and the invoice QR',
  await runInNewContext(script+'\ncurrentUser=member;renderAccountPage("dashboard/payments")',context);
  assert.match(main.innerHTML,/href="#dashboard\/payments" aria-current="page"/);
  assert.match(main.innerHTML,/Desert shoot/);
- assert.match(main.innerHTML,/Phoenix, AZ/);
- assert.match(main.innerHTML,/March 13, 10 AM AZ/);
- assert.match(main.innerHTML,/\$1\.00 USD/);
+ assert.match(main.innerHTML,/<table class="admin-payment-table">/);
+ assert.match(main.innerHTML,/\$1\.00/);
+ assert.match(main.innerHTML,/View QR/);
  assert.match(main.innerHTML,/Stripe test/);
  assert.match(main.innerHTML,/src="\/api\/my-requests\/booking-fixture\/qr"/);
  assert.match(main.innerHTML,/href="#invoice\/booking-fixture"/);
@@ -189,10 +189,26 @@ test('admin payment actions show the exact refund and require confirmation in a 
   document:{addEventListener(){}},escapeHTML:String,formatPrice:cents=>'$'+(cents/100).toFixed(2),
   paid:{request_id:'test',attempt:2,eventTitle:'Photo shoot',name:'Model',amount_cents:5375,refunded_cents:100,live_mode:0,status:'paid',payment_intent:'pi_test'}
  };
- const result=runInNewContext(source+'\n[adminPaymentActions(paid,0),paymentActionDialog(paid,"refund")]',context);
+ const result=runInNewContext(source+'\n[adminPaymentActions(paid,0),paymentActionDialog(paid,"refund"),adminPaymentActions({...paid,refunded_cents:paid.amount_cents},0)]',context);
  assert.match(result[0],/<option value="refund">Refund payment<\/option>/);
  assert.doesNotMatch(result[0],/<option value="cancel">/);
  assert.match(result[1],/Refund <strong>\$52\.75<\/strong>/);
  assert.match(result[1],/Go back/);
  assert.match(result[1],/Confirm refund/);
+ assert.match(result[2],/class="refunded-action" disabled/);
+ assert.match(result[2],/<option value="">Refunded<\/option>/);
+});
+
+test('member shoot requests retain payment and status actions in compact rows',()=>{
+ const source=readFileSync(new URL('../public/account.js',import.meta.url),'utf8');
+ const html=runInNewContext(source+'\nrequestRows([request])',{
+  document:{addEventListener(){}},escapeHTML:String,formatPrice:cents=>'$'+(cents/100).toFixed(2),
+  request:{id:'held-model',automatic:true,status:'pending',paymentsEnabled:true,admissionCents:5000,
+   event:{title:'Desert shoot',status:'published',startsAt:'2099-03-13T17:00:00Z'},
+   payment:{status:'pending',amount_cents:5375,refunded_cents:0}}
+ });
+ assert.match(html,/<table class="admin-payment-table">/);
+ assert.match(html,/Desert shoot/);
+ assert.match(html,/href="#checkout\/held-model">Pay \$53\.75/);
+ assert.match(html,/href="#invoice\/held-model">View status/);
 });

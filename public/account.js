@@ -127,18 +127,32 @@ function transactionDetails(request) {
   ${invoiceQr(request)}
  </div>`;
 }
+const ledgerDateFormat=new Intl.DateTimeFormat('en-US',{month:'numeric',day:'numeric',year:'numeric',timeZone:'America/Phoenix'});
+function ledgerDate(value) {
+ const date=new Date(value);
+ return value&&Number.isFinite(date.getTime())?`<time datetime="${date.toISOString()}">${ledgerDateFormat.format(date)}</time>`:'—';
+}
+function ledgerTable(label,columns,rows) {
+ return `<div class="admin-payment-scroll" tabindex="0" role="region" aria-label="${esc(label)}">
+  <table class="admin-payment-table"><thead><tr>${columns.map(column=>`<th scope="col">${esc(column)}</th>`).join('')}</tr></thead>
+  <tbody>${rows}</tbody></table>
+ </div>`;
+}
 function memberPayments(requests) {
  const transactions=requests.filter(request=>request.payment).sort((a,b)=>Date.parse(b.payment.created)-Date.parse(a.payment.created));
  return `<section class="work-panel"><h2>Payments &amp; transactions</h2>
   ${currentUser.id?.startsWith('model-qa-')&&sitePaymentsTestMode?'<button type="button" class="quiet-button" data-repeat-model-test>Run another model test</button>':''}
-  ${transactions.length?`<div class="transaction-list">${transactions.map(request=>{
-   const {event,payment}=request;
-   return `<details class="transaction" ${payment.status==='paid'?'open':''}>
-    <summary><span><span class="eyebrow">${esc(event.category||'Shoot')}${Number(payment.live_mode)===0?' · Stripe test':''}</span><strong>${esc(event.title)}</strong></span>
-    <span><strong>${formatPrice(payment.amount_cents)}</strong><small>${esc(paymentLabel(payment))}</small></span></summary>
-    <div class="transaction-body">${transactionDetails(request)}<a class="text-button" href="#invoice/${esc(request.id)}">Open invoice ↗</a></div>
-   </details>`;
-  }).join('')}</div>`:'<div class="empty"><h3>No transactions yet</h3><p>Payments for your shoots will appear here.</p><a href="#shoots" class="button">Explore shoots ↗</a></div>'}
+  ${transactions.length?ledgerTable('My payment transactions',['Date','Event','Amount','Status','Actions'],transactions.map(request=>{
+   const {event,payment}=request, receiptId='receipt-'+esc(request.id);
+   return `<tr><td>${ledgerDate(payment.created)}</td><td>${esc(event.title)}</td><td>${formatPrice(payment.amount_cents)}</td>
+    <td>${esc(paymentLabel(payment))}${Number(payment.live_mode)===0?' · Stripe test':''}</td>
+    <td><div class="ledger-actions">
+     ${payment.status==='paid'?'':requestPayment(request)}
+     <a href="#invoice/${encodeURIComponent(request.id)}">Open invoice ↗</a>
+     ${request.invoiceQr?`<button type="button" data-view-receipt aria-expanded="false" aria-controls="${receiptId}">View QR</button>`:''}
+    </div></td></tr>
+    ${request.invoiceQr?`<tr id="${receiptId}" class="ledger-receipt" hidden><td colspan="5">${invoiceQr(request)}</td></tr>`:''}`;
+  }).join('')):'<div class="empty"><h3>No transactions yet</h3><p>Payments for your shoots will appear here.</p><a href="#shoots" class="button">Explore shoots ↗</a></div>'}
  </section>`;
 }
 let stripeScript,activeStripeCheckout;
@@ -264,6 +278,7 @@ function requestStatusPage(request) {
  const testMode=payment?Number(payment.live_mode)===0:request.paymentsTestMode;
  return page(title,'SOUTHWEST SHOOT',`<section class="account-narrow work-panel">
   <h2>${esc(event.title)}</h2>
+  ${request.note?`<p class="request-note">${esc(request.note)}</p>`:''}
   ${testMode&&amount>0?'<p class="panel-intro">Stripe test mode. No money is collected.</p>':''}
   ${paid?transactionDetails(request):`<div>${eventScheduleMarkup(event)}</div>${event.location?`<p>${esc(event.location)}</p>`:''}
    <p>Request status ${badge(status)}</p>
@@ -280,12 +295,19 @@ async function verificationPanel() {
   ${!verified&&configured?'<button class="quiet-button" data-resend-verification>Send verification email</button>':''}</section>`;
 }
 function requestRows(requests) {
- if (!requests.length) return '<div class="empty"><h2>No shoot requests yet</h2><a href="#shoots" class="button">Explore shoots ↗</a></div>';
- return `<div class="request-list">${requests.map(request => {
-  const payment = request.payment;
-  const canWithdraw = request.status !== 'withdrawn' && (!payment || payment.status === 'expired' || payment.refunded_cents === payment.amount_cents);
-  return `<article><div><p class="eyebrow">${esc(request.event.category)}</p><h3>${esc(request.event.title)}</h3><div>${eventScheduleMarkup(request.event)}</div>${request.note ? `<p class="request-note">${esc(request.note)}</p>` : ''}</div><div>${badge(request.status)}${requestPayment(request)}<a class="quiet-button" href="#invoice/${esc(request.id)}">View status ↗</a>${canWithdraw ? `<button class="quiet-button" data-withdraw="${esc(request.id)}">Withdraw request</button>` : ''}</div></article>`;
- }).join('')}</div>`;
+ if(!requests.length)return '<section class="work-panel"><h2>My shoot requests</h2><div class="empty"><h3>No shoot requests yet</h3><a href="#shoots" class="button">Explore shoots ↗</a></div></section>';
+ const rows=requests.map(request=>{
+  const {event,payment}=request;
+  const canWithdraw=request.status!=='withdrawn'&&(!payment||payment.status==='expired'||payment.refunded_cents===payment.amount_cents);
+  const paymentStatus=payment?paymentLabel(payment):request.admissionCents===0?'Free':'—';
+  return `<tr><td>${ledgerDate(event.startsAt)}</td><td>${esc(event.title)}</td><td>${badge(request.status)}</td><td>${esc(paymentStatus)}</td>
+    <td><div class="ledger-actions">
+     ${payment?.status==='paid'?'':requestPayment(request)}
+     <a href="#invoice/${encodeURIComponent(request.id)}">View status ↗</a>
+     ${canWithdraw?`<button type="button" data-withdraw="${esc(request.id)}">Withdraw</button>`:''}
+    </div></td></tr>`;
+ }).join('');
+ return `<section class="work-panel"><h2>My shoot requests</h2>${ledgerTable('My shoot requests',['Shoot date','Event','Booking','Payment','Actions'],rows)}</section>`;
 }
 function adminMedia({media,page,pages,total}) {
  const purposes={profile:'Member photo',event:'Shoot flyer',partner:'Partner logo'};
@@ -316,10 +338,11 @@ function adminPaymentStatus(payment) {
  return paymentLabel(payment);
 }
 function adminPaymentActions(payment,liveMode) {
+ const refunded=payment.status==='paid'&&payment.refunded_cents===payment.amount_cents;
  const cancel=payment.status==='pending';
- const refund=payment.status==='paid'&&payment.payment_intent&&payment.refunded_cents<payment.amount_cents&&!payment.refund_status;
- return `<select data-admin-payment-action="${esc(payment.request_id)}" aria-label="Actions for ${esc(payment.name)} · ${esc(payment.eventTitle)}"${payment.live_mode===liveMode&&(cancel||refund)?'':' disabled'}>
-  <option value="">Actions</option>
+ const refund=payment.status==='paid'&&payment.payment_intent&&!refunded&&!payment.refund_status;
+ return `<select data-admin-payment-action="${esc(payment.request_id)}" aria-label="Actions for ${esc(payment.name)} · ${esc(payment.eventTitle)}"${refunded?' class="refunded-action"':''}${payment.live_mode===liveMode&&(cancel||refund)?'':' disabled'}>
+  <option value="">${refunded?'Refunded':'Actions'}</option>
   ${cancel?'<option value="cancel">Cancel payment</option>':''}
   ${refund?'<option value="refund">Refund payment</option>':''}
  </select>`;
@@ -358,8 +381,7 @@ function adminPayments(data) {
   <tbody>${data.transactions.map(payment=>{
    const stripeLink=payment.payment_intent?'https://dashboard.stripe.com/'+(payment.live_mode?'':'test/')+'payments/'+encodeURIComponent(payment.payment_intent):'';
    const userLink=payment.user_role==='admin'?'#admin/security':'#admin/members/'+encodeURIComponent(payment.user_id);
-   const date=new Date(payment.created).toLocaleDateString('en-US',{timeZone:'America/Phoenix'});
-   return `<tr><td><time datetime="${esc(payment.created)}">${esc(date)}</time></td><td>${esc(payment.eventTitle)}</td>
+   return `<tr><td>${ledgerDate(payment.created)}</td><td>${esc(payment.eventTitle)}</td>
     <td><a href="${userLink}">${esc(payment.name)}</a></td>
     <td>${esc(adminPaymentStatus(payment))} · ${formatPrice(payment.amount_cents)}${payment.live_mode?'':' · Test'}</td>
     <td>${stripeLink?`<a href="${stripeLink}" target="_blank" rel="noopener noreferrer">Open in Stripe ↗</a>`:'—'}</td><td>${adminPaymentActions(payment,data.liveMode)}</td></tr>`;
@@ -770,6 +792,13 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)r
  });
  if(b.matches('[data-rebook]'))accountAction(b,()=>bookShoot(b.dataset.rebook));
  if(b.matches('[data-logout]'))accountAction(b,async()=>{await api('/api/logout','POST',{});currentUser=null;priceRole=null;location.hash='home';updateAccountHeader();render();notify('Signed out.');});
+ if(b.matches('[data-view-receipt]')){
+  const row=document.getElementById(b.getAttribute('aria-controls'));
+  if(!row)return;
+  row.hidden=!row.hidden;
+  b.setAttribute('aria-expanded',String(!row.hidden));
+  b.textContent=row.hidden?'View QR':'Hide QR';
+ }
  if(b.matches('[data-repeat-model-test]'))accountAction(b,async()=>{
   await api('/api/billing/model-test/repeat','POST',{});
   await loadPublic();

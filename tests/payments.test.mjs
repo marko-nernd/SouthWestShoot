@@ -35,7 +35,11 @@ test('approved paid shoot checkout, signed reconciliation and out-of-order refun
   expire:async id=>({id,status:'expired'})
  }}};
  const checkoutSession=()=>created?.ui_mode==='elements'?{...session,ui_mode:'elements',url:null,client_secret:'fixture_client_secret'}:session;
- const {server,store}=await createApp({dataDir:directory,origin,paymentOptions:{stripeKey,publishableKey,webhookSecret:secret,stripe}});
+ const sent=[];
+ const mailOptions={username:'sender@example.test',appPassword:'fixture',createTransport:()=>({
+  async sendMail(message){sent.push(message);}
+ })};
+ const {server,store}=await createApp({dataDir:directory,origin,paymentOptions:{stripeKey,publishableKey,webhookSecret:secret,stripe},mailOptions});
  t.after(async()=>{
   await new Promise(resolve=>server.close(resolve));
   await rm(directory,{recursive:true,force:true});
@@ -225,6 +229,16 @@ test('approved paid shoot checkout, signed reconciliation and out-of-order refun
   assert.equal(ledger.transactions.find(row=>row.request_id==='admin-refund').refunded_cents,1000);
   assert.equal(ledger.transactions.find(row=>row.request_id==='admin-refund').refund_status,'succeeded');
   assert.equal((await store.one("SELECT status FROM requests WHERE id='admin-refund'")).status,'approved');
+  for(let i=0;i<20&&!sent.some(email=>email.subject.includes('refund for'));i++){
+   await new Promise(resolve=>setTimeout(resolve,10));
+  }
+  const emails=sent.filter(email=>email.subject.includes('refund for'));
+  assert.equal(emails.length,1);
+  assert.equal(emails[0].to.address,'admin@example.test');
+  assert.match(emails[0].text,/\$9\.00/);
+  assert.match(emails[0].text,/Stripe test transaction/);
+  await fetch(base+'/api/admin/payments',{headers:{Cookie:admin}});
+  assert.equal(sent.filter(email=>email.subject.includes('refund for')).length,1);
  });
 
  await t.test('the private $1 test uses hosted Stripe Checkout and appears in the admin ledger',async()=>{

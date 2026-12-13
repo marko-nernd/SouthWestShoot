@@ -617,6 +617,18 @@ test('a member’s own shoot status includes the opposite role’s confirmed, pu
  assert.deepEqual(photographer.data.request.attendingModels,[{
   id:model.memberId,name:'roster-paid-model',avatar:'roster-paid-model-avatar'
  }]);
+ const roster='/api/events/'+eventId+'/attendees';
+ assert.equal((await call(roster)).status,401);
+ assert.equal((await call(roster,'GET',undefined,admin)).status,403);
+ const modelRoster=await call(roster,'GET',undefined,modelSession);
+ assert.equal(modelRoster.status,200);
+ assert.deepEqual(modelRoster.data.members,data.request.attendingPhotographers);
+ const photographerRoster=await call(roster,'GET',undefined,photographerSession);
+ assert.equal(photographerRoster.status,200);
+ assert.deepEqual(photographerRoster.data.members,photographer.data.request.attendingModels);
+ const stored=await app.store.one('SELECT data FROM events WHERE id=?',eventId);
+ await app.store.run('UPDATE events SET data=? WHERE id=?',JSON.stringify({...JSON.parse(stored.data),status:'draft'}),eventId);
+ assert.equal((await call(roster,'GET',undefined,modelSession)).status,404);
 });
 test('destination shoots publish their travel details and reject unsafe map URLs',async()=>{
  const payload={title:'Desert destination',category:'Destination',status:'published',location:'Tucson, AZ',image:'/assets/hero.jpg',

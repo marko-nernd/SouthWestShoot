@@ -221,7 +221,12 @@ const hash=location.hash.slice(1)||(shootPath?'shoot':'home'),next=hash.split('/
 updateAccountHeader();
 if(['login','signup','dashboard','admin','members','member','reset','forgot-password','verify-email','invoice','checkout'].includes(route)){renderAccountPage(hash);}
 else {main.innerHTML=route==='shoot'?shootPage(shoot):route==='home'?home():route==='shoots'||route==='saved'?shoots(route==='saved'):`<section class="page-heading"><p class="eyebrow"><span class="dot"></span> ROOTED IN THE SOUTHWEST</p><h1>Make work.<br><em>Make connections.</em></h1><p>A creative community for people who would rather be out making something.</p></section>${community()}${cta()}`;
-if(route==='shoot'&&shoot&&currentUser?.role==='admin')void loadAdminShootAttendees(shoot.id,$('[data-shoot-admin-roster]',main));
+if(route==='shoot'&&shoot){
+ const adminRoster=$('[data-shoot-admin-roster]',main);
+ const memberRoster=$('[data-shoot-member-roster]',main);
+ if(adminRoster)void loadAdminShootAttendees(shoot.id,adminRoster);
+ if(memberRoster)void loadMemberShootAttendees(shoot.id,memberRoster);
+}
 if(['shoots','saved'].includes(route)){$('#event-search').value=search;renderEvents();}}
 $$('[data-route]').forEach(a=>{if(a.dataset.route===(route==='shoot'?'shoots':route))a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');});
 $('#mobile-nav').hidden=true;$('.menu-toggle').setAttribute('aria-expanded','false');updateCount();document.title=`${{home:'Create something out here.',shoot:shoot?.title||'Shoot unavailable',shoots:'The shoots',about:'Our community',saved:'Saved shoots',members:'Meet the creatives',member:'Creative profile',login:'Sign in',signup:'Join the community',dashboard:'My workspace',admin:'Admin workspace',reset:'Reset password','forgot-password':'Forgot password','verify-email':'Verify email',invoice:'Shoot request',checkout:'Checkout'}[route]} — Southwest Shoot`;
@@ -264,10 +269,25 @@ async function loadAdminShootAttendees(eventId,holder) {
   holder.innerHTML=adminShootSummary(attendees,liveNetCents,testNetCents);
  }catch(error){if(holder.isConnected)holder.textContent=error.message;}
 }
+function shootRosterAvatars(members) {
+ if(!members.length)return '<p class="shoot-roster-message">No confirmed profiles to show yet.</p>';
+ return `<ul class="shoot-roster-avatars">${members.map(member=>`<li>
+  <a href="/#member/${encodeURIComponent(member.id)}" data-shoot-profile="${escapeHTML(member.id)}" aria-haspopup="dialog" aria-label="View ${escapeHTML(member.name)}’s profile">
+   ${avatar({name:member.name,profile:{avatar:member.avatar}})}
+  </a>
+ </li>`).join('')}</ul>`;
+}
+async function loadMemberShootAttendees(eventId,holder) {
+ try{
+  const {members}=await api('/api/events/'+encodeURIComponent(eventId)+'/attendees');
+  if(holder.isConnected)holder.innerHTML=shootRosterAvatars(members);
+ }catch(error){if(holder.isConnected)holder.textContent=error.message;}
+}
 function shootPage(shoot) {
  const back='<a class="shoot-back" href="/#shoots">← All shoots</a>';
  if(!shoot)return `<section class="section shoot-page">${back}<h1>Shoot unavailable</h1><p>This shoot may have been moved or removed.</p></section>`;
  const open=isOpen(shoot),role=currentUser?.role,admin=role==='admin';
+ const rosterTitle={model:'Confirmed photographers',photographer:'Confirmed models'}[role];
  const full=shoot.availability?.remaining===0;
  const roleFull=(role==='model'&&shoot.availability?.modelFull)||(role==='photographer'&&shoot.availability?.photographerFull);
  const action=admin?'':shoot.alreadyAttending
@@ -290,7 +310,8 @@ function shootPage(shoot) {
     ${shoot.description?`<p class="shoot-description">${escapeHTML(shoot.description)}</p>`:''}
     ${destinationTravelSection(shoot)}
     ${admin?`<section class="shoot-admin-details"><h2>Admin event details</h2><div data-shoot-admin-roster aria-live="polite">Loading attendees and payments…</div></section>`
-     :`${open&&!shoot.alreadyAttending?shootAvailability(shoot):''}${confirmedModelCircles(shoot)}`}
+     :`${open&&!shoot.alreadyAttending?shootAvailability(shoot):''}
+      ${rosterTitle?`<section class="shoot-member-roster"><h2>${rosterTitle}</h2><div data-shoot-member-roster aria-live="polite">Loading confirmed attendees…</div></section>`:confirmedModelCircles(shoot)}`}
    </div>
   </div>
  </section>`;

@@ -42,13 +42,13 @@
 .shoot-page-booking .button:disabled { opacity: .65; }
 .shoot-description { line-height: 1.75; white-space: pre-line; }
 .shoot-role-prices strong { color: var(--orange); }
-.shoot-page .shoot-travel, .shoot-page .shoot-admin-details {
+.shoot-page .shoot-travel, .shoot-page .shoot-admin-details, .shoot-page .shoot-member-roster {
  min-width: 0;
  padding: clamp(14px,2vw,22px);
  border: 1px solid var(--line);
  background: #191f21;
 }
-.shoot-page .shoot-travel h2, .shoot-page .shoot-admin-details h2 {
+.shoot-page .shoot-travel h2, .shoot-page .shoot-admin-details h2, .shoot-page .shoot-member-roster h2 {
  font-size: 1.125rem;
  line-height: 1.25;
  letter-spacing: normal;
@@ -58,6 +58,10 @@
 .shoot-travel dt { color: var(--muted); font-size: .8rem; font-weight: 700; margin-bottom: 4px; }
 .shoot-travel dd { margin: 0; font-size: .95rem; line-height: 1.55; white-space: pre-line; }
 .shoot-travel .text-button { color: var(--orange); margin-top: 6px; }
+.shoot-roster-avatars { display: flex; flex-wrap: wrap; gap: 10px; list-style: none; margin: 0; padding: 0; }
+.shoot-roster-avatars a { display: block; border-radius: 50%; outline-offset: 3px; }
+.shoot-roster-avatars a:hover { outline: 1px solid var(--orange); }
+.shoot-roster-message { color: var(--muted); font-size: .875rem; }
 .shoot-admin-payments {
  display: flex;
  flex-wrap: wrap;

@@ -191,3 +191,15 @@
 .destination-travel-editor { display: grid; gap: 14px; min-width: 0; margin: 0; padding: 14px; border: 1px solid var(--line); }
 .destination-travel-editor[hidden] { display: none; }
 .destination-travel-editor legend { padding: 0 6px; color: var(--orange); font-size: .875rem; font-weight: 700; }
+
+.shoot-roster-avatars .member-avatar { width: 40px; height: 40px; font-size: 13px; }
+#shoot-profile-dialog { width: min(760px,calc(100% - 28px)); }
+#shoot-profile-title { padding-right: 24px; margin-bottom: 18px; overflow-wrap: anywhere; }
+#shoot-profile-dialog .profile-cover { grid-template-columns: minmax(95px,165px) minmax(0,1fr); gap: 20px; }
+#shoot-profile-dialog .profile-cover > .member-avatar.large { width: 100%; height: auto; aspect-ratio: 4/5; font-size: 38px; }
+#shoot-profile-dialog .portfolio-title { margin: 28px 0 12px!important; font-size: 20px!important; }
+#shoot-profile-dialog .public-portfolio img { height: auto; aspect-ratio: 4/5; }
+@media (max-width: 540px) {
+ #shoot-profile-dialog .profile-cover { grid-template-columns: minmax(0,1fr); }
+ #shoot-profile-dialog .profile-cover > .member-avatar.large { max-width: 165px; }
+}

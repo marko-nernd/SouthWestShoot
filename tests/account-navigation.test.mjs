@@ -304,3 +304,24 @@ test('the shoot editor only enables travel fields for destinations',()=>{
  assert.match(destination,/name="travelMapUrl"/);
  assert.match(destination,/name="travelTransportation"/);
 });
+
+
+test('a shoot avatar opens the member’s profile in a popup without navigating',async()=>{
+ const source=readFileSync(new URL('../public/account.js',import.meta.url),'utf8');
+ const title={},content={firstElementChild:{isConnected:true}},dialog={open:false,showModal(){this.open=true;}};
+ const context={
+  $:selector=>({'#shoot-profile-dialog':dialog,'#shoot-profile-title':title,'[data-shoot-profile-content]':content})[selector],
+  document:{addEventListener(){}},escapeHTML:String,location:{pathname:'/shoots/destination'},
+  fetch:async url=>{
+   assert.equal(url,'/api/members/model-id');
+   return {ok:true,json:async()=>({member:{id:'model-id',role:'model',name:'Example Model',
+    profile:{avatar:'portrait',bio:'My profile bio',height:'5 ft 8 in'}}})};
+  }
+ };
+ await runInNewContext(source+'\nopenShootProfile("model-id")',context);
+ assert.equal(dialog.open,true);
+ assert.equal(context.location.pathname,'/shoots/destination');
+ assert.equal(title.textContent,'Example Model');
+ assert.match(content.innerHTML,/src="\/media\/portrait"/);
+ assert.match(content.innerHTML,/My profile bio/);
+});

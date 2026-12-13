@@ -145,3 +145,24 @@ test('destination details and the admin payment and attendee summary have distin
  assert.match(admin,/Models <span>1/);
  assert.match(admin,/href="\/#admin\/members\/model"/);
 });
+
+
+test('signed-in shoot pages show an avatar-only roster for the opposite role',()=>{
+ const node={addEventListener(){}};
+ const event={id:'travel',title:'Travel shoot',status:'published',startsAt:'2099-05-01',image:'/assets/hero.jpg',
+  alreadyAttending:true,attendingModels:[{id:'old-public-circle',avatar:'photo'}]};
+ const context={
+  document:{querySelector:()=>node,querySelectorAll:()=>[],addEventListener(){}},window:{addEventListener(){}},
+  currentUser:{role:'model'},avatar:user=>`<img src="/media/${user.profile.avatar}" alt="">`
+ };
+ const {shootPage,shootRosterAvatars}=runInNewContext(script+'\n({shootPage,shootRosterAvatars})',context);
+ assert.match(shootPage(event),/Confirmed photographers/);
+ assert.doesNotMatch(shootPage(event),/old-public-circle|Admin event details/);
+ context.currentUser.role='photographer';
+ assert.match(shootPage(event),/Confirmed models/);
+ const row=shootRosterAvatars([{id:'model-123',name:'Example Model',avatar:'photo'}]);
+ assert.match(row,/href="\/#member\/model-123"/);
+ assert.match(row,/aria-haspopup="dialog"/);
+ assert.match(row,/src="\/media\/photo"/);
+ assert.doesNotMatch(row,/>Example Model</);
+});

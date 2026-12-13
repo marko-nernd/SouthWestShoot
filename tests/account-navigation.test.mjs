@@ -239,29 +239,33 @@ test('Admin activity and filtered media link to uploader or actor, and paid book
 });
 
 
-test('View status opens the booking details in place without navigating',async()=>{
+test('View status opens the booking details in place with links to the opposite role',async()=>{
  const source=readFileSync(new URL('../public/account.js',import.meta.url),'utf8');
  const content={innerHTML:''},dialog={dataset:{},open:false,showModal(){this.open=true;}};
+ const request={id:'booking-id',status:'approved',admissionCents:0,event:{title:'Desert shoot'}};
  const context={
   $:selector=>selector==='#request-status-dialog'?dialog:content,
   document:{addEventListener(){}},escapeHTML:String,eventScheduleMarkup:()=>'<time>June 15</time>',
   location:{hash:'#dashboard/requests'},
   fetch:async url=>{
    assert.equal(url,'/api/my-requests/booking-id');
-   return {ok:true,json:async()=>({request:{id:'booking-id',status:'approved',admissionCents:0,event:{title:'Desert shoot'},
-    attendingPhotographers:[{id:'photographer-id',name:'Example Photographer',avatar:'profile-image'}]}})};
+   return {ok:true,json:async()=>({request})};
   }
  };
- await runInNewContext(source+'\nshowRequestStatus("booking-id")',context);
- assert.equal(dialog.open,true);
- assert.equal(context.location.hash,'#dashboard/requests');
- assert.match(content.innerHTML,/Desert shoot/);
- assert.match(content.innerHTML,/Free admission/);
- assert.match(content.innerHTML,/Confirmed photographers/);
- assert.match(content.innerHTML,/href="\/#member\/photographer-id" target="_blank" rel="noopener noreferrer"/);
- assert.match(content.innerHTML,/src="\/media\/profile-image"/);
+ runInNewContext(source,context);
+ for(const [key,role] of [['attendingPhotographers','photographer'],['attendingModels','model']]){
+  request[key]=[{id:role+'-id',name:'Example '+role,avatar:role+'-photo'}];
+  await context.showRequestStatus('booking-id');
+  assert.equal(dialog.open,true);
+  assert.equal(context.location.hash,'#dashboard/requests');
+  assert.match(content.innerHTML,/Desert shoot/);
+  assert.match(content.innerHTML,/Free admission/);
+  assert.ok(content.innerHTML.includes('Confirmed '+role+'s'));
+  assert.ok(content.innerHTML.includes('href="/#member/'+role+'-id" target="_blank" rel="noopener noreferrer"'));
+  assert.ok(content.innerHTML.includes('src="/media/'+role+'-photo"'));
+  delete request[key];
+ }
 });
-
 
 test('admin member and attendance information stays in a compact table row',()=>{
  const source=readFileSync(new URL('../public/account.js',import.meta.url),'utf8');

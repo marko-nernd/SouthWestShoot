@@ -307,14 +307,16 @@ function requestStatusPage(request) {
   <a class="text-button" href="#dashboard/requests">My shoot requests ↗</a></div>
  </section>`);
 }
-function requestPhotographers(photographers) {
- if(!photographers)return '';
- return `<section class="request-photographers"><h3>Confirmed photographers</h3>
-  ${photographers.length?`<ul>${photographers.map(person=>`<li>
+function requestAttendees(request) {
+ const members=request.attendingPhotographers??request.attendingModels;
+ if(!members)return '';
+ const role=request.attendingPhotographers?'photographer':'model';
+ return `<section class="request-attendees"><h3>Confirmed ${role}s</h3>
+  ${members.length?`<ul>${members.map(person=>`<li>
    <a href="/#member/${encodeURIComponent(person.id)}" target="_blank" rel="noopener noreferrer" aria-label="View ${esc(person.name)}’s profile (opens in a new tab)">
     ${avatar({name:person.name,profile:{avatar:person.avatar}})}<span>${esc(person.name)}</span>
    </a>
-  </li>`).join('')}</ul>`:'<p>No confirmed photographer profiles to show yet.</p>'}
+  </li>`).join('')}</ul>`:`<p>No confirmed ${role} profiles to show yet.</p>`}
  </section>`;
 }
 async function showRequestStatus(requestId) {
@@ -324,7 +326,7 @@ async function showRequestStatus(requestId) {
  if(!dialog.open)dialog.showModal();
  try{
   const {request}=await api('/api/my-requests/'+encodeURIComponent(requestId));
-  if(dialog.open&&dialog.dataset.requestId===requestId)content.innerHTML=`<h2 id="request-status-title">${esc(request.event.title)}</h2>${requestStatusDetails(request)}${requestPhotographers(request.attendingPhotographers)}`;
+  if(dialog.open&&dialog.dataset.requestId===requestId)content.innerHTML=`<h2 id="request-status-title">${esc(request.event.title)}</h2>${requestStatusDetails(request)}${requestAttendees(request)}`;
  }catch(error){
   if(dialog.open&&dialog.dataset.requestId===requestId)content.innerHTML=`<h2 id="request-status-title">Shoot request status</h2><p class="error-copy">${esc(error.message)}</p>`;
  }

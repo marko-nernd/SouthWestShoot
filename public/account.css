@@ -181,9 +181,9 @@
 .member-editor-content .portfolio-grid { margin-block: 0; }
 #admin-member-empty { margin-top: 12px; }
 
-.request-photographers { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); }
-.request-photographers h3 { font-size: 15px; margin: 0 0 8px; }
-.request-photographers ul { display: flex; flex-wrap: wrap; gap: 8px 16px; list-style: none; margin: 0; padding: 0; }
-.request-photographers a { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; }
-.request-photographers a:hover span:last-child { text-decoration: underline; }
-.request-photographers .member-avatar { width: 36px; height: 36px; font-size: 13px; }
+.request-attendees { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); }
+.request-attendees h3 { font-size: 15px; margin: 0 0 8px; }
+.request-attendees ul { display: flex; flex-wrap: wrap; gap: 8px 16px; list-style: none; margin: 0; padding: 0; }
+.request-attendees a { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; }
+.request-attendees a:hover span:last-child { text-decoration: underline; }
+.request-attendees .member-avatar { width: 36px; height: 36px; font-size: 13px; }

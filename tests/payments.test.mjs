@@ -73,19 +73,19 @@ test('approved paid shoot checkout, signed reconciliation and out-of-order refun
   const signature=valid?stripeSdk.webhooks.generateTestHeaderString({payload,secret}):'invalid';
   return fetch(base+'/api/billing/webhook',{method:'POST',headers:{'Stripe-Signature':signature},body:payload});
  };
- const completion={id:session.id,metadata:created.metadata,payment_status:'paid',currency:'usd',amount_total:2500,payment_intent:'pi_test_fixture'};
+ const completion={id:session.id,metadata:created.metadata,payment_status:'paid',currency:'usd',amount_total:2813,payment_intent:'pi_test_fixture'};
  assert.equal((await webhook('checkout.session.completed',completion,false)).status,400);
  assert.equal((await webhook('checkout.session.completed',completion)).status,200);
  assert.equal((await webhook('checkout.session.completed',completion)).status,200);
  assert.equal((await start()).status,409);
- const refund={metadata:created.metadata,currency:'usd',amount:2500,payment_intent:'pi_test_fixture'};
- await webhook('charge.refunded',{...refund,amount_refunded:2500});
+ const refund={metadata:created.metadata,currency:'usd',amount:2813,payment_intent:'pi_test_fixture'};
+ await webhook('charge.refunded',{...refund,amount_refunded:2813});
  await webhook('charge.refunded',{...refund,amount_refunded:1000});
  assert.equal((await fetch(base+'/api/admin/payments',{headers:{Cookie:member}})).status,403);
  const ledger=await(await fetch(base+'/api/admin/payments',{headers:{Cookie:admin}})).json();
  assert.equal(ledger.transactions.length,1);
  assert.equal(ledger.transactions[0].status,'paid');
- assert.equal(ledger.transactions[0].refunded_cents,2500);
+ assert.equal(ledger.transactions[0].refunded_cents,2813);
  const checkConnection=Cookie=>fetch(base+'/api/admin/payments/connection',{method:'POST',
   headers:{Cookie,Origin:origin,'Content-Type':'application/json','X-SW-Request':'1'},body:'{}'});
  assert.equal((await checkConnection(member)).status,403);
@@ -109,7 +109,7 @@ test('approved paid shoot checkout, signed reconciliation and out-of-order refun
  assert.equal(result.status,200);
  assert.equal(created.line_items[0].price_data.unit_amount,4750);
  assert.match(created.return_url,/#invoice\/photo-apply$/);
- assert.equal((await store.one('SELECT amount_cents FROM event_payments WHERE request_id=?','apply')).amount_cents,2500);
+ assert.equal((await store.one('SELECT amount_cents FROM event_payments WHERE request_id=?','apply')).amount_cents,2813);
 
  await t.test('checkout holds a role spot and only the matching Stripe payment confirms it',async()=>{
   await store.run('INSERT INTO events VALUES(?,?)','direct-booking',JSON.stringify({
@@ -331,6 +331,7 @@ test('a secret key alone can verify checkout without trusting the browser return
   const checkout=await (await post('/api/billing/checkout',{requestId:held.requestId},owner)).json();
   assert.deepEqual(checkout,{
    clientSecret:'fixture_checkout_client_secret',publishableKey:'pk_test_fixture',
+   totalCents:2813,serviceFeeCents:250,processingFeeCents:63,
    url:'/?resume=checkout#checkout/'+held.requestId
   });
   const previousBadLink=await fetch(base+'/undefined',{redirect:'manual'});
@@ -355,5 +356,19 @@ test('a secret key alone can verify checkout without trusting the browser return
   assert.equal(refreshed.attempt,stored.attempt+1);
   assert.notEqual(refreshed.session_id,stored.session_id);
   assert.equal(refreshed.amount_cents,2813);
+  const legacy=sessions.get(refreshed.session_id);
+  await store.run('DELETE FROM event_service_fees WHERE request_id=?',held.requestId);
+  await store.run('DELETE FROM event_processing_fees WHERE request_id=?',held.requestId);
+  await store.run('UPDATE event_payments SET amount_cents=5000 WHERE request_id=?',held.requestId);
+  legacy.amount_total=5000;
+  const resumed=await(await post('/api/requests',{eventId:'embedded-shoot'},owner)).json();
+  assert.equal(resumed.requestId,held.requestId);
+  assert.equal(resumed.totalCents,5375);
+  assert.deepEqual(sessionInput.line_items.map(item=>item.price_data.unit_amount),[5000,250,125]);
+  assert.equal(legacy.status,'expired');
+  const invoice=(await(await fetch(base+'/api/my-requests/'+held.requestId,{headers:{Cookie:owner}})).json()).request;
+  assert.equal(invoice.payment.amount_cents,5375);
+  assert.equal(invoice.payment.service_fee_cents,250);
+  assert.equal(invoice.payment.processing_fee_cents,125);
  });
 });

@@ -179,9 +179,9 @@ function checkoutPage(request) {
  return page('Complete your <em>booking.</em>','CHECKOUT',`<section class="booking-checkout">
   <div class="work-panel booking-summary"><p class="eyebrow">YOUR RESERVATION</p><h2>${esc(event.title)}</h2>
    <div>${eventScheduleMarkup(event)}</div>${event.location?`<p>${esc(event.location)}</p>`:''}
-   <dl><div class="booking-admission"><dt>${esc(roleLabel(currentUser.role))} admission</dt><dd>${formatPrice(total-fee-(processing??0))}</dd></div>
-   ${fee?`<div><dt>Service fee</dt><dd>${formatPrice(fee)}</dd></div>`:''}
-   ${processing!=null?`<div><dt>Processing fee</dt><dd>${formatPrice(processing)}</dd></div>`:''}
+   <dl><div class="booking-admission"><dt>${esc(roleLabel(currentUser.role))} admission</dt><dd data-checkout-admission>${formatPrice(total-fee-(processing??0))}</dd></div>
+   <div data-checkout-fee ${fee?'':'hidden'}><dt>Service fee</dt><dd>${formatPrice(fee)}</dd></div>
+   <div data-checkout-processing ${processing!=null?'':'hidden'}><dt>Processing fee</dt><dd>${formatPrice(processing??0)}</dd></div>
    <div class="booking-total"><dt>Total</dt><dd data-payment-total>${formatPrice(total)} USD</dd></div></dl>
    <p>${request.automatic?'Your spot is held during checkout and confirmed when payment succeeds.':'Your booking is awaiting payment.'}</p>
    <a class="text-button" href="#dashboard/payments">My payments ↗</a>
@@ -206,6 +206,15 @@ async function mountBookingCheckout(requestId,hash) {
  try{
   const payment=await api('/api/billing/checkout','POST',{requestId});
   if(!target.isConnected)return;
+  if(Number.isInteger(payment.totalCents)){
+   total.textContent=formatPrice(payment.totalCents)+' USD';
+   $('[data-checkout-admission]').textContent=formatPrice(payment.totalCents-payment.serviceFeeCents-payment.processingFeeCents);
+   const fee=$('[data-checkout-fee]'),processing=$('[data-checkout-processing]');
+   $('dd',fee).textContent=formatPrice(payment.serviceFeeCents);
+   $('dd',processing).textContent=formatPrice(payment.processingFeeCents);
+   fee.hidden=false;
+   processing.hidden=false;
+  }
   if(!payment.publishableKey||!payment.clientSecret)throw new Error('On-site checkout is temporarily unavailable.');
   const Stripe=await loadStripeJs();
   if(!target.isConnected)return;

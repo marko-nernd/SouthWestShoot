@@ -125,6 +125,7 @@
 .booking-summary .eyebrow { margin-top: 0; color: var(--orange); }
 .booking-summary dl { margin: 20px 0; border-top: 1px solid var(--line); }
 .booking-summary dl > div { display: flex; justify-content: space-between; gap: 12px; padding: 9px 0; }
+.booking-summary dl > div[hidden] { display: none; }
 .booking-summary dd { margin: 0; white-space: nowrap; }
 .booking-summary .booking-total { border-top: 1px solid var(--line); font-weight: 800; }
 .booking-payment [data-stripe-checkout]:empty { display: none; }

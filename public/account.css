@@ -159,3 +159,7 @@
 .admin-payment-table th { font-weight: 700; color: var(--muted); }
 .admin-payment-table td a { color: var(--orange); }
 .admin-payment-table td a:hover { text-decoration: underline; }
+.admin-payment-table select { max-width: 150px; font: inherit; padding: 3px 5px; }
+.payment-action-dialog { width: min(470px,calc(100% - 28px)); padding: 22px; }
+.payment-action-dialog h2 { font-size: 1.5rem; }
+.payment-action-dialog .form-actions { justify-content: flex-end; flex-wrap: wrap; }

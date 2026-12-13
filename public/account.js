@@ -308,7 +308,39 @@ function adminMedia({media,page,pages,total}) {
   </nav>`:''}
  </section>`;
 }
+let adminTransactions=new Map();
+function adminPaymentStatus(payment) {
+ if(payment.refund_status==='pending')return 'Refund processing';
+ if(['failed','canceled'].includes(payment.refund_status))return 'Refund failed';
+ if(payment.status==='expired'&&payment.cancelled_attempt!=null)return 'Cancelled';
+ return paymentLabel(payment);
+}
+function adminPaymentActions(payment,liveMode) {
+ const cancel=payment.status==='pending';
+ const refund=payment.status==='paid'&&payment.payment_intent&&payment.refunded_cents<payment.amount_cents&&!payment.refund_status;
+ return `<select data-admin-payment-action="${esc(payment.request_id)}" aria-label="Actions for ${esc(payment.name)} · ${esc(payment.eventTitle)}"${payment.live_mode===liveMode&&(cancel||refund)?'':' disabled'}>
+  <option value="">Actions</option>
+  ${cancel?'<option value="cancel">Cancel payment</option>':''}
+  ${refund?'<option value="refund">Refund payment</option>':''}
+ </select>`;
+}
+function paymentActionDialog(payment,action) {
+ const refund=action==='refund';
+ const amount=payment.amount_cents-payment.refunded_cents;
+ const title=refund?'Refund payment?':'Cancel payment?';
+ return `<h2 id="payment-action-title">${title}</h2>
+  <p>${esc(payment.eventTitle)} · ${esc(payment.name)}</p>
+  <p>${refund?`Refund <strong>${formatPrice(amount)}</strong> to the original payment method. The booking status stays as it is.`:'Close this pending checkout. Any spot held by it will become available.'}</p>
+  ${payment.live_mode?'':'<p>Stripe test transaction. No real money will move.</p>'}
+  <form class="platform-form" data-form="admin-payment-action" data-id="${esc(payment.request_id)}" data-attempt="${payment.attempt}" data-amount="${amount}" data-action="${action}">
+   ${formMessage}<div class="form-actions">
+    <button class="quiet-button" type="button" data-close autofocus>Go back</button>
+    <button class="button" type="submit">${refund?'Confirm refund':'Confirm cancellation'}</button>
+   </div>
+  </form>`;
+}
 function adminPayments(data) {
+ adminTransactions=new Map(data.transactions.map(payment=>[payment.request_id,payment]));
  const received = data.transactions.filter(payment => payment.status === 'paid');
  return `<section class="work-panel"><h2>Event payments</h2>${data.configured ? '' : '<p class="notice">Stripe setup is required to accept payments.</p>'}
  ${data.configured?'<button class="quiet-button" data-check-stripe>Check Stripe connection</button><p class="panel-intro" data-stripe-result role="status"></p>':''}
@@ -319,19 +351,21 @@ function adminPayments(data) {
   ${field('Stripe publishable key','publishableKey','','text',`required autocomplete="off" placeholder="pk_${data.testMode?'test':'live'}_…"`)}
   ${formMessage}<button class="quiet-button" type="submit">Save publishable key</button>
  </form>`}</details>`:''}
- <p class="panel-intro">${data.transactions.length} payment records. Open a transaction in Stripe to issue a refund.</p>
+ <p class="panel-intro">${data.transactions.length} payment records.</p>
  ${received.length ? `<p class="panel-intro">Net collected · Live ${formatPrice(netCollected(received, 1))} · Test ${formatPrice(netCollected(received, 0))}</p>` : ''}
  ${data.transactions.length?`<div class="admin-payment-scroll" tabindex="0" role="region" aria-label="Event payment transactions"><table class="admin-payment-table">
-  <thead><tr><th scope="col">Date</th><th scope="col">Event</th><th scope="col">User</th><th scope="col">Status</th><th scope="col">Stripe</th></tr></thead>
+  <thead><tr><th scope="col">Date</th><th scope="col">Event</th><th scope="col">User</th><th scope="col">Status</th><th scope="col">Stripe</th><th scope="col">Actions</th></tr></thead>
   <tbody>${data.transactions.map(payment=>{
    const stripeLink=payment.payment_intent?'https://dashboard.stripe.com/'+(payment.live_mode?'':'test/')+'payments/'+encodeURIComponent(payment.payment_intent):'';
    const userLink=payment.user_role==='admin'?'#admin/security':'#admin/members/'+encodeURIComponent(payment.user_id);
    const date=new Date(payment.created).toLocaleDateString('en-US',{timeZone:'America/Phoenix'});
    return `<tr><td><time datetime="${esc(payment.created)}">${esc(date)}</time></td><td>${esc(payment.eventTitle)}</td>
     <td><a href="${userLink}">${esc(payment.name)}</a></td>
-    <td>${esc(paymentLabel(payment))} · ${formatPrice(payment.amount_cents)}${payment.live_mode?'':' · Test'}</td>
-    <td>${stripeLink?`<a href="${stripeLink}" target="_blank" rel="noopener noreferrer">Open in Stripe ↗</a>`:'—'}</td></tr>`;
-  }).join('')}</tbody></table></div>`:''}</section>`;
+    <td>${esc(adminPaymentStatus(payment))} · ${formatPrice(payment.amount_cents)}${payment.live_mode?'':' · Test'}</td>
+    <td>${stripeLink?`<a href="${stripeLink}" target="_blank" rel="noopener noreferrer">Open in Stripe ↗</a>`:'—'}</td><td>${adminPaymentActions(payment,data.liveMode)}</td></tr>`;
+  }).join('')}</tbody></table></div>`:''}
+  <dialog id="payment-action-dialog" class="payment-action-dialog" aria-labelledby="payment-action-title"></dialog>
+ </section>`;
 }
 function netCollected(payments, liveMode) {
  return payments.filter(payment => payment.live_mode === liveMode)
@@ -643,6 +677,15 @@ document.addEventListener('submit',e=>{const form=e.target;if(!form.matches('[da
   data.specialtyList=formData.getAll('specialty');
   delete data.specialty;
  }
+ if(kind==='admin-payment-action'){
+  const {id,action,attempt,amount}=form.dataset;
+  const result=await api('/api/admin/payments/'+encodeURIComponent(id)+'/'+action,'POST',{attempt:Number(attempt),amount:Number(amount)});
+  form.closest('dialog').close();
+  if(location.hash.slice(1)==='admin/payments')await renderAccountPage('admin/payments');
+  const messages={cancelled:'Payment cancelled.',refunded:'Payment refunded.',refund_pending:'Stripe is processing the refund.',refund_failed:'The refund failed. Open Stripe for details.'};
+  notify(messages[result.status]);
+  return;
+ }
  if(kind==='checkout-config'){
   await api('/api/admin/payments/embedded','PATCH',{publishableKey:data.publishableKey});
   await renderAccountPage(location.hash.slice(1));
@@ -836,6 +879,16 @@ const imageDataUrl=blob=>new Promise((resolve,reject)=>{
 let profileUploadInProgress=false;
 document.addEventListener('change',async e=>{
  const input=e.target;
+ if(input.matches('[data-admin-payment-action]')){
+  const action=input.value,payment=adminTransactions.get(input.dataset.adminPaymentAction);
+  input.value='';
+  if(payment&&['cancel','refund'].includes(action)){
+   const dialog=$('#payment-action-dialog');
+   dialog.innerHTML=paymentActionDialog(payment,action);
+   dialog.showModal();
+  }
+  return;
+ }
  if(input.matches('#admin-member-role,#admin-member-status'))filterAdminMembers();
  if(input.matches('[data-member-status]')){input.disabled=true;try{await api('/api/admin/users/'+input.dataset.memberStatus,'PATCH',{status:input.value});await renderAccountPage(location.hash.slice(1));notify('Member status updated.');}catch(err){notify(err.message);input.disabled=false;}}
  if(!input.matches('[data-upload]')||!input.files?.length)return;

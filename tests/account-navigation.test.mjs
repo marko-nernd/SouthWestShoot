@@ -182,3 +182,17 @@ test('Admin Payments renders one compact row with the member and Stripe links',(
  assert.match(html,/Paid · \$53\.75 · Test/);
  assert.match(html,/dashboard\.stripe\.com\/test\/payments\/pi_test_fixture/);
 });
+
+test('admin payment actions show the exact refund and require confirmation in a popup',()=>{
+ const source=readFileSync(new URL('../public/account.js',import.meta.url),'utf8');
+ const context={
+  document:{addEventListener(){}},escapeHTML:String,formatPrice:cents=>'$'+(cents/100).toFixed(2),
+  paid:{request_id:'test',attempt:2,eventTitle:'Photo shoot',name:'Model',amount_cents:5375,refunded_cents:100,live_mode:0,status:'paid',payment_intent:'pi_test'}
+ };
+ const result=runInNewContext(source+'\n[adminPaymentActions(paid,0),paymentActionDialog(paid,"refund")]',context);
+ assert.match(result[0],/<option value="refund">Refund payment<\/option>/);
+ assert.doesNotMatch(result[0],/<option value="cancel">/);
+ assert.match(result[1],/Refund <strong>\$52\.75<\/strong>/);
+ assert.match(result[1],/Go back/);
+ assert.match(result[1],/Confirm refund/);
+});

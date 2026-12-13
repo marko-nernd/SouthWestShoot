@@ -116,9 +116,10 @@ For immediate background reconciliation and refund updates, you can also set
 for reliable fulfillment. On this integration, Stripe's API response or signed
 webhook event verifies payment. The browser redirect alone does not confirm it.
 
-**Admin → Payments** shows amounts, checkout status, and refunds. Issue refunds
-in Stripe using the payment link. A request with an open checkout or an
-unrefunded payment must be resolved before the reserved place can be released.
+**Admin → Payments** shows amounts, checkout status, and refunds. Use Actions
+to cancel a pending checkout or refund the remaining balance of a paid booking.
+The confirmation shows the effect on the payment. To release a confirmed spot
+after a refund, update the attendance request.
 This flow handles one-time card admission in USD for a single Stripe account.
 
 ## Validation

@@ -12,17 +12,27 @@ test('approved paid shoot checkout, signed reconciliation and out-of-order refun
  const directory=await mkdtemp(join(tmpdir(),'sw-payments-'));
  const origin='http://localhost:3000', stripeKey='sk_test_fixture', secret='whsec_fixture';
  const stripeSdk=new Stripe(stripeKey);
- let created, calls=0, connectionError;
+ let created, calls=0, connectionError, refundStatus='pending', refundCalls=0;
  const publishableKey='pk_test_fixture';
  const checkoutUrl='https://checkout.stripe.com/c/pay/test';
  const session={id:'cs_test_fixture',url:checkoutUrl,status:'open'};
- const stripe={webhooks:stripeSdk.webhooks,accounts:{retrieve:async()=>{
+ const stripe={webhooks:stripeSdk.webhooks,refunds:{
+  async create({payment_intent,amount},{idempotencyKey}){
+   assert.equal(payment_intent,'pi_test_admin_refund');
+   assert.equal(amount,900);
+   assert.match(idempotencyKey,/southwest-refund-admin-refund-1-100/);
+   refundCalls++;
+   return {id:'re_admin_fixture',amount,status:refundStatus};
+  },
+  async retrieve(id){return {id,status:refundStatus};}
+ },accounts:{retrieve:async()=>{
   if(connectionError)throw connectionError;
   return {id:'acct_fixture',business_profile:{name:'Test business'}};
  }},checkout:{sessions:{
   list:async()=>{if(connectionError)throw connectionError;return {data:[]};},
   create:async(input)=>{created=input;calls++;return checkoutSession();},
-  retrieve:async()=>checkoutSession()
+  retrieve:async()=>checkoutSession(),
+  expire:async id=>({id,status:'expired'})
  }}};
  const checkoutSession=()=>created?.ui_mode==='elements'?{...session,ui_mode:'elements',url:null,client_secret:'fixture_client_secret'}:session;
  const {server,store}=await createApp({dataDir:directory,origin,paymentOptions:{stripeKey,publishableKey,webhookSecret:secret,stripe}});
@@ -186,6 +196,35 @@ test('approved paid shoot checkout, signed reconciliation and out-of-order refun
   assert.equal((await post(repeat,{},modelCookie)).status,201);
   const repeatEvents=(await(await fetch(base+'/api/public',{headers:{Cookie:modelCookie}})).json()).events;
   assert.equal(repeatEvents.length,2);
+ });
+
+ await t.test('admin can cancel pending checkout and request exactly one refund of the remaining balance',async()=>{
+  const seed=async(id,status,refunded,paymentIntent)=>{
+   const eventId=id+'-event';
+   await store.run('INSERT INTO events VALUES(?,?)',eventId,JSON.stringify({id:eventId,title:id,status:'draft'}));
+   await store.run('INSERT INTO requests VALUES(?,?,?,?,?,?,?)',id,eventId,'admin','approved','',now,now);
+   await store.run(`INSERT INTO event_payments
+    (request_id,amount_cents,status,session_id,payment_intent,refunded_cents,live_mode,created,updated) VALUES(?,?,?,?,?,?,0,?,?)`,
+    id,1000,status,id+'-session',paymentIntent,refunded,now,now);
+  };
+  await seed('admin-cancel','pending',0,null);
+  await seed('admin-refund','paid',100,'pi_test_admin_refund');
+  const cancel='/api/admin/payments/admin-cancel/cancel';
+  const refund='/api/admin/payments/admin-refund/refund';
+  assert.equal((await post(cancel,{attempt:1},member)).status,403);
+  assert.equal((await post(cancel,{attempt:2},admin)).status,409);
+  assert.deepEqual(await(await post(cancel,{attempt:1},admin)).json(),{status:'cancelled'});
+  assert.equal((await store.one("SELECT status FROM event_payments WHERE request_id='admin-cancel'")).status,'expired');
+  assert.equal((await post(refund,{attempt:1,amount:1000},admin)).status,409);
+  assert.deepEqual(await(await post(refund,{attempt:1,amount:900},admin)).json(),{status:'refund_pending'});
+  assert.equal((await post(refund,{attempt:1,amount:900},admin)).status,409);
+  assert.equal(refundCalls,1);
+  refundStatus='succeeded';
+  const ledger=await(await fetch(base+'/api/admin/payments',{headers:{Cookie:admin}})).json();
+  assert.equal(ledger.transactions.find(row=>row.request_id==='admin-cancel').cancelled_attempt,1);
+  assert.equal(ledger.transactions.find(row=>row.request_id==='admin-refund').refunded_cents,1000);
+  assert.equal(ledger.transactions.find(row=>row.request_id==='admin-refund').refund_status,'succeeded');
+  assert.equal((await store.one("SELECT status FROM requests WHERE id='admin-refund'")).status,'approved');
  });
 
  await t.test('the private $1 test uses hosted Stripe Checkout and appears in the admin ledger',async()=>{

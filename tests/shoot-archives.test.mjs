@@ -225,4 +225,8 @@ test('success, warning, and danger notifications display for four seconds',()=>{
  pending.get(latestTimer)();
  assert.equal(toast.open,false);
  assert.equal(toast.hidden,true);
+ notify('Dismiss me');
+ runInNewContext('dismissToast()',context);
+ assert.equal(toast.hidden,true);
+ assert.equal(pending.has(latestTimer),false);
 });

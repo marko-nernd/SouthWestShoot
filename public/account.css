@@ -259,3 +259,7 @@
 .member-role-panel > p strong { margin-left: 6px; }
 .member-role-correction summary { cursor: pointer; color: var(--orange); font-size: 13px; }
 .member-role-correction .platform-form { max-width: 24rem; margin-top: 10px; gap: 10px; }
+
+.checkout-discount-form { margin: 12px 0; gap: 8px; }
+.checkout-discount-form .form-actions, .discount-code-actions { flex-wrap: wrap; gap: 8px; }
+.discount-code-actions { margin-bottom: 12px; }

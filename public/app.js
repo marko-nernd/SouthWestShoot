@@ -117,7 +117,7 @@ function shootAdmission(event) {
  return `<dl class="shoot-price">
   <div class="shoot-price-admission"><dt>${roleLabel(currentUser.role)} admission</dt><dd>${admissionLabel(admission)}</dd></div>
   ${admission?`<div><dt>Service fee</dt><dd>${formatPrice(shootServiceFee)}</dd></div>
-  <div><dt>Processing fee (2.5%)</dt><dd>${formatPrice(processing)}</dd></div>
+  <div><dt>Processing fee (${new Intl.NumberFormat('en-US',{style:'percent',maximumFractionDigits:2}).format(shootProcessingRate)})</dt><dd>${formatPrice(processing)}</dd></div>
   <div class="shoot-price-total"><dt>Total</dt><dd>${formatPrice(admission+shootServiceFee+processing)}</dd></div>`:''}
  </dl>`;
 }
@@ -296,6 +296,13 @@ const toastTypes={
  warning:{label:'Warning',icon:'!'},
  danger:{label:'Error',icon:'×'}
 };
+function dismissToast() {
+ const toast=$('.toast');
+ if(!toast)return;
+ clearTimeout(toastTimer);
+ if(toast.hidePopover&&toast.matches(':popover-open'))toast.hidePopover();
+ toast.hidden=true;
+}
 function notify(message,type='success') {
  const toast=$('.toast');
  if(!toast||!message)return;
@@ -308,10 +315,7 @@ function notify(message,type='success') {
  $('[data-toast-message]',toast).textContent=message;
  toast.hidden=false;
  if(toast.showPopover&&!toast.matches(':popover-open'))toast.showPopover();
- toastTimer=setTimeout(()=>{
-  if(toast.hidePopover&&toast.matches(':popover-open'))toast.hidePopover();
-  toast.hidden=true;
- },4000);
+ toastTimer=setTimeout(dismissToast,4000);
 }
 function adminShootSummary(attendees,liveNetCents,testNetCents) {
  return `<dl class="shoot-admin-payments">
@@ -447,6 +451,7 @@ function startHeroCarousel() {
 document.addEventListener('click',e=>{
  if(e.target.closest('.skip')){e.preventDefault();main.focus();main.scrollIntoView();return;}
  const b=e.target.closest('button');if(!b)return;
+ if(b.matches('[data-toast-close]')){dismissToast();return;}
  if(b.matches('[data-inquire]')){inquiry();return;}
  if(b.matches('[data-close]')){b.closest('dialog').close();return;}
  if(b.matches('[data-save]')){const id=b.dataset.save;saved.has(id)?saved.delete(id):saved.add(id);let persisted=true;try{localStorage.setItem('sw-saved',JSON.stringify([...saved]));}catch{persisted=false;}updateCount();if(route==='saved')renderEvents();else $$(`[data-save="${id}"]`).forEach(el=>{el.textContent=saved.has(id)?'♥':'♡';el.setAttribute('aria-pressed',String(saved.has(id)));el.setAttribute('aria-label',`${saved.has(id)?'Unsave':'Save'} ${events.find(x=>x.id===id).title}`);});notify(persisted?(saved.has(id)?'Added to your saved shoots':'Removed from saved shoots'):'Browser storage is unavailable. This change applies only to this visit.',persisted?'success':'warning');}
@@ -487,7 +492,7 @@ $$('dialog').forEach(d=>{d.addEventListener('click',e=>{if(e.target===d){const r
 window.addEventListener('hashchange',()=>{render();window.scrollTo(0,0);main.focus({preventScroll:true});});
 document.addEventListener('visibilitychange',()=>{if(document.hidden)$$('video').forEach(v=>v.pause());});
 $('#year').textContent=new Date().getFullYear();
-window.addEventListener('DOMContentLoaded',async()=>{try{await Promise.all([loadPublic(),loadSession()]);}catch{notify('Unable to connect. Try refreshing the page.','danger');}render();
+window.addEventListener('DOMContentLoaded',async()=>{captureDiscountLink();try{await Promise.all([loadPublic(),loadSession()]);}catch{notify('Unable to connect. Try refreshing the page.','danger');}render();
  if(new URLSearchParams(location.search).get('checkout')==='returned'){
   history.replaceState(null,'',location.pathname+location.hash);
   notify('Waiting for Stripe confirmation. Refresh shortly if your booking still shows as pending.','warning');

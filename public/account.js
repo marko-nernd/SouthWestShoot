@@ -160,9 +160,13 @@ function transactionDetails(request) {
   ['Booking reference',esc(request.id)]
  ];
  if(payment.service_fee_cents||payment.processing_fee_cents!=null){
-  fields.splice(1,0,['Admission subtotal',formatPrice(payment.amount_cents-payment.service_fee_cents-(payment.processing_fee_cents??0))+' USD']);
-  if(payment.service_fee_cents)fields.splice(2,0,['Service fee',formatPrice(payment.service_fee_cents)+' USD']);
-  if(payment.processing_fee_cents!=null)fields.splice(3,0,['Processing fee',formatPrice(payment.processing_fee_cents)+' USD']);
+  const discount=payment.discount_cents??0;
+  const subtotal=payment.amount_cents-payment.service_fee_cents-(payment.processing_fee_cents??0)+discount;
+  const breakdown=[['Admission subtotal',formatPrice(subtotal)+' USD']];
+  if(discount)breakdown.push(['Discount'+(payment.discount_code?' · '+esc(payment.discount_code):''),'−'+formatPrice(discount)+' USD']);
+  if(payment.service_fee_cents)breakdown.push(['Service fee',formatPrice(payment.service_fee_cents)+' USD']);
+  if(payment.processing_fee_cents)breakdown.push(['Processing fee',formatPrice(payment.processing_fee_cents)+' USD']);
+  fields.splice(1,0,...breakdown);
  }
  if(refunded>0)fields.splice(2,0,['Refunded',formatPrice(refunded)+' USD'],['Net paid',formatPrice(payment.amount_cents-refunded)+' USD']);
  if(event.location)fields.splice(2,0,['Location',esc(event.location)]);
@@ -254,18 +258,44 @@ function loadStripeJs() {
  }).catch(error=>{stripeScript=null;throw error;});
  return stripeScript;
 }
+let capturedDiscount='';
+function captureDiscountLink() {
+ const url=new URL(location.href);
+ if(!url.searchParams.has('discount'))return;
+ capturedDiscount=(url.searchParams.get('discount')||'').slice(0,33);
+ try {sessionStorage.setItem('sw-discount-code',capturedDiscount);}catch{}
+ url.searchParams.delete('discount');
+ history.replaceState(null,'',url);
+}
+function takeDiscountLink() {
+ let code=capturedDiscount;
+ capturedDiscount='';
+ try{
+  code=sessionStorage.getItem('sw-discount-code')||code;
+  sessionStorage.removeItem('sw-discount-code');
+ }catch{}
+ return code;
+}
 function checkoutPage(request) {
  const {event,payment}=request;
  const total=payment?.amount_cents??request.admissionCents;
  const fee=payment?.service_fee_cents??0;
  const processing=payment?.processing_fee_cents;
+ const discount=payment?.discount_cents??0;
  return page('Complete your <em>booking.</em>','CHECKOUT',`<section class="booking-checkout">
   <div class="work-panel booking-summary"><p class="eyebrow">YOUR RESERVATION</p><h2>${esc(event.title)}</h2>
    <div>${eventScheduleMarkup(event)}</div>${event.location?`<p>${esc(event.location)}</p>`:''}
-   <dl><div class="booking-admission"><dt>${esc(roleLabel(currentUser.role))} admission</dt><dd data-checkout-admission>${formatPrice(total-fee-(processing??0))}</dd></div>
+   <dl><div class="booking-admission"><dt>${esc(roleLabel(currentUser.role))} admission</dt><dd data-checkout-admission>${formatPrice(total-fee-(processing??0)+discount)}</dd></div>
+   <div data-checkout-discount ${discount?'':'hidden'}><dt>Discount</dt><dd>−${formatPrice(discount)}</dd></div>
    <div data-checkout-fee ${fee?'':'hidden'}><dt>Service fee</dt><dd>${formatPrice(fee)}</dd></div>
    <div data-checkout-processing ${processing!=null?'':'hidden'}><dt>Processing fee</dt><dd>${formatPrice(processing??0)}</dd></div>
    <div class="booking-total"><dt>Total</dt><dd data-payment-total>${formatPrice(total)} USD</dd></div></dl>
+   <form class="platform-form checkout-discount-form" data-form="checkout-discount" data-id="${esc(request.id)}">
+    ${field('Discount code','discountCode',payment?.discount_code||'','text','maxlength="32" autocomplete="off" required')}
+    <div class="form-actions"><button class="quiet-button" type="submit">Apply code</button>
+     ${payment?.discount_code?'<button class="quiet-button" type="submit" name="remove" formnovalidate>Remove code</button>':''}</div>
+    ${formMessage}
+   </form>
    <p>${request.automatic?'Your spot is held during checkout and confirmed when payment succeeds.':'Your booking is awaiting payment.'}</p>
    <a class="text-button" href="#dashboard/payments">My payments ↗</a>
   </div>
@@ -288,16 +318,34 @@ async function mountBookingCheckout(requestId,hash) {
  const total=$('[data-payment-total]');
  if(!target||!status||!form||!button||!total)return;
  try{
-  const payment=await api('/api/billing/checkout','POST',{requestId});
+  const linkedCode=takeDiscountLink();
+  let payment;
+  if(linkedCode){
+   try {
+    payment=await api('/api/billing/checkout','POST',{requestId,discountCode:linkedCode});
+    if(target.isConnected){
+     notify('Discount code applied.');
+     stopStripeCheckout();
+     await renderAccountPage(hash);
+    }
+    return;
+   }catch(error){if(target.isConnected)notify(error.message,'warning');}
+  }
+  payment=await api('/api/billing/checkout','POST',{requestId});
   if(!target.isConnected)return;
   if(Number.isInteger(payment.totalCents)){
    total.textContent=formatPrice(payment.totalCents)+' USD';
-   $('[data-checkout-admission]').textContent=formatPrice(payment.totalCents-payment.serviceFeeCents-payment.processingFeeCents);
+   $('[data-checkout-admission]').textContent=formatPrice(payment.totalCents-payment.serviceFeeCents-payment.processingFeeCents+(payment.discountCents??0));
    const fee=$('[data-checkout-fee]'),processing=$('[data-checkout-processing]');
    $('dd',fee).textContent=formatPrice(payment.serviceFeeCents);
    $('dd',processing).textContent=formatPrice(payment.processingFeeCents);
-   fee.hidden=false;
-   processing.hidden=false;
+   fee.hidden=!payment.serviceFeeCents;
+   processing.hidden=!payment.processingFeeCents;
+   const discount=$('[data-checkout-discount]');
+   if(discount){
+    discount.hidden=!payment.discountCents;
+    $('dd',discount).textContent='−'+formatPrice(payment.discountCents??0);
+   }
   }
   if(!payment.publishableKey||!payment.clientSecret)throw new Error('On-site checkout is temporarily unavailable.');
   const Stripe=await loadStripeJs();
@@ -338,7 +386,7 @@ async function mountBookingCheckout(requestId,hash) {
   status.textContent='';
   form.addEventListener('submit',async event=>{
    event.preventDefault();
-   if(!canConfirm||confirming)return;
+   if(!canConfirm||confirming||form.dataset?.discountApplying)return;
    confirming=true;
    updatePayment(actions.getSession());
    status.textContent='';
@@ -599,7 +647,7 @@ const adminPageIntro={
  payments:'Review event transactions, check Stripe status, and cancel or refund eligible payments.',
  website:'Manage homepage slides, site copy, contact details, and the partner carousel.',
  media:'Browse uploaded member photos, event flyers, and partner icons.',
- settings:'Set the website title, colors, and fonts, manage maintenance mode, and edit email templates.',
+ settings:'Set the website style, manage checkout fees and discount codes, control maintenance mode, and edit email templates.',
  activity:'Review recent changes to members, shoots, payments, and site settings.',
  security:'Change your admin password and manage verification for your email address.'
 };
@@ -977,6 +1025,36 @@ function adminSlides({slides,images,videos}) {
   </form>
  </section>`;
 }
+function checkoutSettings(fees,discounts) {
+ const percent=value=>(value/100).toFixed(2);
+ const discountForm=(discount={})=>`<form class="platform-form" data-form="save-discount" data-code="${esc(discount.code)}">
+  <div class="form-grid">
+   ${discount.code?'':field('Discount code','code','','text','required minlength="3" maxlength="32"')}
+   ${field('Percent off admission','rate',discount.code?percent(discount.rate_bps):'','number','min="0.01" max="100" step="0.01" required')}
+  </div>
+  <label class="check-label"><input name="enabled" type="checkbox" ${discount.enabled??true?'checked':''}> Active</label>
+  ${formMessage}<button class="quiet-button" type="submit">${discount.code?'Save discount':'Create discount'}</button>
+ </form>`;
+ return `<section class="work-panel"><h2>Global checkout fees</h2>
+  <p class="panel-intro">These settings apply to paid shoots. The processing fee is calculated on admission after any discount.</p>
+  <form class="platform-form" data-form="checkout-fees">
+   <div class="form-grid">${field('Service fee (USD)','service',percent(fees.serviceCents),'number','min="0" step="0.01" required')}
+    ${field('Processing fee (%)','processing',percent(fees.processingBps),'number','min="0" max="100" step="0.01" required')}</div>
+   ${formMessage}<button class="button" type="submit">Save checkout fees</button>
+  </form>
+ </section>
+ <section class="work-panel"><h2>Discount codes and QR links</h2>
+  <p class="panel-intro">Members can enter a code at checkout or scan its QR code to apply it to their next checkout.</p>
+  ${discountForm()}
+  ${discounts.map(discount=>`<details class="email-template"><summary>${esc(discount.code)} <span>${discount.enabled?'Active':'Inactive'}</span></summary>
+   <div class="form-actions discount-code-actions">
+    <a class="quiet-button" href="${esc(discount.link)}" target="_blank" rel="noopener">Open discount link</a>
+    <a class="quiet-button" href="/api/admin/discounts/${encodeURIComponent(discount.code)}/qr" download="${esc(discount.code)}-qr.gif">Download QR code</a>
+   </div>
+   ${discountForm(discount)}
+  </details>`).join('')}
+ </section>`;
+}
 function adminBranding(branding,defaults=branding) {
  const colors=[['background','Dark page background'],['surface','Dark cards and panels'],['paper','Light sections'],['accent','Accent and primary buttons']];
  const fonts=[['headings','Headings and titles'],['body','Body copy'],['navigation','Navigation and buttons'],['labels','Form labels and small text']];
@@ -1160,8 +1238,11 @@ async function renderAccountPage(hash){const version=++accountPageVersion;const 
    return;
   }
   if(sub==='settings'){
-   const [{templates},{enabled},{defaults}]=await Promise.all([api('/api/admin/email-templates'),api('/api/admin/maintenance'),api('/api/admin/branding')]);
-   show(page('Settings','SOUTHWEST SHOOT ADMIN',workspaceShell('settings',adminBranding(siteSettings.branding,defaults)+adminMaintenance(enabled)+emailSettings(templates),true)));
+   const [{templates},{enabled},{defaults},fees,{discounts}]=await Promise.all([
+    api('/api/admin/email-templates'),api('/api/admin/maintenance'),api('/api/admin/branding'),
+    api('/api/admin/checkout-fees'),api('/api/admin/discounts')
+   ]);
+   show(page('Settings','SOUTHWEST SHOOT ADMIN',workspaceShell('settings',adminBranding(siteSettings.branding,defaults)+checkoutSettings(fees,discounts)+adminMaintenance(enabled)+emailSettings(templates),true)));
    if(version===accountPageVersion&&location.hash.slice(1)===hash)updateBrandingPreview($('[data-form="branding"]',main));
    return;
   }
@@ -1316,6 +1397,34 @@ document.addEventListener('submit',e=>{const form=e.target;if(!form.matches('[da
   await loadPublic();
   $('.form-message',form).textContent='Partner carousel saved.';
   notify('Partner icons saved.');
+ }
+ if(kind==='checkout-discount'){
+  const paymentForm=$('[data-payment-form]'),payButton=$('[data-payment-submit]');
+  const wasDisabled=payButton.disabled,hash=location.hash.slice(1),remove=e.submitter?.name==='remove';
+  paymentForm.dataset.discountApplying='true';
+  payButton.disabled=true;
+  try{
+   await api('/api/billing/checkout','POST',{requestId:form.dataset.id,discountCode:remove?'':data.discountCode});
+   if(location.hash.slice(1)===hash){
+    stopStripeCheckout();
+    await renderAccountPage(hash);
+    notify(remove?'Discount removed.':'Discount code applied.');
+   }
+  }finally{
+   delete paymentForm.dataset.discountApplying;
+   payButton.disabled=wasDisabled;
+  }
+ }
+ if(kind==='checkout-fees'){
+  await api('/api/admin/checkout-fees','PATCH',{serviceCents:Math.round(Number(data.service)*100),processingBps:Math.round(Number(data.processing)*100)});
+  await loadPublic();
+  notify('Global checkout fees saved.');
+  $('.form-message',form).textContent='Your checkout fees are saved.';
+ }
+ if(kind==='save-discount'){
+  await api('/api/admin/discounts','PATCH',{code:form.dataset.code||data.code,rateBps:Math.round(Number(data.rate)*100),enabled:form.elements.enabled.checked});
+  await renderAccountPage(location.hash.slice(1));
+  notify('Discount code saved.');
  }
  if(kind==='branding'){
   await api('/api/admin/settings','PATCH',{branding:brandingFormData(form)});

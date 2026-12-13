@@ -203,3 +203,26 @@
  #shoot-profile-dialog .profile-cover { grid-template-columns: minmax(0,1fr); }
  #shoot-profile-dialog .profile-cover > .member-avatar.large { max-width: 165px; }
 }
+
+.account-menu { position: relative; }
+.account-menu summary { display: flex; align-items: center; gap: 7px; min-height: 44px; padding: 4px 0 4px 6px; cursor: pointer; list-style: none; font-size: 13px; font-weight: 700; }
+.account-menu summary::-webkit-details-marker { display: none; }
+.account-menu summary:focus-visible { outline: 2px solid var(--orange); outline-offset: 3px; }
+.account-menu .member-avatar { width: 26px; height: 26px; font-size: 10px; }
+.account-menu-caret { color: var(--orange); }
+.account-menu-panel { position: absolute; right: 0; top: calc(100% + 5px); min-width: 170px; padding: 5px; background: #191f21; border: 1px solid var(--line); box-shadow: 0 12px 24px #0007; }
+.account-menu-panel a, .account-menu-panel button { display: block; width: 100%; padding: 10px; color: var(--paper); font-size: 13px; text-align: left; }
+.account-menu-panel button { background: none; border: 0; border-top: 1px solid var(--line); }
+.account-menu-panel a:hover, .account-menu-panel button:hover { color: var(--orange); background: #ffffff0d; }
+.dashboard-heading h2 { line-height: 1.15; overflow-wrap: anywhere; }
+.dashboard-stats { grid-template-columns: repeat(auto-fit,minmax(min(130px,100%),1fr)); }
+.dashboard-stats a { padding: 16px; gap: 12px; }
+.dashboard-stats strong { font-size: 32px; }
+.dashboard-panel h3 { font-size: 18px; margin-bottom: 8px; }
+.dashboard-panel h3 a:hover { color: var(--orange); }
+.dashboard-panel p, .dashboard-panel .shoot-schedule { font-size: 14px; color: var(--muted); margin-bottom: 6px; }
+.dashboard-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
+@media (max-width: 420px) {
+ .account-menu summary > span:not(.member-avatar):not(.account-menu-caret) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+ .dashboard-heading { align-items: flex-start; flex-wrap: wrap; }
+}

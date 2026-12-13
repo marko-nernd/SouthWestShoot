@@ -325,3 +325,57 @@ test('a shoot avatar opens the member’s profile in a popup without navigating'
  assert.match(content.innerHTML,/src="\/media\/portrait"/);
  assert.match(content.innerHTML,/My profile bio/);
 });
+
+test('member sign-in opens the dashboard and the header menu offers sign out',async()=>{
+ const listeners=new Map(),actions={innerHTML:''},main={innerHTML:'',focus(){}};
+ const member={role:'photographer',name:'Jamie Example',status:'approved',profile:{}};
+ const location={
+  value:'#login',
+  get hash(){return this.value;},
+  set hash(value){this.value='#'+value.replace(/^#/,'');}
+ };
+ const context={
+  main,location,member,
+  document:{addEventListener(event,handler){listeners.set(event,handler);}},
+  fetch:async path=>({ok:true,json:async()=>path==='/api/login'?{user:member}:{requests:[]}}),
+  $:selector=>selector==='button[type="submit"]'?{}:selector==='#account-actions'?actions:null,
+  FormData:class{*[Symbol.iterator](){yield ['email','fixture@example.test'];}},
+  notify(){},async loadPublic(){},isOpen:()=>true,escapeHTML:String
+ };
+ const source=readFileSync(new URL('../public/account.js',import.meta.url),'utf8');
+ const ready=runInNewContext(source+'\nnew Promise(resolve=>{const submit=busyForm;busyForm=async (...args)=>{await submit(...args);resolve();};});',context);
+ listeners.get('submit')({preventDefault(){},target:{matches:()=>true,dataset:{form:'login'}}});
+ await ready;
+ assert.equal(location.hash,'#dashboard');
+ assert.match(actions.innerHTML,/<details class="account-menu"/);
+ assert.match(actions.innerHTML,/href="#dashboard">Dashboard/);
+ assert.match(actions.innerHTML,/data-logout>Sign out/);
+ await context.renderAccountPage('dashboard');
+ assert.match(main.innerHTML,/Welcome, Jamie/);
+ assert.match(main.innerHTML,/href="#dashboard" aria-current="page">Dashboard/);
+ assert.match(main.innerHTML,/You have no upcoming confirmed shoots/);
+});
+
+test('member dashboard highlights the next confirmed shoot, its invoice, and unpaid reservations',()=>{
+ const source=readFileSync(new URL('../public/account.js',import.meta.url),'utf8');
+ const event=(id,title,startsAt)=>({id,title,startsAt,status:'published',location:'Phoenix, AZ'});
+ const user={name:'Jamie Example',status:'approved',profile:{published:true,avatar:'photo'}};
+ const requests=[
+  {id:'late',status:'approved',admissionCents:0,event:event('late-shoot','Later shoot','2099-08-01')},
+  {id:'paid',status:'approved',admissionCents:5000,invoiceQr:'/qr',payment:{status:'paid',amount_cents:5000,refunded_cents:0},event:event('next-shoot','Desert studio','2099-04-01')},
+  {id:'unpaid',status:'pending',automatic:true,paymentsEnabled:true,admissionCents:2500,payment:{status:'pending',amount_cents:2813},event:event('unpaid-shoot','Poolside shoot','2099-03-01')},
+  {id:'cancelled',status:'withdrawn',admissionCents:0,event:event('cancelled-shoot','Cancelled shoot','2099-01-01')}
+ ];
+ const html=runInNewContext(source+'\nmemberDashboard(requests,user)',{
+  user,requests,document:{addEventListener(){}},escapeHTML:String,
+  isOpen:event=>event.status==='published'&&Date.parse(event.startsAt)>Date.now(),
+  eventScheduleMarkup:()=>'<time>April 1</time>',formatPrice:cents=>'$'+(cents/100).toFixed(2)
+ });
+ assert.match(html,/Upcoming confirmed shoots<\/span><strong>2/);
+ assert.match(html,/Payments to finish<\/span><strong>1/);
+ assert.match(html,/href="#checkout\/unpaid">Pay \$28\.13/);
+ assert.match(html,/href="\/shoots\/next-shoot">Desert studio/);
+ assert.match(html,/href="#invoice\/paid">Open invoice/);
+ assert.match(html,/Published profile · Profile photo added/);
+ assert.doesNotMatch(html,/Cancelled shoot/);
+});

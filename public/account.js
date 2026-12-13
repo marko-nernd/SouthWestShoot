@@ -1,7 +1,25 @@
 let currentUser=null,accountPageVersion=0,adminData=null;
 async function api(url,method='GET',data){const response=await fetch(url,{method,credentials:'same-origin',headers:method==='GET'?{}:{'Content-Type':'application/json','X-SW-Request':'1'},...(data===undefined?{}:{body:JSON.stringify(data)})});const result=await response.json();if(!response.ok)throw Object.assign(new Error(result.error||'Request failed.'),{status:response.status});return result;}
 async function loadSession(){currentUser=(await api('/api/me')).user;}
-function updateAccountHeader(){updateFooterSocialIcons();const contact=$('footer a[href^="mailto:"]');if(contact)contact.href='mailto:'+siteSettings.contactEmail;const a=$('#account-actions');if(!a)return;a.innerHTML=currentUser?`<a class="account-nav" href="#${currentUser.role==='admin'?'admin':'dashboard'}">${currentUser.role==='admin'?'Admin workspace':'My workspace'} <span>↗</span></a>`:`<a class="account-nav" href="#login">Sign in</a><a class="button small" href="#signup">Join us ↗</a>`;}
+function accountMenu(user) {
+ const links=user.role==='admin'
+  ? [['#admin','Admin dashboard'],['#admin/security','My password']]
+  : [['#dashboard','Dashboard'],['#dashboard/profile','My profile'],['#dashboard/requests','My shoot requests'],['#dashboard/payments','My payments']];
+ return `<details class="account-menu" data-account-menu>
+  <summary>${avatar(user)}<span>Account</span><span class="account-menu-caret" aria-hidden="true">⌄</span></summary>
+  <nav class="account-menu-panel" aria-label="Account">
+   ${links.map(([href,label])=>`<a href="${href}">${label}</a>`).join('')}
+   <button type="button" data-logout>Sign out</button>
+  </nav>
+ </details>`;
+}
+function updateAccountHeader() {
+ updateFooterSocialIcons();
+ const contact=$('footer a[href^="mailto:"]');
+ if(contact)contact.href='mailto:'+siteSettings.contactEmail;
+ const actions=$('#account-actions');
+ if(actions)actions.innerHTML=currentUser?accountMenu(currentUser):'<a class="account-nav" href="#login">Sign in</a><a class="button small" href="#signup">Join us ↗</a>';
+}
 const esc=v=>escapeHTML(v);
 const field=(label,name,value='',type='text',extra='')=>`<label>${label}<input name="${name}" type="${type}" value="${esc(value)}" ${extra}></label>`;
 const area=(label,name,value='',extra='')=>`<label>${label}<textarea name="${name}" rows="4" ${extra}>${esc(value)}</textarea></label>`;
@@ -137,6 +155,42 @@ function ledgerTable(label,columns,rows) {
   <table class="admin-payment-table"><thead><tr>${columns.map(column=>`<th scope="col">${esc(column)}</th>`).join('')}</tr></thead>
   <tbody>${rows}</tbody></table>
  </div>`;
+}
+function memberDashboard(requests,user) {
+ const upcoming=requests.filter(request=>isOpen(request.event))
+  .sort((a,b)=>Date.parse(a.event.startsAt)-Date.parse(b.event.startsAt));
+ const confirmed=upcoming.filter(request=>request.status==='approved'&&(request.payment
+  ?request.payment.status==='paid'&&request.payment.refunded_cents<request.payment.amount_cents
+  :!request.admissionCents));
+ const paymentDue=upcoming.filter(request=>{
+  const amount=request.payment?.amount_cents??request.admissionCents;
+  return amount>0&&(!request.payment||request.payment.status==='pending')&&
+   (request.status==='approved'||(request.automatic&&request.status==='pending'));
+ });
+ const awaitingReview=upcoming.filter(request=>request.status==='pending'&&!request.automatic);
+ const next=confirmed[0],due=paymentDue[0],profile=user.profile??{};
+ const firstName=profile.firstName||user.name?.trim().split(/\s+/)[0];
+ return `<div class="panel-heading dashboard-heading"><h2>${firstName?`Welcome, ${esc(firstName)}`:'Welcome back'}</h2>
+  <a class="button small" href="#shoots">Browse shoots ↗</a></div>
+ <div class="stat-grid dashboard-stats">
+  <a href="#dashboard/requests"><span>Upcoming confirmed shoots</span><strong>${confirmed.length}</strong></a>
+  <a href="#dashboard/payments"><span>Payments to finish</span><strong>${paymentDue.length}</strong></a>
+  <a href="#dashboard/requests"><span>Requests awaiting review</span><strong>${awaitingReview.length}</strong></a>
+ </div>
+ ${due?`<section class="work-panel dashboard-panel"><h2>Payment due</h2><p>${esc(due.event.title)}</p>
+  <div class="dashboard-actions">${requestPayment(due)}<button type="button" class="quiet-button" data-view-request-status="${esc(due.id)}">View status</button></div>
+ </section>`:''}
+ <section class="work-panel dashboard-panel"><h2>Next shoot</h2>
+  ${next?`<h3><a href="/shoots/${encodeURIComponent(next.event.id)}">${esc(next.event.title)}</a></h3>
+   <div>${eventScheduleMarkup(next.event)}</div>
+   ${next.event.location?`<p>${esc(next.event.location)}</p>`:''}
+   <div class="dashboard-actions"><button type="button" class="quiet-button" data-view-request-status="${esc(next.id)}">View status</button>${next.invoiceQr?`<a class="quiet-button" href="#invoice/${encodeURIComponent(next.id)}">Open invoice</a>`:''}</div>`
+   :'<p>You have no upcoming confirmed shoots.</p>'}
+ </section>
+ <section class="work-panel dashboard-panel"><h2>Your profile</h2>
+  <p>${user.status==='pending'?'Account approval pending':profile.published?'Published profile':'Private profile'} · ${profile.avatar?'Profile photo added':'Profile photo missing'}</p>
+  <div class="dashboard-actions"><a class="quiet-button" href="#dashboard/profile">Edit profile</a><a class="quiet-button" href="#dashboard/portfolio">Manage photos</a></div>
+ </section>`;
 }
 function memberPayments(requests) {
  const transactions=requests.filter(request=>request.payment).sort((a,b)=>Date.parse(b.payment.created)-Date.parse(a.payment.created));
@@ -464,7 +518,7 @@ const adminPageIntro={
  activity:'Review recent changes to members, shoots, payments, and site settings.',
  security:'Change your admin password and manage verification for your email address.'
 };
-function workspaceShell(active,body,admin=false){const tabs=admin?[['overview','Overview'],['members','Members & approvals'],['shoots','Manage shoots'],['requests','Attendance requests'],['payments','Payments'],['website','Website content'],['media','Media'],['settings','Settings'],['activity','Activity log'],['security','My password']]:[['profile','My profile'],['portfolio','Portfolio'],['requests','My shoot requests'],['payments','Payments'],['security','Account security']];return `<section class="workspace"><aside class="workspace-nav"><div class="workspace-person">${avatar(currentUser)}<strong>${esc(currentUser.name)}</strong><span>${roleLabel(currentUser.role)}</span>${badge(currentUser.status)}</div><nav aria-label="${admin?'Admin':'Member'} workspace">${tabs.map(([id,label])=>`<a href="#${admin?'admin':'dashboard'}/${id}" ${active===id?'aria-current="page"':''}>${label}<span>↗</span></a>`).join('')}</nav><button data-logout class="quiet-button">Sign out</button></aside><div class="workspace-main">${admin?`<p class="admin-page-intro">${adminPageIntro[active]}</p>`:''}${currentUser.status==='pending'?'<div class="notice">Your account is awaiting admin review. You can prepare your profile and portfolio while you wait.</div>':''}${body}</div></section>`;}
+function workspaceShell(active,body,admin=false){const tabs=admin?[['overview','Overview'],['members','Members & approvals'],['shoots','Manage shoots'],['requests','Attendance requests'],['payments','Payments'],['website','Website content'],['media','Media'],['settings','Settings'],['activity','Activity log'],['security','My password']]:[['overview','Dashboard'],['profile','My profile'],['portfolio','Portfolio'],['requests','My shoot requests'],['payments','Payments'],['security','Account security']];return `<section class="workspace"><aside class="workspace-nav"><div class="workspace-person">${avatar(currentUser)}<strong>${esc(currentUser.name)}</strong><span>${roleLabel(currentUser.role)}</span>${badge(currentUser.status)}</div><nav aria-label="${admin?'Admin':'Member'} workspace">${tabs.map(([id,label])=>`<a href="#${admin?'admin/'+id:id==='overview'?'dashboard':'dashboard/'+id}" ${active===id?'aria-current="page"':''}>${label}<span>↗</span></a>`).join('')}</nav><button data-logout class="quiet-button">Sign out</button></aside><div class="workspace-main">${admin?`<p class="admin-page-intro">${adminPageIntro[active]}</p>`:''}${currentUser.status==='pending'?'<div class="notice">Your account is awaiting admin review. You can prepare your profile and portfolio while you wait.</div>':''}${body}</div></section>`;}
 const socialIcons={
  instagram:'<rect x="3" y="3" width="18" height="18" rx="5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor"/>',
  x:'<path fill="currentColor" d="M18.9 2H22l-6.8 7.8L23.2 22h-6.3l-4.9-7.5L5.4 22H2.2l7.3-8.5L1.8 2h6.5l4.5 6.9L18.9 2ZM17.8 20h1.7L7.4 3.9H5.6L17.8 20Z"/>',
@@ -871,16 +925,16 @@ async function renderAccountPage(hash){const version=++accountPageVersion;const 
  }
  if(view==='dashboard'){
   if(currentUser.role==='admin'){show(page('Your admin <em>workspace.</em>','WELCOME BACK',`<section class="section"><a class="button" href="#admin">Open admin workspace ↗</a></section>`));return;}
-  const active=['profile','portfolio','requests','payments','security'].includes(sub)?sub:'profile';
+  const active=['profile','portfolio','requests','payments','security'].includes(sub)?sub:'overview';
   let content;
   if(active==='profile')content=profileForm();
   else if(active==='portfolio')content=portfolioPanel();
   else if(active==='security')content=passwordForm()+await verificationPanel();
   else {
    const {requests}=await api('/api/my-requests');
-   content=active==='payments'?memberPayments(requests):requestRows(requests);
+   content=active==='overview'?memberDashboard(requests,currentUser):active==='payments'?memberPayments(requests):requestRows(requests);
   }
-  show(page('Your creative <em>workspace.</em>','KEEP THE MOMENTUM',workspaceShell(active,content)));
+  show(page('Your creative <em>workspace.</em>','SOUTHWEST SHOOT',workspaceShell(active,content)));
   return;
  }
  if(view==='admin'){
@@ -1042,6 +1096,8 @@ document.addEventListener('submit',e=>{const form=e.target;if(!form.matches('[da
  });});
 async function accountAction(button,fn){if(button.disabled)return;button.disabled=true;try{await fn();}catch(e){notify(e.message);}finally{button.disabled=false;}}
 document.addEventListener('click',e=>{
+ const menu=$('[data-account-menu]');
+ if(menu?.open&&(!menu.contains(e.target)||e.target.closest('.account-menu-panel a')))menu.open=false;
  const profile=e.target.closest('[data-shoot-profile]');
  if(profile&&e.button===0&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&!e.altKey){
   e.preventDefault();
@@ -1062,7 +1118,14 @@ document.addEventListener('click',e=>{
   notify(result.verified?'Your email address is already verified.':'Verification email sent.');
  });
  if(b.matches('[data-rebook]'))accountAction(b,()=>bookShoot(b.dataset.rebook));
- if(b.matches('[data-logout]'))accountAction(b,async()=>{await api('/api/logout','POST',{});currentUser=null;priceRole=null;location.hash='home';updateAccountHeader();render();notify('Signed out.');});
+ if(b.matches('[data-logout]'))accountAction(b,async()=>{
+  await api('/api/logout','POST',{});
+  currentUser=null;
+  if(location.pathname&&location.pathname!=='/'){location.assign('/');return;}
+  await loadPublic().catch(()=>{priceRole=null;events=[];});
+  if(location.hash==='#home')render();else location.hash='home';
+  notify('Signed out.');
+ });
  if(b.matches('[data-view-receipt]')){
   const row=document.getElementById(b.getAttribute('aria-controls'));
   if(!row)return;
@@ -1203,6 +1266,14 @@ document.addEventListener('click',e=>{
   if(currentUser.status!=='approved'||currentUser.role==='admin'){notify(currentUser.role==='admin'?'Manage attendance from your admin workspace.':'Your account needs admin approval first.');return;}
   accountAction(b,()=>bookShoot(b.dataset.apply));
  }
+});
+document.addEventListener('keydown',e=>{
+ if(e.key!=='Escape')return;
+ const menu=$('[data-account-menu]');
+ if(!menu?.open)return;
+ menu.open=false;
+ $('summary',menu).focus();
+ e.preventDefault();
 });
 document.addEventListener('input',e=>{
  if(e.target.matches('[data-form="reset"] [name="password"]')){

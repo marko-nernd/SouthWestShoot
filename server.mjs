@@ -45,7 +45,7 @@ export async function createApp(options = {}) {
   }
   if (/^\/shoots\/[A-Za-z0-9_-]{1,100}\/?$/.test(url.pathname)) {
    res.set('Cache-Control','no-cache');
-   res.sendFile(path.join(publicDirectory,'index.html'));
+   res.sendFile('index.html',{root:publicDirectory});
    return;
   }
   const workspace = workspaceRoutes.get(url.pathname.replace(/^\//, '').replace(/\/$/, ''));

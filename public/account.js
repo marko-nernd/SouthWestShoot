@@ -1366,7 +1366,7 @@ document.addEventListener('click',e=>{
     location.hash=currentUser?'dashboard':'login';
    }
   }
-  notify(result.verified?'Your email address is already verified.':'Verification email sent.');
+  notify(result.verified?'Your email address is already verified.':'New verification email sent. Use the latest link.');
  });
  if(b.matches('[data-reset-branding]')){
   const form=b.closest('form'),defaults=JSON.parse(form.dataset.brandingDefaults);

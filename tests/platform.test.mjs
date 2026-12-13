@@ -765,4 +765,30 @@ test('global appearance settings validate and persist independently from website
  assert.equal((await call(route,'PATCH',{intro:'Updated introduction'},admin)).status,200);
  assert.deepEqual((await call('/api/public')).data.settings.branding,branding);
 });
+test('signed-in members can send categorized support requests with their real account details',async()=>{
+ const endpoint='/api/support',session=await login('other-model@example.test');
+ const user=(await call('/api/me','GET',undefined,session)).data.user;
+ const form={category:'payment',subject:'Question about a refund',reference:'Spring Studio Shoot',
+  message:'Please review <my booking>.',name:'Impersonated user',email:'forged@example.test'};
+ assert.equal((await call(endpoint)).status,401);
+ assert.equal((await call(endpoint,'POST',form)).status,401);
+ const categories=(await call(endpoint,'GET',undefined,session)).data.categories;
+ assert.equal(categories.payment,'Payment or refund');
+ assert.equal(categories.profile,'Profile or photos');
+ assert.equal((await call(endpoint,'POST',{...form,category:'invalid'},session)).status,400);
+ assert.equal((await call(endpoint,'POST',{...form,message:''},session)).status,400);
+ const {settings}= (await call('/api/public')).data;
+ const originalAddress=settings.contactEmail;
+ assert.equal((await call('/api/admin/settings','PATCH',{contactEmail:'security-delivery-fails@example.test'},admin)).status,200);
+ assert.equal((await call(endpoint,'POST',form,session)).status,503);
+ assert.equal((await call('/api/admin/settings','PATCH',{contactEmail:originalAddress},admin)).status,200);
+ assert.equal((await call(endpoint,'POST',form,session)).status,200);
+ const delivered=outgoing.findLast(message=>message.to.address===originalAddress&&message.subject.includes(form.subject));
+ assert.equal(delivered.replyTo.address,user.email);
+ assert.match(delivered.text,/Payment or refund/);
+ assert.match(delivered.text,/Spring Studio Shoot/);
+ assert.match(delivered.html,/Please review &lt;my booking&gt;\./);
+ assert.ok(delivered.text.includes(user.id));
+ assert.doesNotMatch(delivered.text,/Impersonated user|forged@example.test/);
+});
 test('admin website changes persist and logout invalidates its session',async()=>{const settings=(await call('/api/public')).data.settings;assert.equal((await call('/api/admin/settings','PATCH',{...settings,headline:'Updated test headline'},admin)).status,200);assert.equal((await call('/api/public')).data.settings.headline,'Updated test headline');assert.equal((await call('/api/logout','POST',{},admin)).status,200);assert.equal((await call('/api/admin/overview','GET',undefined,admin)).status,401);});

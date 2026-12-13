@@ -454,3 +454,25 @@ test('an unverified member sees the email verification prompt when opening the d
  assert.match(main.innerHTML,/Resend verification email/);
  assert.doesNotMatch(main.innerHTML,/Upcoming confirmed shoots/);
 });
+
+
+test('the footer support page requires sign-in and shows verified account details with problem choices',async()=>{
+ const source=readFileSync(new URL('../public/account.js',import.meta.url),'utf8');
+ const main={innerHTML:''};
+ const context={
+  main,location:{hash:'#support'},document:{addEventListener(){}},escapeHTML:value=>String(value??''),
+  fetch:async path=>{
+   assert.equal(path,'/api/support');
+   return {ok:true,json:async()=>({categories:{profile:'Profile or photos',other:'Other'}})};
+  }
+ };
+ runInNewContext(source,context);
+ await context.renderAccountPage('support');
+ assert.doesNotMatch(main.innerHTML,/data-form="support"/);
+ assert.match(main.innerHTML,/data-form="login"/);
+ await runInNewContext(`currentUser={role:'model',name:'Example Model',email:'member@example.test'};renderAccountPage('support')`,context);
+ assert.match(main.innerHTML,/data-form="support"/);
+ assert.match(main.innerHTML,/value="member@example.test" readonly disabled/);
+ assert.match(main.innerHTML,/<option value="profile">Profile or photos<\/option>/);
+ assert.match(main.innerHTML,/Describe the problem/);
+});

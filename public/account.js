@@ -29,6 +29,25 @@ const roleLabel=r=>r==='model'?'Model':r==='photographer'?'Photographer':'Admini
 const formMessage='<p class="form-message" role="status" aria-live="polite"></p>';
 function avatar(user,size=''){const p=user.profile||{};return p.avatar?`<img class="member-avatar ${size}" src="/media/${esc(p.avatar)}" alt="${esc(user.name)}">`:`<span class="member-avatar initials ${size}" aria-hidden="true">${esc(user.name?.split(' ').map(n=>n[0]).join('').slice(0,2).toUpperCase()||'SW')}</span>`;}
 function page(title,eyebrow,content,description=''){return `<section class="page-heading account-heading"><p class="eyebrow"><span class="dot"></span> ${eyebrow}</p><h1>${title}</h1>${description?`<p>${description}</p>`:''}</section>${content}`;}
+function supportPage(user,categories) {
+ return page('Email <em>support.</em>','SOUTHWEST SHOOT',`<section class="account-narrow work-panel">
+  <p class="panel-intro">Your request will be sent from your ${esc(roleLabel(user.role).toLowerCase())} account.</p>
+  <form class="platform-form" data-form="support">
+   <div class="form-grid">
+    ${field('Name','memberName',user.name,'text','readonly disabled')}
+    ${field('Reply email','memberEmail',user.email,'email','readonly disabled')}
+   </div>
+   <label>Problem category<select name="category" required>
+    <option value="">Choose a category</option>
+    ${Object.entries(categories).map(([value,label])=>`<option value="${esc(value)}">${esc(label)}</option>`).join('')}
+   </select></label>
+   ${field('Subject','subject','','text','required maxlength="120"')}
+   ${field('Shoot name or booking reference (optional)','reference','','text','maxlength="160"')}
+   ${area('Describe the problem','message','','required maxlength="4000"')}
+   ${formMessage}<button class="button" type="submit">Send support request ↗</button>
+  </form>
+ </section>`);
+}
 function passwordForm(required=false) {
  return `<section class="work-panel"><h2>${required?'Choose your own password.':'Change your password.'}</h2>
   <p class="panel-intro">${required?'Your account uses a temporary password. Choose a new password to continue.':'Changing your password signs out all other sessions.'}</p>
@@ -1040,6 +1059,10 @@ async function renderAccountPage(hash){const version=++accountPageVersion;const 
  if(!currentUser){show(authPage('login'));return;}
  if(currentUser.requiresEmailVerification){show(verificationRequiredPage());return;}
  if(currentUser.mustChangePassword){show(page('Make this account <em>yours.</em>','FIRST SIGN-IN',`<div class="account-narrow">${passwordForm(true)}<button class="quiet-button" data-logout>Sign out</button></div>`));return;}
+ if(view==='support'){
+  const {categories}=await api('/api/support');
+  show(supportPage(currentUser,categories));return;
+ }
  if(view==='checkout'){
   const {request}=await api('/api/my-requests/'+encodeURIComponent(sub||''));
   if(version!==accountPageVersion)return;
@@ -1172,7 +1195,7 @@ document.addEventListener('submit',e=>{const form=e.target;if(!form.matches('[da
   }
   const workspace=currentUser.role==='admin'?'admin':'dashboard';
   const activeHash=location.hash.slice(1);
-  if(activeHash.split('/')[0]===workspace||activeHash.startsWith('invoice/')||activeHash.startsWith('checkout/')){
+  if(activeHash==='support'||activeHash.split('/')[0]===workspace||activeHash.startsWith('invoice/')||activeHash.startsWith('checkout/')){
    // Signing in from a protected route keeps its URL, so no hashchange fires.
    await renderAccountPage(activeHash);
    main.focus({preventScroll:true});
@@ -1180,6 +1203,13 @@ document.addEventListener('submit',e=>{const form=e.target;if(!form.matches('[da
    location.hash=workspace;
   }
   notify(kind==='signup'?'Account created. Your application is awaiting review.':'Welcome back.');
+ }
+ if(kind==='support'){
+  await api('/api/support','POST',data);
+  form.reset();
+  const message=$('.form-message',form);
+  message.classList.remove('error-copy');
+  message.textContent='Request sent. Replies will go to your account email.';
  }
  if(kind==='profile'){currentUser=(await api('/api/profile','PATCH',{...data,available:form.elements.available.checked,published:form.elements.published.checked})).user;notify('Profile saved.');$('.form-message',form).textContent='Your profile is saved.';updateAccountHeader();}
  if(kind==='password'){if(data.password!==data.confirm)throw new Error('New passwords do not match.');await api('/api/password','POST',data);await refreshAccount();notify('Password changed. Other sessions have been signed out.');render();}

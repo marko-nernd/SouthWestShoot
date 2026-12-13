@@ -9,7 +9,7 @@ const publicDirectory = fileURLToPath(new URL('./public/', import.meta.url));
 const workspaceRoutes = new Map(Object.entries({
  events:'shoots', shoots:'shoots', models:'members', photographers:'members',
  members:'members', login:'login', signup:'signup', admin:'admin',
- dashboard:'dashboard', about:'about', host:'admin/shoots', membership:'signup'
+ dashboard:'dashboard', support:'support', about:'about', host:'admin/shoots', membership:'signup'
 }));
 const contentSecurityPolicy = "default-src 'self'; script-src 'self' https://js.stripe.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self'; connect-src 'self' https://api.stripe.com; frame-src https://js.stripe.com https://hooks.stripe.com https://checkout.stripe.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self' mailto:";
 

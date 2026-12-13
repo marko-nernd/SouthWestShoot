@@ -273,10 +273,10 @@ function render(){stopStripeCheckout();
 const profilePath=location.pathname?.match(/^\/(model|photographer)\/([^/]+)\/?$/);
 const shootPath=location.pathname?.match(/^\/shoots\/([A-Za-z0-9_-]+)\/?$/);
 const shoot=shootPath?events.find(event=>event.id===shootPath[1]):null;
-const hash=location.hash.slice(1)||(profilePath?'member':shootPath?'shoot':'home'),next=hash.split('/')[0];route=['home','shoot','shoots','about','saved','login','signup','dashboard','admin','members','member','reset','forgot-password','verify-email','invoice','checkout'].includes(next)?next:'home';
+const hash=location.hash.slice(1)||(profilePath?'member':shootPath?'shoot':'home'),next=hash.split('/')[0];route=['home','shoot','shoots','about','saved','login','signup','dashboard','admin','members','member','reset','forgot-password','verify-email','invoice','checkout','support'].includes(next)?next:'home';
 updateAccountHeader();
 if(route==='member'&&profilePath&&!location.hash)void renderNamedProfile(profilePath[1],profilePath[2]);
-else if(['login','signup','dashboard','admin','members','member','reset','forgot-password','verify-email','invoice','checkout'].includes(route)){renderAccountPage(hash);}
+else if(['login','signup','dashboard','admin','members','member','reset','forgot-password','verify-email','invoice','checkout','support'].includes(route)){renderAccountPage(hash);}
 else {main.innerHTML=route==='shoot'?shootPage(shoot):route==='home'?home():route==='shoots'||route==='saved'?shoots(route==='saved'):`<section class="page-heading"><p class="eyebrow"><span class="dot"></span> ROOTED IN THE SOUTHWEST</p><h1>Make work.<br><em>Make connections.</em></h1><p>A creative community for people who would rather be out making something.</p></section>${community()}${cta()}`;
 if(route==='shoot'&&shoot){
  const adminRoster=$('[data-shoot-admin-roster]',main);
@@ -286,7 +286,7 @@ if(route==='shoot'&&shoot){
 }
 if(['shoots','saved'].includes(route)){$('#event-search').value=search;renderEvents();}}
 $$('[data-route]').forEach(a=>{if(a.dataset.route===(route==='shoot'?'shoots':route))a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');});
-$('#mobile-nav').hidden=true;$('.menu-toggle').setAttribute('aria-expanded','false');updateCount();document.title=`${{home:'Create something out here.',shoot:shoot?.title||'Shoot unavailable',shoots:'The shoots',about:'Our community',saved:'Saved shoots',members:'Meet the creatives',member:'Creative profile',login:'Sign in',signup:'Join the community',dashboard:'My workspace',admin:'Admin workspace',reset:'Reset password','forgot-password':'Forgot password','verify-email':'Verify email',invoice:'Shoot request',checkout:'Checkout'}[route]} — ${siteTitle()}`;
+$('#mobile-nav').hidden=true;$('.menu-toggle').setAttribute('aria-expanded','false');updateCount();document.title=`${{home:'Create something out here.',shoot:shoot?.title||'Shoot unavailable',shoots:'The shoots',about:'Our community',saved:'Saved shoots',members:'Meet the creatives',member:'Creative profile',login:'Sign in',signup:'Join the community',dashboard:'My workspace',admin:'Admin workspace',reset:'Reset password','forgot-password':'Forgot password','verify-email':'Verify email',invoice:'Shoot request',checkout:'Checkout',support:'Support'}[route]} — ${siteTitle()}`;
 startPartnerCarousel();
 startHeroCarousel();
 if(route==='home'&&!matchMedia('(prefers-reduced-motion: reduce)').matches)playHero();}

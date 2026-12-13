@@ -618,4 +618,23 @@ test('a member’s own shoot status includes the opposite role’s confirmed, pu
   id:model.memberId,name:'roster-paid-model',avatar:'roster-paid-model-avatar'
  }]);
 });
+test('destination shoots publish their travel details and reject unsafe map URLs',async()=>{
+ const payload={title:'Desert destination',category:'Destination',status:'published',location:'Tucson, AZ',image:'/assets/hero.jpg',
+  schedule:[{date:'2099-05-01',startTime:'09:00',endTime:'12:00'}],modelSpots:4,photographerSpots:4};
+ const destinationTravel={meetingPoint:'Visitor center lobby',mapUrl:'https://example.test/map',airport:'TUS',
+  transportation:'Carpool from the visitor center',arrival:'Check in 15 minutes early'};
+ const endpoint='/api/admin/events';
+ assert.equal((await call(endpoint,'POST',{...payload,destinationTravel:{mapUrl:'javascript:alert(1)'}},admin)).status,400);
+ const created=await call(endpoint,'POST',{...payload,destinationTravel},admin);
+ assert.equal(created.status,201);
+ assert.deepEqual(created.data.event.destinationTravel,destinationTravel);
+ const {id}=created.data.event;
+ const publicShoot=async()=>(await call('/api/public')).data.events.find(event=>event.id===id);
+ assert.deepEqual((await publicShoot()).destinationTravel,destinationTravel);
+ const eventEndpoint=endpoint+'/'+id;
+ assert.equal((await call(eventEndpoint,'PATCH',{...payload,title:'Updated destination'},admin)).status,200);
+ assert.deepEqual((await publicShoot()).destinationTravel,destinationTravel);
+ assert.equal((await call(eventEndpoint,'PATCH',{...payload,category:'Outside',destinationTravel},admin)).status,200);
+ assert.equal((await publicShoot()).destinationTravel,undefined);
+});
 test('admin website changes persist and logout invalidates its session',async()=>{const settings=(await call('/api/public')).data.settings;assert.equal((await call('/api/admin/settings','PATCH',{...settings,headline:'Updated test headline'},admin)).status,200);assert.equal((await call('/api/public')).data.settings.headline,'Updated test headline');assert.equal((await call('/api/logout','POST',{},admin)).status,200);assert.equal((await call('/api/admin/overview','GET',undefined,admin)).status,401);});

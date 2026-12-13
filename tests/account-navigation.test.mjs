@@ -290,3 +290,17 @@ test('admin member and attendance information stays in a compact table row',()=>
  assert.match(attendance,/data-attendance-note="Arrival note"/);
  assert.doesNotMatch(attendance,/data-request-decision/);
 });
+
+
+test('the shoot editor only enables travel fields for destinations',()=>{
+ const source=readFileSync(new URL('../public/account.js',import.meta.url),'utf8');
+ const {destinationTravelEditor}=runInNewContext(source+'\n({destinationTravelEditor})',{
+  document:{addEventListener(){}},escapeHTML:value=>String(value??'')
+ });
+ assert.match(destinationTravelEditor({category:'Studio'}),/data-destination-travel hidden disabled/);
+ const destination=destinationTravelEditor({category:'Destination',destinationTravel:{meetingPoint:'Visitor center'}});
+ assert.doesNotMatch(destination,/hidden disabled/);
+ assert.match(destination,/name="travelMeetingPoint" type="text" value="Visitor center"/);
+ assert.match(destination,/name="travelMapUrl"/);
+ assert.match(destination,/name="travelTransportation"/);
+});

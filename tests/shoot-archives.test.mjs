@@ -106,3 +106,42 @@ siteSlides=[{headline:'First',image:'/assets/hero.jpg'},{headline:'Second',image
  advance();
  assert.equal(nodes.get('#hero-title').innerHTML,'First');
 });
+
+
+test('shoot cards place the short Arizona date and time on the flyer',()=>{
+ const node={addEventListener(){}};
+ const context={document:{querySelector:()=>node,querySelectorAll:()=>[],addEventListener(){}},window:{addEventListener(){}}};
+ const {card,shootDateBadge}=runInNewContext(script+'\nroute="shoots";({card,shootDateBadge})',context);
+ const event={id:'desert',title:'Desert shoot',status:'published',startsAt:'2099-05-01T16:00:00Z',endsAt:'2099-05-03T19:00:00Z',image:'/assets/hero.jpg'};
+ const html=card(event);
+ assert.ok(html.indexOf('class="event-date-badge"')<html.indexOf('class="event-meta"'));
+ assert.match(html,/May 1.{1,5}3/);
+ assert.match(html,/<span>9 AM AZ<\/span>/);
+ assert.doesNotMatch(html,/class="shoot-date"/);
+ assert.match(shootDateBadge({startsAt:'2099-05-01'}),/May 1/);
+ assert.doesNotMatch(shootDateBadge({startsAt:'2099-05-01'}),/ AM | PM /);
+ assert.match(shootDateBadge({year:'2024'}),/2024/);
+});
+
+test('destination details and the admin payment and attendee summary have distinct sections',()=>{
+ const node={addEventListener(){}};
+ const context={
+  document:{querySelector:()=>node,querySelectorAll:()=>[],addEventListener(){}},window:{addEventListener(){}},
+  currentUser:{role:'admin'},formatPrice:cents=>'$'+(cents/100).toFixed(2),avatar:()=>'<span class="member-avatar"></span>'
+ };
+ const {shootPage,adminShootSummary}=runInNewContext(script+'\n({shootPage,adminShootSummary})',context);
+ const event={category:'Destination',title:'Travel shoot',id:'travel',status:'published',startsAt:'2099-05-01',image:'/assets/hero.jpg',
+  destinationTravel:{meetingPoint:'Trailhead',mapUrl:'https://example.test/map',airport:'TUS',transportation:'Carpool',arrival:'9 AM check-in'}};
+ const details=shootPage(event);
+ assert.match(details,/<h2>Getting there<\/h2>/);
+ assert.match(details,/Trailhead/);
+ assert.match(details,/9 AM check-in/);
+ assert.match(details,/href="https:\/\/example.test\/map"/);
+ assert.doesNotMatch(shootPage({...event,category:'House'}),/Getting there/);
+ const admin=adminShootSummary({model:[{id:'model',name:'Example Model'}],photographer:[]},0,5375);
+ assert.match(admin,/<dt>Live payments<\/dt><dd>\$0.00/);
+ assert.match(admin,/<dt>Stripe test payments<\/dt><dd>\$53.75/);
+ assert.match(admin,/Photographers <span>0/);
+ assert.match(admin,/Models <span>1/);
+ assert.match(admin,/href="\/#admin\/members\/model"/);
+});

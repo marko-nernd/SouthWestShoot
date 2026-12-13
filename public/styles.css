@@ -13,6 +13,22 @@
  line-height: 1.2;
  margin: 0 0 8px;
 }
+.event-date-badge {
+ position: absolute;
+ inset: auto auto 10px 10px;
+ display: grid;
+ gap: 2px;
+ max-width: calc(100% - 20px);
+ padding: 6px 9px;
+ background: #121619f2;
+ color: var(--paper);
+ border: 1px solid #ffffff48;
+ border-left: 2px solid var(--orange);
+ line-height: 1.15;
+ pointer-events: none;
+}
+.event-date-badge strong { font-size: 13px; font-weight: 800; }
+.event-date-badge span { font-size: 11px; }
 .shoot-page { max-width: 1440px; margin-inline: auto; }
 .shoot-back { display: inline-block; color: var(--orange); font-size: .875rem; margin-bottom: 20px; }
 .shoot-back:hover { text-decoration: underline; }
@@ -25,12 +41,44 @@
 .shoot-page-booking > .button { justify-self: end; }
 .shoot-page-booking .button:disabled { opacity: .65; }
 .shoot-description { line-height: 1.75; white-space: pre-line; }
-.shoot-role-prices strong, .shoot-payment-total strong { color: var(--orange); }
-.shoot-admin-details h2 { font-size: 1.2rem; margin-bottom: 10px; }
-.shoot-admin-roster h3 { font-size: .875rem; margin: 12px 0 4px; }
-.shoot-admin-roster ul { display: grid; gap: 6px; list-style: none; padding: 0; margin: 0; }
-.shoot-admin-roster a { display: flex; gap: 8px; align-items: center; font-size: .875rem; }
-.shoot-admin-roster .member-avatar { width: 30px; height: 30px; margin: 0; object-fit: cover; }
+.shoot-role-prices strong { color: var(--orange); }
+.shoot-page .shoot-travel, .shoot-page .shoot-admin-details {
+ min-width: 0;
+ padding: clamp(14px,2vw,22px);
+ border: 1px solid var(--line);
+ background: #191f21;
+}
+.shoot-page .shoot-travel h2, .shoot-page .shoot-admin-details h2 {
+ font-size: 1.125rem;
+ line-height: 1.25;
+ letter-spacing: normal;
+ margin: 0 0 14px;
+}
+.shoot-travel dl { display: grid; gap: 12px; margin: 0; }
+.shoot-travel dt { color: var(--muted); font-size: .8rem; font-weight: 700; margin-bottom: 4px; }
+.shoot-travel dd { margin: 0; font-size: .95rem; line-height: 1.55; white-space: pre-line; }
+.shoot-travel .text-button { color: var(--orange); margin-top: 6px; }
+.shoot-admin-payments {
+ display: flex;
+ flex-wrap: wrap;
+ gap: 16px 28px;
+ margin: 0 0 16px;
+ padding-bottom: 14px;
+ border-bottom: 1px solid var(--line);
+}
+.shoot-admin-payments dt { color: var(--muted); font-size: .75rem; margin-bottom: 4px; }
+.shoot-admin-payments dd { margin: 0; font-size: 1.35rem; line-height: 1.2; color: var(--orange); font-weight: 700; font-variant-numeric: tabular-nums; }
+.shoot-admin-payments .shoot-admin-test-payments dd { color: var(--paper); font-size: 1.1rem; }
+.shoot-admin-rosters { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(140px,100%),1fr)); gap: 10px; }
+.shoot-admin-roster { min-width: 0; padding: 10px; border: 1px solid var(--line); }
+.shoot-admin-roster h3 { display: flex; align-items: center; justify-content: space-between; gap: 4px; font-size: .875rem; }
+.shoot-admin-roster h3 span { display: inline-grid; place-items: center; min-width: 21px; height: 21px; padding-inline: 4px; border: 1px solid var(--line); color: var(--muted); font-size: .75rem; }
+.shoot-admin-roster p { color: var(--muted); font-size: .8125rem; margin-top: 8px; }
+.shoot-admin-roster ul { display: grid; gap: 8px; list-style: none; padding: 0; margin: 8px 0 0; }
+.shoot-admin-roster a { display: flex; gap: 8px; align-items: center; font-size: .8125rem; }
+.shoot-admin-roster a:hover { color: var(--orange); }
+.shoot-admin-roster .member-avatar { width: 28px; height: 28px; margin: 0; object-fit: cover; font-size: .75rem; }
+
 @media (max-width: 620px) {
  .shoot-page-details { grid-template-columns: minmax(0,1fr); }
  .shoot-page-flyer img { max-height: 64svh; }

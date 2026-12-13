@@ -101,6 +101,22 @@ function eventScheduleMarkup(event) {
   return `<li><time datetime="${start.toISOString()}">${scheduleDay.format(start)}</time><span>${scheduleTime.format(start)}–${scheduleTime.format(end)} AZ</span></li>`;
  }).join('')}</ul>`;
 }
+const shootBadgeDate=new Intl.DateTimeFormat('en-US',{month:'short',day:'numeric',timeZone:'America/Phoenix'});
+function shootDateBadge(event) {
+ const startValue=event.startsAt;
+ const dateOnly=/^\d{4}-\d{2}-\d{2}$/.test(startValue);
+ const start=new Date(dateOnly?`${startValue}T12:00:00-07:00`:startValue);
+ if(!startValue||!Number.isFinite(start.getTime())){
+  return event.year?`<span class="event-date-badge"><strong>${escapeHTML(event.year)}</strong></span>`:'';
+ }
+ const end=new Date(event.endsAt);
+ const date=Number.isFinite(end.getTime())&&end>start?shootBadgeDate.formatRange(start,end):shootBadgeDate.format(start);
+ const time=dateOnly?'':scheduleTime.format(start).replace(':00','')+' AZ';
+ return `<time class="event-date-badge" datetime="${escapeHTML(startValue)}">
+  <strong>${escapeHTML(date)}</strong>
+  ${time?`<span>${escapeHTML(time)}</span>`:''}
+ </time>`;
+}
 const isOpen=e=>e.status==='published'&&Date.parse(e.startsAt)>Date.now();
 function shootAvailability(event) {
  const {remaining,modelFull,photographerFull}=event.availability??{};
@@ -120,7 +136,7 @@ function confirmedModelCircles(event) {
  }).join('')}</div><span>Models attending</span></div>`;
 }
 const shootUrl=id=>'/shoots/'+encodeURIComponent(id);
-function card(e){const past=!isOpen(e),url=shootUrl(e.id);return `<article class="event-card"><div class="event-image"><a href="${url}" aria-label="View ${escapeHTML(e.title)} details"><img src="${escapeHTML(asset(e.image))}" alt="${escapeHTML(e.title)} event flyer" loading="lazy"></a><span class="tag">${past?'Past shoot · '+escapeHTML(e.year):e.availability?.remaining===0?'Shoot is full':'Accepting requests'}</span><button class="save-button" data-save="${escapeHTML(e.id)}" aria-label="${saved.has(e.id)?'Unsave':'Save'} ${escapeHTML(e.title)}" aria-pressed="${saved.has(e.id)}">${saved.has(e.id)?'♥':'♡'}</button></div><div class="event-meta"><span>${escapeHTML(e.category)}${past?' / Archive':''}</span><span>${escapeHTML(e.location||'Southwest Shoot')}</span></div><div class="shoot-date">${eventScheduleMarkup(e)}</div><h3><a href="${url}">${escapeHTML(e.title)}</a></h3><div class="event-bottom">${past?'<span>Models + photographers</span>':shootAvailability(e)}<a href="${url}">${past?'View the flyer':'View shoot'} ↗</a></div>${confirmedModelCircles(e)}</article>`;}
+function card(e){const past=!isOpen(e),url=shootUrl(e.id),inShoots=route==='shoots';return `<article class="event-card"><div class="event-image"><a href="${url}" aria-label="View ${escapeHTML(e.title)} details"><img src="${escapeHTML(asset(e.image))}" alt="${escapeHTML(e.title)} event flyer" loading="lazy"></a>${inShoots?shootDateBadge(e):''}<span class="tag">${past?'Past shoot · '+escapeHTML(e.year):e.availability?.remaining===0?'Shoot is full':'Accepting requests'}</span><button class="save-button" data-save="${escapeHTML(e.id)}" aria-label="${saved.has(e.id)?'Unsave':'Save'} ${escapeHTML(e.title)}" aria-pressed="${saved.has(e.id)}">${saved.has(e.id)?'♥':'♡'}</button></div><div class="event-meta"><span>${escapeHTML(e.category)}${past?' / Archive':''}</span><span>${escapeHTML(e.location||'Southwest Shoot')}</span></div>${inShoots?'':`<div class="shoot-date">${eventScheduleMarkup(e)}</div>`}<h3><a href="${url}">${escapeHTML(e.title)}</a></h3><div class="event-bottom">${past?'<span>Models + photographers</span>':shootAvailability(e)}<a href="${url}">${past?'View the flyer':'View shoot'} ↗</a></div>${confirmedModelCircles(e)}</article>`;}
 function cta(){return `<section class="cta-strip"><div><h2>You bring the vision.<br>We’ll find the light.</h2><p>Models, photographers, and good company. There’s room for you here.</p></div><button class="button" data-inquire>Let’s create together ${arrow}</button></section>`;}
 function community(){return `<section class="section"><div class="community"><div class="community-image"><img src="assets/studio.jpg" alt="Photography studio with an infinity wall" loading="lazy"><span>BUILT AROUND THE PEOPLE BEHIND THE WORK</span></div><div class="community-copy"><p class="eyebrow"><span class="dot"></span> THIS IS SOUTHWEST SHOOT</p><h2>${escapeHTML(siteSettings.communityTitle)}<br><em>${escapeHTML(siteSettings.communityAccent)}</em></h2><p>${escapeHTML(siteSettings.communityCopy)}</p><p>Come to create content, learn more about photography, or connect with people who share your passion. From studio sets to desert light, it starts with showing up.</p><a class="text-button" href="#members">Find your people ${arrow}</a></div></div>${partners()}</section>`;}
 function heroTitle(slide) {
@@ -214,17 +230,38 @@ startHeroCarousel();
 if(route==='home'&&!matchMedia('(prefers-reduced-motion: reduce)').matches)playHero();}
 function playHero(){const v=$('video.hero-media');if(!v)return;v.play().then(()=>{$('#video-toggle')?.setAttribute('aria-label','Pause background video');if($('#video-toggle'))$('#video-toggle').textContent='Ⅱ';}).catch(()=>{});}
 function notify(s){clearTimeout(toastTimer);$('.toast').textContent=s;$('.toast').classList.add('show');toastTimer=setTimeout(()=>$('.toast').classList.remove('show'),2400);}
+function adminShootSummary(attendees,liveNetCents,testNetCents) {
+ return `<dl class="shoot-admin-payments">
+  <div><dt>Live payments</dt><dd>${formatPrice(liveNetCents)}</dd></div>
+  ${testNetCents?`<div class="shoot-admin-test-payments"><dt>Stripe test payments</dt><dd>${formatPrice(testNetCents)}</dd></div>`:''}
+ </dl>
+ <div class="shoot-admin-rosters">${[['photographer','Photographers'],['model','Models']].map(([role,label])=>{
+  const members=attendees[role];
+  return `<section class="shoot-admin-roster">
+   <h3>${label} <span>${members.length}</span></h3>
+   ${members.length?`<ul>${members.map(member=>`<li><a href="/#admin/members/${encodeURIComponent(member.id)}">
+    ${avatar({...member,profile:{avatar:member.avatar}})}<span>${escapeHTML(member.name)}</span>
+   </a></li>`).join('')}</ul>`:'<p>None confirmed</p>'}
+  </section>`;
+ }).join('')}</div>`;
+}
+function destinationTravelSection(shoot) {
+ if(shoot.category!=='Destination'||!shoot.destinationTravel)return '';
+ const {meetingPoint,mapUrl,airport,transportation,arrival}=shoot.destinationTravel;
+ const rows=[['Meeting point',meetingPoint],['Nearest airport',airport],['Transportation and parking',transportation],['Arrival and check-in',arrival]]
+  .filter(([,value])=>value);
+ if(!rows.length&&!mapUrl)return '';
+ return `<section class="shoot-travel">
+  <h2>Getting there</h2>
+  ${rows.length?`<dl>${rows.map(([label,value])=>`<div><dt>${label}</dt><dd>${escapeHTML(value)}</dd></div>`).join('')}</dl>`:''}
+  ${mapUrl?`<a class="text-button" href="${escapeHTML(mapUrl)}" rel="noopener noreferrer" target="_blank">Open map ${arrow}</a>`:''}
+ </section>`;
+}
 async function loadAdminShootAttendees(eventId,holder) {
  try{
   const {attendees,liveNetCents,testNetCents}=await api('/api/admin/events/'+encodeURIComponent(eventId)+'/attendees');
   if(!holder.isConnected)return;
-  holder.innerHTML=`<p class="shoot-payment-total">Total payments <strong>${formatPrice(liveNetCents)}</strong></p>
-   ${testNetCents?`<p>Stripe test payments ${formatPrice(testNetCents)}</p>`:''}
-   ${[['photographer','Photographers'],['model','Models']].map(([role,label])=>`
-    <div class="shoot-admin-roster"><h3>${label} (${attendees[role].length})</h3>
-    ${attendees[role].length?`<ul>${attendees[role].map(member=>`<li>
-     <a href="#admin/members/${encodeURIComponent(member.id)}">${avatar({...member,profile:{avatar:member.avatar}})}<span>${escapeHTML(member.name)}</span></a>
-    </li>`).join('')}</ul>`:'<p>No confirmed attendees.</p>'}</div>`).join('')}`;
+  holder.innerHTML=adminShootSummary(attendees,liveNetCents,testNetCents);
  }catch(error){if(holder.isConnected)holder.textContent=error.message;}
 }
 function shootPage(shoot) {
@@ -251,7 +288,8 @@ function shootPage(shoot) {
    <div class="shoot-page-booking">
     ${action}
     ${shoot.description?`<p class="shoot-description">${escapeHTML(shoot.description)}</p>`:''}
-    ${admin?`<section class="shoot-admin-details"><h2>Admin Event Details</h2><div data-shoot-admin-roster aria-live="polite">Loading attendees and payments…</div></section>`
+    ${destinationTravelSection(shoot)}
+    ${admin?`<section class="shoot-admin-details"><h2>Admin event details</h2><div data-shoot-admin-roster aria-live="polite">Loading attendees and payments…</div></section>`
      :`${open&&!shoot.alreadyAttending?shootAvailability(shoot):''}${confirmedModelCircles(shoot)}`}
    </div>
   </div>

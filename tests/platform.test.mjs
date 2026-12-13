@@ -118,7 +118,28 @@ test('guest creative profiles expose social links while member sessions see publ
  const {data:library}=await call('/api/admin/media?page=99','GET',undefined,admin);
  assert.equal(library.page,library.pages);
  assert.ok(library.media.some(file=>file.id===upload&&file.owner==='Test Model'&&!Object.hasOwn(file,'filename')));
+ const {data:filtered}=await call('/api/admin/media?owner='+modelId,'GET',undefined,admin);
+ assert.equal(filtered.ownerId,modelId);
+ assert.ok(filtered.owners.some(owner=>owner.id===modelId&&owner.name==='Test Model'));
+ assert.ok(filtered.media.some(file=>file.id===upload));
+ assert.ok(filtered.media.every(file=>file.owner_id===modelId));
+ const {data:empty}=await call('/api/admin/media?owner=missing&page=99','GET',undefined,admin);
+ assert.deepEqual([empty.media.length,empty.total,empty.page,empty.pages],[0,0,1,1]);
 
+});
+test('admin activity pages contain 100 ordered entries and identify their users',async()=>{
+ assert.equal((await call('/api/admin/activity')).status,401);
+ assert.equal((await call('/api/admin/activity','GET',undefined,model)).status,403);
+ for(let i=0;i<101;i++)await app.store.audit(modelId,'fixture.activity',String(i));
+ const {data:first}=await call('/api/admin/activity','GET',undefined,admin);
+ const {data:second}=await call('/api/admin/activity?page=2','GET',undefined,admin);
+ assert.equal(first.activity.length,100);
+ assert.equal(first.activity[0].detail,'100');
+ assert.equal(first.activity[0].user_id,modelId);
+ assert.equal(first.activity[0].name,'Test Model');
+ assert.equal(second.page,2);
+ assert.equal(second.activity[0].detail,'0');
+ assert.ok(first.activity.every(entry=>!second.activity.some(other=>other.id===entry.id)));
 });
 test('attendance requests are unique, owned by the member, and capacity enforced under concurrent decisions',async()=>{const now=new Date().toISOString();for(const uid of [modelId,photoId])await app.store.run('INSERT INTO requests VALUES(?,?,?,?,?,?,?)',id(),shoot,uid,'pending','',now,now);assert.equal((await call('/api/requests','POST',{eventId:shoot},model)).status,400);const mr=(await call('/api/my-requests','GET',undefined,model)).data.requests[0],pr=(await call('/api/my-requests','GET',undefined,photographer)).data.requests[0];assert.equal(mr.admissionCents,0);assert.equal(pr.admissionCents,3200);assert.ok(!Object.hasOwn(mr.event,'photographerPriceCents'));assert.ok(!Object.hasOwn(pr.event,'modelPriceCents'));assert.equal((await call('/api/requests/'+mr.id,'PATCH',{},photographer)).status,404);const decisions=await Promise.all([mr,pr].map(r=>call('/api/admin/requests/'+r.id,'PATCH',{status:'approved'},admin)));assert.equal(decisions.filter(r=>r.status===200).length,1);assert.ok(decisions.some(r=>[400,409].includes(r.status)));assert.equal((await call('/api/public')).data.events.find(e=>e.id===shoot).availability.remaining,0);});
 test('role limits control approvals and public availability only counts down below six',async()=>{

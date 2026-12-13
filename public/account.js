@@ -318,9 +318,28 @@ function requestRows(requests) {
  }).join('');
  return `<section class="work-panel"><h2>My shoot requests</h2>${ledgerTable('My shoot requests',['Shoot date','Event','Booking','Payment','Actions'],rows)}</section>`;
 }
-function adminMedia({media,page,pages,total}) {
+function adminUserLink(id,role,name) {
+ if(!id)return esc(name);
+ const url=role==='admin'?'#admin/security':'#admin/members/'+encodeURIComponent(id);
+ return `<a href="${url}">${esc(name)}</a>`;
+}
+function adminPagination(label,page,pages,pageLink) {
+ return pages>1?`<nav class="archive-pagination" aria-label="${esc(label)}">
+  ${page>1?`<a class="chip" href="${pageLink(page-1)}">Previous</a>`:''}
+  <span>Page ${page} of ${pages}</span>
+  ${page<pages?`<a class="chip" href="${pageLink(page+1)}">Next</a>`:''}
+ </nav>`:'';
+}
+const mediaPageLink=(page,owner)=>`#admin/media/${page}${owner?'/'+encodeURIComponent(owner):''}`;
+function adminMedia({media,owners,ownerId,page,pages,total}) {
  const purposes={profile:'Member photo',event:'Shoot flyer',partner:'Partner logo'};
- return `<section class="work-panel"><h2>Media library</h2><p class="panel-intro">${total} uploaded ${total===1?'file':'files'}</p>
+ return `<section class="work-panel admin-media"><h2>Media library</h2>
+  <div class="admin-media-toolbar">
+   <label>Uploaded by <select data-media-owner><option value="">All users</option>
+    ${owners.map(owner=>`<option value="${esc(owner.id)}"${owner.id===ownerId?' selected':''}>${esc(owner.name)} · ${esc(owner.email)}</option>`).join('')}
+   </select></label>
+   <p>${total} uploaded ${total===1?'file':'files'}</p>
+  </div>
   ${media.length?`<div class="admin-media-grid">${media.map(file=>{
    const url='/media/'+encodeURIComponent(file.id);
    const size=Number(file.size);
@@ -328,15 +347,11 @@ function adminMedia({media,page,pages,total}) {
    const date=new Date(file.created).toLocaleDateString('en-US',{timeZone:'America/Phoenix'});
    return `<article class="admin-media-item">
     <a href="${url}" target="_blank" rel="noopener noreferrer" aria-label="Open ${esc(purposes[file.purpose]||'upload')} by ${esc(file.owner||'unknown uploader')}"><img src="${url}" alt="" loading="lazy" width="240" height="180"></a>
-    <strong>${esc(purposes[file.purpose]||'Upload')}</strong><span>${esc(file.owner||'Unknown uploader')}</span>
+    <strong>${esc(purposes[file.purpose]||'Upload')}</strong><span>${adminUserLink(file.owner_id,file.owner_role,file.owner||'Unknown uploader')}</span>
     <small>${esc(fileSize)} · ${esc(date)} · ${esc(file.mime.replace('image/','').toUpperCase())}</small>
    </article>`;
-  }).join('')}</div>`:'<p>Uploaded member photos, shoot flyers, and partner logos will appear here.</p>'}
-  ${pages>1?`<nav class="archive-pagination" aria-label="Media pages">
-   ${page>1?`<a class="chip" href="#admin/media/${page-1}">Previous</a>`:''}
-   <span>Page ${page} of ${pages}</span>
-   ${page<pages?`<a class="chip" href="#admin/media/${page+1}">Next</a>`:''}
-  </nav>`:''}
+  }).join('')}</div>`:`<p>${ownerId?'No uploads by this user.':'Uploaded member photos, shoot flyers, and partner logos will appear here.'}</p>`}
+  ${adminPagination('Media pages',page,pages,n=>mediaPageLink(n,ownerId))}
  </section>`;
 }
 let adminTransactions=new Map();
@@ -406,7 +421,7 @@ const adminPageIntro={
  overview:'See upcoming shoots, member approvals, and attendance requests that need attention.',
  members:'Review new applications and manage member profiles, account status, and email verification.',
  shoots:'Create and publish shoots, set prices and capacity, and manage past events.',
- requests:'Review who is attending each shoot and approve or decline requests. Stripe confirms paid reservations automatically once payment succeeds. Pending checkouts hold a spot until they expire or are cancelled.',
+ requests:'See who is attending each shoot and review older manual requests. Paid reservations confirm automatically after Stripe verifies payment. Pending checkouts hold a spot until they expire or are cancelled.',
  payments:'Review event transactions, check Stripe status, and cancel or refund eligible payments.',
  website:'Update the site’s public content, contact details, and partner carousel.',
  media:'Browse uploaded member photos, event flyers, and partner icons.',
@@ -535,10 +550,13 @@ function emailSettings(templates) {
  </section>`;
 }
 const admissionField = (event, role) => field(`${roleLabel(role)} admission (USD)`,`${role}Price`,(admissionPrice(event,role)/100).toFixed(2),'number','required min="0" max="999999.99" step="0.01"');
-function spotFields(event) {
+function shootRoleFields(event,role) {
  const required=(!event.id||event.modelSpots!==undefined)?' required':'';
- return ['model','photographer'].map(role=>field(`${roleLabel(role)} spots`,`${role}Spots`,event[`${role}Spots`]??(event.id?'':10),'number',
-  `min="${(event.occupiedSpots??event.approvedSpots)?.[role]??0}" max="10000" step="1"${required}`)).join('');
+ const spots=field(`${roleLabel(role)} spots`,`${role}Spots`,event[`${role}Spots`]??(event.id?'':10),'number',
+  `min="${(event.occupiedSpots??event.approvedSpots)?.[role]??0}" max="10000" step="1"${required}`);
+ return `<fieldset class="shoot-role-fields"><legend>${roleLabel(role)}s</legend>
+  ${admissionField(event,role)}${spots}
+ </fieldset>`;
 }
 function adminSpotSummary(event) {
  const approved=event.approvedSpots??{model:0,photographer:0};
@@ -569,9 +587,34 @@ function scheduleEditor(event) {
 }
 const sortedShoots = events => [...events].sort((a,b)=>
  (Date.parse(b.startsAt||`${b.year||'1900'}-01-01`)||0)-(Date.parse(a.startsAt||`${a.year||'1900'}-01-01`)||0));
-function eventEditor(e={}){const categories=new Set(['Studio','House','Outside','Destination','Seasonal','Editorial','Lifestyle',e.category].filter(Boolean));const images=[['/assets/flyer-turkey.jpg','Turkey Thong original flyer'],['/assets/flyer-spring.jpg','Spring original flyer'],['/assets/flyer-frosty.jpg','Frosty original flyer'],['/assets/hero.jpg','South Mountain'],['/assets/pool.jpg','Poolside'],['/assets/studio.jpg','Studio']];if(e.image?.startsWith('/media/'))images.push([e.image,'Uploaded event flyer']);return `<section class="work-panel"><h2>${e.id?'Edit shoot.':'Create a shoot.'}</h2><form data-form="event" data-id="${esc(e.id||'')}" class="platform-form"><div class="form-grid">${field('Shoot title','title',e.title,'text','required maxlength="160"')}<label>Category<select name="category">${[...categories].map(s=>`<option ${s===e.category?'selected':''}>${esc(s)}</option>`).join('')}</select></label>${field('Location','location',e.location,'text','maxlength="200"')}${admissionField(e,'photographer')}${admissionField(e,'model')}${spotFields(e)}<p class="capacity-total">Total capacity <output data-capacity-total>${e.capacity??20}</output></p><label>Publication status<select name="status">${['draft','published','archived'].map(s=>`<option value="${s}" ${s===(e.status||'draft')?'selected':''}>${s==='draft'?'Draft — private':s==='published'?'Published — requests open':'Archived — past event'}</option>`).join('')}</select></label>${field('Archive year (for past events)','year',e.year||new Date().getFullYear(),'number','min="2000" max="2100"')}<label>Flyer / cover image<select name="image" id="event-image">${images.map(([url,label])=>`<option value="${url}" ${url===(e.image||'/assets/hero.jpg')?'selected':''}>${label}</option>`).join('')}</select></label></div>${scheduleEditor(e)}<label class="upload-label">Upload a new flyer<input type="file" accept="image/jpeg,image/png,image/webp" data-upload="event"></label><p class="form-message" id="event-upload-status" role="status"></p>${area('Description / shoot brief','description',e.description,'maxlength="5000"')}${e.id&&e.modelSpots===undefined?`<p class="help-copy">This shoot currently has ${e.capacity} shared spots. Enter both limits to split capacity by role.</p>`:''}<p class="help-copy">Publishing requires a future date and location. Set either price to zero for free admission for that role. Approved members can pay from their workspace.</p>${formMessage}<div class="form-actions"><button class="button" type="submit">${e.id?'Save changes':'Create shoot'} ↗</button><button type="button" class="quiet-button" data-cancel-event>Cancel</button></div></form></section>`;}
+function eventEditor(e={}){const categories=new Set(['Studio','House','Outside','Destination','Seasonal','Editorial','Lifestyle',e.category].filter(Boolean));const images=[['/assets/flyer-turkey.jpg','Turkey Thong original flyer'],['/assets/flyer-spring.jpg','Spring original flyer'],['/assets/flyer-frosty.jpg','Frosty original flyer'],['/assets/hero.jpg','South Mountain'],['/assets/pool.jpg','Poolside'],['/assets/studio.jpg','Studio']];if(e.image?.startsWith('/media/'))images.push([e.image,'Uploaded event flyer']);return `<section class="work-panel"><h2>${e.id?'Edit shoot.':'Create a shoot.'}</h2><form data-form="event" data-id="${esc(e.id||'')}" class="platform-form"><div class="form-grid">${field('Shoot title','title',e.title,'text','required maxlength="160"')}<label>Category<select name="category">${[...categories].map(s=>`<option ${s===e.category?'selected':''}>${esc(s)}</option>`).join('')}</select></label><div class="shoot-location">${field('Location','location',e.location,'text','maxlength="200"')}</div>${shootRoleFields(e,'model')}${shootRoleFields(e,'photographer')}<p class="capacity-total">Total capacity <output data-capacity-total>${e.capacity??20}</output></p><label>Publication status<select name="status">${['draft','published','archived'].map(s=>`<option value="${s}" ${s===(e.status||'draft')?'selected':''}>${s==='draft'?'Draft — private':s==='published'?'Published — requests open':'Archived — past event'}</option>`).join('')}</select></label>${field('Archive year (for past events)','year',e.year||new Date().getFullYear(),'number','min="2000" max="2100"')}<label>Flyer / cover image<select name="image" id="event-image">${images.map(([url,label])=>`<option value="${url}" ${url===(e.image||'/assets/hero.jpg')?'selected':''}>${label}</option>`).join('')}</select></label></div>${scheduleEditor(e)}<label class="upload-label">Upload a new flyer<input type="file" accept="image/jpeg,image/png,image/webp" data-upload="event"></label><p class="form-message" id="event-upload-status" role="status"></p>${area('Description / shoot brief','description',e.description,'maxlength="5000"')}${e.id&&e.modelSpots===undefined?`<p class="help-copy">This shoot currently has ${e.capacity} shared spots. Enter both limits to split capacity by role.</p>`:''}<p class="help-copy">Publishing requires a future date and location. Set either price to zero for free admission for that role. Approved members can pay from their workspace.</p>${formMessage}<div class="form-actions"><button class="button" type="submit">${e.id?'Save changes':'Create shoot'} ↗</button><button type="button" class="quiet-button" data-cancel-event>Cancel</button></div></form></section>`;}
 function adminShoots(d){return `<div class="panel-heading"><div><p class="eyebrow">BRING THE NEXT ONE TO LIFE</p><h2>Manage shoots.</h2></div><button class="button" data-new-event>+ New shoot</button></div><div id="event-editor"></div><div class="admin-shoots">${sortedShoots(d.events).map(e=>`<article><img src="${esc(asset(e.image))}" alt="${esc(e.title)} flyer"><div><h3>${esc(e.title)}</h3><div>${eventScheduleMarkup(e)}</div><p>${esc(e.location||'Location not set')}</p>${adminSpotSummary(e)}<p>Photographers ${admissionLabel(admissionPrice(e,'photographer'))} · Models ${admissionLabel(admissionPrice(e,'model'))}</p></div>${badge(e.status)}<button class="quiet-button" data-edit-event="${esc(e.id)}">Edit shoot ↗</button></article>`).join('')}</div>`;}
-function adminRequests(d){return `<section class="work-panel"><p class="eyebrow">BUILD YOUR CREW</p><h2>Attendance requests.</h2>${d.requests.length?d.requests.map(r=>`<article class="attendance-row"><div><h3>${esc(r.name)}</h3><p>${roleLabel(r.role)} · ${esc(r.eventTitle)}</p><small>${esc(r.email)}</small>${r.note?`<p class="request-note">${esc(r.note)}</p>`:''}</div><div>${badge(r.status)}${r.status==='pending'&&r.automatic?`<p>${r.payment_status==='expired'?'Checkout expired':'Waiting for checkout'}</p>`:r.status!=='withdrawn'?`<div class="decision-actions"><button class="quiet-button" data-request-decision="${esc(r.id)}" data-status="approved">Approve</button><button class="quiet-button danger" data-request-decision="${esc(r.id)}" data-status="declined">Decline</button></div>`:''}</div></article>`).join(''):'<div class="empty"><h2>No requests waiting.</h2><p>Publish a future shoot so approved members can request a spot.</p></div>'}</section>`;}
+function attendanceAction(request) {
+ const {status,automatic,payment_status,amount_cents,refunded_cents}=request;
+ if(status==='withdrawn')return '';
+ if(payment_status==='paid'&&refunded_cents<amount_cents){
+  const label=status==='approved'?'Confirmed by payment':status==='pending'&&automatic?'Payment received. Confirming spot…':'Payment received';
+  return `<p>${label}</p>`;
+ }
+ if(status==='pending'&&automatic){
+  return `<p>${payment_status==='expired'?'Checkout expired':'Waiting for checkout'}</p>`;
+ }
+ const canApprove=!automatic&&status!=='approved';
+ const canDecline=status!=='declined'&&(!payment_status||payment_status==='expired'||refunded_cents===amount_cents);
+ return canApprove||canDecline?`<div class="decision-actions">
+  ${canApprove?`<button class="quiet-button" data-request-decision="${esc(request.id)}" data-status="approved">Approve</button>`:''}
+  ${canDecline?`<button class="quiet-button danger" data-request-decision="${esc(request.id)}" data-status="declined">Decline</button>`:''}
+ </div>`:'';
+}
+function adminRequests({requests}) {
+ return `<section class="work-panel"><h2>Attendance requests</h2>${requests.length?requests.map(request=>`
+  <article class="attendance-row">
+   <div><h3>${esc(request.name)}</h3><p>${roleLabel(request.role)} · ${esc(request.eventTitle)}</p>
+    <small>${esc(request.email)}</small>${request.note?`<p class="request-note">${esc(request.note)}</p>`:''}</div>
+   <div>${badge(request.status)}${attendanceAction(request)}</div>
+  </article>`).join(''):'<p>No requests yet. Publish a future shoot so approved members can reserve a spot.</p>'}
+ </section>`;
+}
 function partnerRow(logo={},index=0,list=[logo]) {
  return `<div class="partner-edit-row" data-partner-row>
   <div class="partner-edit-preview">${logo.image?`<img src="${esc(asset(logo.image))}" alt="">`:'<span>No icon</span>'}</div>
@@ -612,7 +655,18 @@ function adminMaintenance(enabled) {
  </section>`;
 }
 function adminWebsite(s){return `<section class="work-panel"><p class="eyebrow">MAKE IT YOURS</p><h2>Website content.</h2><p class="panel-intro">Update your home screen and community introduction. Text is saved as plain text; the original logo, orange palette, and videos stay in place.</p><form class="platform-form" data-form="settings"><div class="form-grid">${field('Home headline','headline',s.headline,'text','maxlength="80" required')}${field('Home accent line','accent',s.accent,'text','maxlength="80" required')}</div>${area('Home introduction','intro',s.intro,'maxlength="500"')}<div class="form-grid">${field('Community heading','communityTitle',s.communityTitle,'text','maxlength="80" required')}${field('Community accent line','communityAccent',s.communityAccent,'text','maxlength="80"')}</div>${area('Community introduction','communityCopy',s.communityCopy,'maxlength="2000"')}${field('Public contact email','contactEmail',s.contactEmail,'email','required')}${formMessage}<button class="button" type="submit">Save website content ↗</button></form></section>`;}
-function adminActivity(d){return `<section class="work-panel"><p class="eyebrow">A CLEAR RECORD</p><h2>Recent activity.</h2><p class="panel-intro">The latest 100 account, profile, website, and shoot-management actions.</p><div class="audit-list">${d.audit.map(a=>`<article><strong>${esc(a.action.replaceAll('.',' · '))}</strong><p>${esc(a.detail)}</p><small>${esc(d.users.find(u=>u.id===a.actor)?.name||'Account')} · ${esc(new Date(a.created).toLocaleString())}</small></article>`).join('')}</div></section>`;}
+function adminActivity({activity,page,pages}) {
+ const rows=activity.map(entry=>`<tr>
+  <td>${transactionTime(entry.created)}</td>
+  <td>${adminUserLink(entry.user_id,entry.role,entry.name||'System or former account')}</td>
+  <td>${esc(entry.action.replaceAll('.',' · '))}</td>
+  <td><span class="activity-detail" title="${esc(entry.detail)}">${esc(entry.detail)}</span></td>
+ </tr>`).join('');
+ return `<section class="work-panel"><h2>Recent activity</h2>
+  ${rows?ledgerTable('Recent activity',['Date and time','User','Action','Details'],rows):'<p>No activity recorded yet.</p>'}
+  ${adminPagination('Activity pages',page,pages,n=>`#admin/activity/${n}`)}
+ </section>`;
+}
 const passwordStrengthLabels=['Enter a password','Weak','Fair','Strong','Very strong'];
 function passwordStrength(value) {
  if(!value)return 0;
@@ -636,7 +690,7 @@ function resetPasswordForm(token) {
   ${formMessage}<button class="button" type="submit">Reset password ↗</button>
  </form></section>`;
 }
-async function renderAccountPage(hash){const version=++accountPageVersion;const [view,sub,tabPage]=hash.split('/');main.innerHTML='<section class="section"><p class="eyebrow" role="status">LOADING YOUR WORKSPACE…</p></section>';const show=html=>{if(version===accountPageVersion&&location.hash.slice(1)===hash)main.innerHTML=html;};try{
+async function renderAccountPage(hash){const version=++accountPageVersion;const [view,sub,tabPage,tabUser]=hash.split('/');main.innerHTML='<section class="section"><p class="eyebrow" role="status">LOADING YOUR WORKSPACE…</p></section>';const show=html=>{if(version===accountPageVersion&&location.hash.slice(1)===hash)main.innerHTML=html;};try{
  if(view==='login'||view==='signup'){show(currentUser?page('You’re signed in.','WELCOME BACK',`<section class="section"><a class="button" href="#${currentUser.role==='admin'?'admin':'dashboard'}">Open my workspace ↗</a><button class="quiet-button" data-logout>Sign out</button></section>`):authPage(view));return;}
  if(view==='forgot-password'){
   show(page('Reset your <em>password.</em>','ACCOUNT RECOVERY',`<section class="account-narrow work-panel">
@@ -704,9 +758,11 @@ async function renderAccountPage(hash){const version=++accountPageVersion;const 
    const [{templates},{enabled}]=await Promise.all([api('/api/admin/email-templates'),api('/api/admin/maintenance')]);
    show(page('Settings','SOUTHWEST SHOOT ADMIN',workspaceShell('settings',adminMaintenance(enabled)+emailSettings(templates),true)));return;
   }
-  if(sub==='media'){
-   const data=await api('/api/admin/media?page='+encodeURIComponent(tabPage||'1'));
-   show(page('Behind the <em>scenes.</em>','SOUTHWEST SHOOT ADMIN',workspaceShell('media',adminMedia(data),true)));
+  if(sub==='media'||sub==='activity'){
+   const params=new URLSearchParams({page:tabPage||'1'});
+   if(sub==='media'&&tabUser)params.set('owner',decodeURIComponent(tabUser));
+   const data=await api('/api/admin/'+sub+'?'+params);
+   show(page('Behind the <em>scenes.</em>','SOUTHWEST SHOOT ADMIN',workspaceShell(sub,sub==='media'?adminMedia(data):adminActivity(data),true)));
    return;
   }
   if(sub==='payments'){
@@ -721,7 +777,7 @@ async function renderAccountPage(hash){const version=++accountPageVersion;const 
    show(page('Behind the <em>scenes.</em>','SOUTHWEST SHOOT ADMIN',workspaceShell('payments',adminPayments(data),true)));
    return;
   }
-  const d=await api('/api/admin/overview');adminData=d;const active=['overview','shoots','requests','activity'].includes(sub)?sub:'overview';const content={overview:()=>adminOverview(d),shoots:()=>adminShoots(d),requests:()=>adminRequests(d),activity:()=>adminActivity(d)}[active]();show(page('Behind the <em>scenes.</em>','SOUTHWEST SHOOT ADMIN',workspaceShell(active,content,true)));return;
+  const d=await api('/api/admin/overview');adminData=d;const active=['overview','shoots','requests'].includes(sub)?sub:'overview';const content={overview:()=>adminOverview(d),shoots:()=>adminShoots(d),requests:()=>adminRequests(d)}[active]();show(page('Behind the <em>scenes.</em>','SOUTHWEST SHOOT ADMIN',workspaceShell(active,content,true)));return;
  }
  }catch(e){show(page('Let’s try <em>that again.</em>','SOUTHWEST SHOOT',`<section class="section"><p class="error-copy">${esc(e.message)}</p><a href="#login" class="button">Sign in ↗</a></section>`));}}
 function profilePayload() {
@@ -968,6 +1024,10 @@ const imageDataUrl=blob=>new Promise((resolve,reject)=>{
 let profileUploadInProgress=false;
 document.addEventListener('change',async e=>{
  const input=e.target;
+ if(input.matches('[data-media-owner]')){
+  location.hash=mediaPageLink(1,input.value);
+  return;
+ }
  if(input.matches('[data-admin-payment-action]')){
   const action=input.value,payment=adminTransactions.get(input.dataset.adminPaymentAction);
   input.value='';

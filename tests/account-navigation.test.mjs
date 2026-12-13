@@ -212,3 +212,28 @@ test('member shoot requests retain payment and status actions in compact rows',(
  assert.match(html,/href="#checkout\/held-model">Pay \$53\.75/);
  assert.match(html,/href="#invoice\/held-model">View status/);
 });
+
+test('Admin activity and filtered media link to uploader or actor, and paid bookings have no manual approval',()=>{
+ const source=readFileSync(new URL('../public/account.js',import.meta.url),'utf8');
+ const {adminActivity,adminMedia,attendanceAction,shootRoleFields}=runInNewContext(
+  source+'\n({adminActivity,adminMedia,attendanceAction,shootRoleFields})',
+  {escapeHTML:String,admissionPrice:()=>5000,document:{addEventListener(){}}}
+ );
+ const person={id:'member-id',name:'Fixture Member',email:'fixture@example.test'};
+ const created='2026-12-11T16:00:00Z';
+ const activity=adminActivity({activity:[{user_id:person.id,name:person.name,action:'profile.updated',detail:'Profile photo',created}],page:1,pages:2});
+ assert.equal((activity.match(/<tbody><tr>/g)||[]).length,1);
+ assert.match(activity,/<a href="#admin\/members\/member-id">Fixture Member<\/a>/);
+ assert.match(activity,/#admin\/activity\/2/);
+ const media=adminMedia({media:[{id:'upload',owner_id:person.id,owner:person.name,size:1024,created,mime:'image\/webp'}],
+  owners:[person],ownerId:person.id,page:2,pages:3,total:55});
+ assert.match(media,/<option value="">All users<\/option>/);
+ assert.match(media,/<option value="member-id" selected>/);
+ assert.match(media,/<a href="#admin\/members\/member-id">Fixture Member<\/a>/);
+ assert.match(media,/#admin\/media\/3\/member-id/);
+ assert.equal(attendanceAction({status:'approved',automatic:true,payment_status:'paid',amount_cents:5000,refunded_cents:0}),'<p>Confirmed by payment</p>');
+ for(const role of ['model','photographer']){
+  const fields=shootRoleFields({},role);
+  assert.match(fields,new RegExp('<fieldset[^>]*>[\\s\\S]*name="'+role+'Price"[\\s\\S]*name="'+role+'Spots"[\\s\\S]*</fieldset>'));
+ }
+});

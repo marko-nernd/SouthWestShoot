@@ -310,7 +310,12 @@ test('a secret key alone can verify checkout without trusting the browser return
  const other=await (await post('/api/requests',{eventId:'checkout-test'},alternate)).json();
  assert.ok(other.clientSecret);
  const provider=createPayments(store,{origin,stripeKey,stripe});
- assert.deepEqual(await provider.pendingCheckouts(),[other.requestId]);
+ await store.run("UPDATE requests SET status='pending' WHERE id=?",booking.requestId);
+ assert.deepEqual(new Set(await provider.pendingCheckouts()),new Set([booking.requestId,other.requestId]));
+ await provider.refresh(booking.requestId);
+ await provider.refresh(booking.requestId);
+ assert.equal((await store.one('SELECT status FROM requests WHERE id=?',booking.requestId)).status,'approved');
+ assert.equal((await store.all("SELECT 1 FROM audit WHERE action='attendance.payment-confirmed' AND detail=?",booking.requestId)).length,2);
  await provider.refresh(other.requestId);
  assert.equal((await store.one('SELECT status FROM requests WHERE id=?',other.requestId)).status,'pending');
  const manual=[...sessions.values()].at(-1);

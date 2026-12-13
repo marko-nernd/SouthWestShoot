@@ -2,7 +2,7 @@ let currentUser=null,accountPageVersion=0,adminData=null;
 async function api(url,method='GET',data){const response=await fetch(url,{method,credentials:'same-origin',headers:method==='GET'?{}:{'Content-Type':'application/json','X-SW-Request':'1'},...(data===undefined?{}:{body:JSON.stringify(data)})});const result=await response.json();if(!response.ok)throw Object.assign(new Error(result.error||'Request failed.'),{status:response.status});return result;}
 async function loadSession(){currentUser=(await api('/api/me')).user;}
 function accountMenu(user) {
- const links=user.role==='admin'
+ const links=user.requiresEmailVerification?[['#verify-email','Verify email']]:user.role==='admin'
   ? [['#admin','Admin dashboard'],['#admin/security','My password']]
   : [['#dashboard','Dashboard'],['#dashboard/profile','My profile'],['#dashboard/requests','My shoot requests'],['#dashboard/payments','My payments']];
  return `<details class="account-menu" data-account-menu>
@@ -394,6 +394,16 @@ async function showRequestStatus(requestId) {
  }catch(error){
   if(dialog.open&&dialog.dataset.requestId===requestId)content.innerHTML=`<h2 id="request-status-title">Shoot request status</h2><p class="error-copy">${esc(error.message)}</p>`;
  }
+}
+function verificationRequiredPage() {
+ const signedIn=currentUser?.requiresEmailVerification;
+ return page('Check your <em>email.</em>','EMAIL VERIFICATION',`<section class="account-narrow work-panel">
+  ${signedIn?`<h2>Verify your email to continue</h2>
+   <p class="panel-intro">Open the verification link sent to <strong>${esc(currentUser.email)}</strong> to unlock your dashboard. Check your spam folder if you don’t see it.</p>
+   <div class="form-actions"><button class="quiet-button" type="button" data-resend-verification>Resend verification email</button>
+    <button class="quiet-button" type="button" data-logout>Sign out</button></div>`
+   :'<p class="panel-intro">Open the verification link from your email. Sign in to request another message.</p><a class="button" href="#login">Sign in ↗</a>'}
+ </section>`);
 }
 async function verificationPanel() {
  const {verified,configured}=await api('/api/email-verification');
@@ -924,11 +934,12 @@ function adminSlides({slides,images,videos}) {
   </form>
  </section>`;
 }
-function adminBranding(branding) {
+function adminBranding(branding,defaults=branding) {
  const colors=[['background','Dark page background'],['surface','Dark cards and panels'],['paper','Light sections'],['accent','Accent and primary buttons']];
  const fonts=[['headings','Headings and titles'],['body','Body copy'],['navigation','Navigation and buttons'],['labels','Form labels and small text']];
  return `<section class="work-panel"><h2>Global appearance</h2>
-  <form class="platform-form" data-form="branding">
+  <div class="appearance-layout">
+  <form class="platform-form" data-form="branding" data-branding-defaults="${esc(JSON.stringify(defaults))}">
    ${field('Website title','title',branding.title,'text','required maxlength="80"')}
    <fieldset class="appearance-controls"><legend>Color scheme</legend><div class="form-grid">
     ${colors.map(([key,label])=>field(label,key,branding.colors[key],'color')).join('')}
@@ -937,9 +948,35 @@ function adminBranding(branding) {
     ${fonts.map(([key,label])=>`<label>${label}<select name="${key}">${Object.keys(siteFontFamilies).map(font=>
      `<option ${branding.fonts[key]===font?'selected':''}>${font}</option>`).join('')}</select></label>`).join('')}
    </div></fieldset>
-   ${formMessage}<button class="button" type="submit">Save global appearance</button>
+   ${formMessage}<div class="form-actions">
+    <button class="button" type="submit">Save global appearance</button>
+    <button class="quiet-button" type="button" data-reset-branding>Reset colors and fonts</button>
+   </div>
   </form>
+  <div class="appearance-preview" data-branding-preview>
+   <p class="eyebrow">Live preview</p>
+   <div class="appearance-preview-page">
+    <nav class="appearance-preview-nav"><strong data-preview-title>${esc(branding.title)}</strong><span>The Shoots</span></nav>
+    <div class="appearance-preview-panel">
+     <h3>Find your next shoot</h3>
+     <p>Meet photographers and models, explore events, and plan your next session.</p>
+     <small>UPCOMING SHOOT</small>
+     <span class="button small">Browse shoots ↗</span>
+    </div>
+    <div class="appearance-preview-light"><h3>Desert studio shoot</h3><p>Phoenix, AZ</p></div>
+   </div>
+  </div>
+  </div>
  </section>`;
+}
+function brandingFormData(form) {
+ const {title,background,surface,paper,accent,headings,body,navigation,labels}=Object.fromEntries(new FormData(form));
+ return {title,colors:{background,surface,paper,accent},fonts:{headings,body,navigation,labels}};
+}
+function updateBrandingPreview(form) {
+ const branding=brandingFormData(form),preview=$('[data-branding-preview]',form.parentElement);
+ applyBrandingTokens(preview.style,branding);
+ $('[data-preview-title]',preview).textContent=branding.title||'Website title';
 }
 function adminWebsite(s){return `<section class="work-panel"><p class="eyebrow">MAKE IT YOURS</p><h2>Website content.</h2><p class="panel-intro">Edit the homepage introduction, community section, and public contact email.</p><form class="platform-form" data-form="settings">${area('Home introduction','intro',s.intro,'maxlength="500"')}<div class="form-grid">${field('Community heading','communityTitle',s.communityTitle,'text','maxlength="80" required')}${field('Community accent line','communityAccent',s.communityAccent,'text','maxlength="80"')}</div>${area('Community introduction','communityCopy',s.communityCopy,'maxlength="2000"')}${field('Public contact email','contactEmail',s.contactEmail,'email','required')}${formMessage}<button class="button" type="submit">Save website content ↗</button></form></section>`;}
 function adminActivity({activity,page,pages}) {
@@ -989,6 +1026,10 @@ async function renderAccountPage(hash){const version=++accountPageVersion;const 
   </section>`));return;
  }
  if(view==='verify-email'){
+  if(!sub){
+   if(currentUser&&!currentUser.requiresEmailVerification){location.hash=currentUser.role==='admin'?'admin':'dashboard';return;}
+   show(verificationRequiredPage());return;
+  }
   show(page('Verify your <em>email.</em>','ACCOUNT SECURITY',`<section class="account-narrow work-panel">
    <form class="platform-form" data-form="verify-email" data-token="${esc(sub||'')}"><p>Confirm this is the email address you use for Southwest Shoot.</p>${formMessage}<button class="button">Verify email ↗</button></form>
   </section>`));return;
@@ -997,6 +1038,7 @@ async function renderAccountPage(hash){const version=++accountPageVersion;const 
  if(view==='members'){const d=await api('/api/members');directoryMembers=d.members;directoryRole='all';show(directory(d.members));return;}
  if(view==='member'){const d=await api('/api/members/'+encodeURIComponent(sub));show(memberProfile(d.member));return;}
  if(!currentUser){show(authPage('login'));return;}
+ if(currentUser.requiresEmailVerification){show(verificationRequiredPage());return;}
  if(currentUser.mustChangePassword){show(page('Make this account <em>yours.</em>','FIRST SIGN-IN',`<div class="account-narrow">${passwordForm(true)}<button class="quiet-button" data-logout>Sign out</button></div>`));return;}
  if(view==='checkout'){
   const {request}=await api('/api/my-requests/'+encodeURIComponent(sub||''));
@@ -1042,8 +1084,10 @@ async function renderAccountPage(hash){const version=++accountPageVersion;const 
    return;
   }
   if(sub==='settings'){
-   const [{templates},{enabled}]=await Promise.all([api('/api/admin/email-templates'),api('/api/admin/maintenance')]);
-   show(page('Settings','SOUTHWEST SHOOT ADMIN',workspaceShell('settings',adminBranding(siteSettings.branding)+adminMaintenance(enabled)+emailSettings(templates),true)));return;
+   const [{templates},{enabled},{defaults}]=await Promise.all([api('/api/admin/email-templates'),api('/api/admin/maintenance'),api('/api/admin/branding')]);
+   show(page('Settings','SOUTHWEST SHOOT ADMIN',workspaceShell('settings',adminBranding(siteSettings.branding,defaults)+adminMaintenance(enabled)+emailSettings(templates),true)));
+   if(version===accountPageVersion&&location.hash.slice(1)===hash)updateBrandingPreview($('[data-form="branding"]',main));
+   return;
   }
   if(sub==='media'||sub==='activity'){
    const params=new URLSearchParams({page:tabPage||'1'});
@@ -1121,6 +1165,11 @@ document.addEventListener('submit',e=>{const form=e.target;if(!form.matches('[da
   currentUser=result.user;
   await loadPublic().catch(()=>{priceRole=null;});
   updateAccountHeader();
+  if(currentUser.requiresEmailVerification){
+   location.hash='verify-email';
+   if(kind==='signup')notify(result.verificationEmailSent?'Verification email sent.':'Account created. Use Resend verification email to try again.');
+   return;
+  }
   const workspace=currentUser.role==='admin'?'admin':'dashboard';
   const activeHash=location.hash.slice(1);
   if(activeHash.split('/')[0]===workspace||activeHash.startsWith('invoice/')||activeHash.startsWith('checkout/')){
@@ -1153,8 +1202,10 @@ document.addEventListener('submit',e=>{const form=e.target;if(!form.matches('[da
   $('.form-message',form).textContent='If an account matches that address, a reset link will arrive by email.';
  }
  if(kind==='verify-email'){
-  await api('/api/verify-email','POST',{token:form.dataset.token});
-  location.hash=currentUser?(currentUser.role==='admin'?'admin/security':'dashboard/security'):'login';
+  const {signupVerified}=await api('/api/verify-email','POST',{token:form.dataset.token});
+  await loadSession();
+  await loadPublic().catch(()=>{priceRole=null;});
+  location.hash=currentUser?(currentUser.requiresEmailVerification?'verify-email':currentUser.role==='admin'?'admin/security':signupVerified?'dashboard':'dashboard/security'):'login';
   notify('Your email address is verified.');
  }
  if(kind==='reset'){if(data.password!==data.confirm)throw new Error('Passwords do not match.');await api('/api/reset-password','POST',{token:form.dataset.token,password:data.password});currentUser=null;location.hash='login';notify('Password reset. Sign in with your new password.');}
@@ -1190,8 +1241,7 @@ document.addEventListener('submit',e=>{const form=e.target;if(!form.matches('[da
   notify('Partner icons saved.');
  }
  if(kind==='branding'){
-  const {title,background,surface,paper,accent,headings,body,navigation,labels}=data;
-  await api('/api/admin/settings','PATCH',{branding:{title,colors:{background,surface,paper,accent},fonts:{headings,body,navigation,labels}}});
+  await api('/api/admin/settings','PATCH',{branding:brandingFormData(form)});
   await loadPublic();
   render();
   notify('Global appearance saved.');
@@ -1232,8 +1282,21 @@ document.addEventListener('click',e=>{
  });
  if(b.matches('[data-resend-verification]'))accountAction(b,async()=>{
   const result=await api('/api/email-verification','POST',{});
+  if(result.verified&&currentUser?.requiresEmailVerification){
+   await loadSession();
+   if(!currentUser?.requiresEmailVerification){
+    await loadPublic().catch(()=>{priceRole=null;});
+    location.hash=currentUser?'dashboard':'login';
+   }
+  }
   notify(result.verified?'Your email address is already verified.':'Verification email sent.');
  });
+ if(b.matches('[data-reset-branding]')){
+  const form=b.closest('form'),defaults=JSON.parse(form.dataset.brandingDefaults);
+  for(const [name,value] of Object.entries({...defaults.colors,...defaults.fonts}))form.elements.namedItem(name).value=value;
+  updateBrandingPreview(form);
+  $('.form-message',form).textContent='Original colors and fonts restored in the preview. Save to publish.';
+ }
  if(b.matches('[data-rebook]'))accountAction(b,()=>bookShoot(b.dataset.rebook));
  if(b.matches('[data-logout]'))accountAction(b,async()=>{
   await api('/api/logout','POST',{});
@@ -1390,6 +1453,7 @@ document.addEventListener('keydown',e=>{
  e.preventDefault();
 });
 document.addEventListener('input',e=>{
+ if(e.target.form?.matches('[data-form="branding"]'))updateBrandingPreview(e.target.form);
  if(e.target.matches('[data-form="reset"] [name="password"], [data-form="password"] [name="password"]')){
   const meter=$('[data-password-strength]',e.target.form);
   const score=passwordStrength(e.target.value),label=passwordStrengthLabels[score];

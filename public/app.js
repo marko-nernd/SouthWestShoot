@@ -72,17 +72,19 @@ function readableText(hex) {
   (value<=0.04045?value/12.92:((value+0.055)/1.055)**2.4),0);
  return luminance>0.179?'#121619':'#f5f2eb';
 }
-function applySiteAppearance() {
- const branding=siteSettings.branding;
- if(!branding)return;
- const style=document.documentElement.style;
+function applyBrandingTokens(style,branding) {
  const {background,surface,paper,accent}=branding.colors;
  for(const [token,value] of Object.entries({ink:background,panel:surface,paper,orange:accent,
   'text-on-page':readableText(background),'text-on-paper':readableText(paper),'text-on-accent':readableText(accent)})){
   style.setProperty('--'+token,value);
  }
  for(const [type,font] of Object.entries(branding.fonts))style.setProperty('--font-'+type,siteFontFamilies[font]);
- $('meta[name="theme-color"]')?.setAttribute('content',background);
+}
+function applySiteAppearance() {
+ const branding=siteSettings.branding;
+ if(!branding)return;
+ applyBrandingTokens(document.documentElement.style,branding);
+ $('meta[name="theme-color"]')?.setAttribute('content',branding.colors.background);
  const title=siteTitle(),brand=$('.brand'),footer=$('.footer-brand'),copyright=$('[data-site-title]');
  brand?.setAttribute('aria-label',title+' home');
  $('.brand img')?.setAttribute('alt',title);

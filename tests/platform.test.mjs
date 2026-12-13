@@ -25,10 +25,17 @@ const mailOptions={
 const password='Pass2026';
 async function call(route,method='GET',body,session='',headers={}){const response=await fetch(base+route,{method,headers:{...(method==='GET'?{}:{'Content-Type':'application/json','X-SW-Request':'1'}),...(session?{Cookie:session}:{}),...headers},...(body===undefined?{}:{body:JSON.stringify(body)})});let data;try{data=await response.json();}catch{data=null;}return {status:response.status,data,cookie:response.headers.get('set-cookie')?.split(';')[0]};}
 async function login(email){const r=await call('/api/login','POST',{email,password});assert.equal(r.status,200);return r.cookie;}
+async function verifySignup(address) {
+ const message=outgoing.findLast(email=>email.to.address===address&&email.subject==='Verify your Southwest Shoot email address');
+ const token=message.text.match(/#verify-email\/([a-f0-9]+)/)[1];
+ const response=await call('/api/verify-email','POST',{token});
+ assert.equal(response.status,200);
+ assert.equal(response.data.signupVerified,true);
+}
 before(async()=>{dir=await mkdtemp(path.join(os.tmpdir(),'sw-platform-test-'));app=await createApp({dataDir:dir,origin:' https://southwestshoot.com/ ',additionalOrigins:'https://preview.example.test/',production:true,mailOptions});await new Promise(r=>app.server.listen(0,'127.0.0.1',r));base='http://127.0.0.1:'+app.server.address().port;const uid=id();await app.store.run("INSERT INTO users(id,email,name,role,password,status,created) VALUES(?,?,?,'admin',?,'approved',?)",uid,'admin@example.test','Admin',await hashPassword(password),new Date().toISOString());admin=await login('admin@example.test');});
 after(async()=>{await new Promise(r=>app.server.close(r));const persisted=await connectStore(dir);assert.ok(await persisted.one('SELECT 1 FROM users WHERE email=?','admin@example.test'));assert.ok(await persisted.one('SELECT 1 FROM events WHERE id=?',shoot));await persisted.db.close();await rm(dir,{recursive:true,force:true});});
 test('public archive is seeded and database is not served as a static file',async()=>{const r=await call('/api/public');assert.equal(r.status,200);assert.equal(r.data.events.length,3);assert.ok(r.data.events.every(e=>e.status==='archived'));assert.equal((await call('/data/southwest.sqlite')).status,404);});
-test('public signup accepts eight characters, rejects seven, and creates pending members only',async()=>{assert.equal((await call('/api/signup','POST',{name:'Short password',email:'short@example.test',role:'model',password:'Seven77'})).status,400);assert.equal((await call('/api/signup','POST',{name:'Bad admin',email:'bad@example.test',role:'admin',password})).status,400);let r=await call('/api/signup','POST',{name:'Test Model',email:'model@example.test',role:'model',password});assert.equal(r.status,201);model=r.cookie;modelId=r.data.user.id;assert.equal(r.data.user.status,'pending');assert.equal(r.data.user.profile.published,true);assert.equal(r.data.user.password,undefined);r=await call('/api/signup','POST',{name:'Test Photographer',email:'photo@example.test',role:'photographer',password,published:false});assert.equal(r.data.user.profile.published,true);photographer=r.cookie;photoId=r.data.user.id;assert.equal((await call('/api/members')).data.members.length,0);});
+test('public signup accepts eight characters, rejects seven, and creates pending members only',async()=>{assert.equal((await call('/api/signup','POST',{name:'Short password',email:'short@example.test',role:'model',password:'Seven77'})).status,400);assert.equal((await call('/api/signup','POST',{name:'Bad admin',email:'bad@example.test',role:'admin',password})).status,400);let r=await call('/api/signup','POST',{name:'Test Model',email:'model@example.test',role:'model',password});assert.equal(r.status,201);model=r.cookie;modelId=r.data.user.id;assert.equal(r.data.user.status,'pending');assert.equal(r.data.user.profile.published,true);assert.equal(r.data.user.password,undefined);r=await call('/api/signup','POST',{name:'Test Photographer',email:'photo@example.test',role:'photographer',password,published:false});assert.equal(r.data.user.profile.published,true);photographer=r.cookie;photoId=r.data.user.id;assert.equal((await call('/api/members')).data.members.length,0);await verifySignup('model@example.test');await verifySignup('photo@example.test');});
 test('admin operations reject anonymous and member sessions and cross-site requests',async()=>{assert.equal((await call('/api/admin/overview')).status,401);assert.equal((await call('/api/admin/overview','GET',undefined,model)).status,403);assert.equal((await call('/api/profile','PATCH',{},model,{'X-SW-Request':''})).status,403);assert.equal((await call('/api/logout','POST',{},admin,{Origin:'https://evil.example'})).status,403);});
 test('the admin members endpoint records successful password sign-ins only',async()=>{
  const get=async()=>(await call('/api/admin/members','GET',undefined,admin)).data.members.find(member=>member.id===modelId);
@@ -304,6 +311,8 @@ test('signup and approval send the right notifications without blocking account 
  assert.match(modelMail[1].html,/Sign in to Southwest Shoot/);
  const signup=await call('/api/signup','POST',{name:'Delivery <fixture>',email:'delivery-fails@example.test',role:'model',password});
  assert.equal(signup.status,201);
+ assert.equal(signup.data.verificationEmailSent,false);
+ assert.equal((await call('/api/my-requests','GET',undefined,signup.cookie)).status,403);
  const route='/api/admin/users/'+signup.data.user.id;
  assert.equal((await call(route,'PATCH',{status:'approved'},admin)).status,200);
  assert.equal((await call(route,'PATCH',{status:'approved'},admin)).status,200);
@@ -320,6 +329,14 @@ test('email verification and password recovery send scoped single-use links',asy
   const message=outgoing.findLast(email=>email.to.address===address&&email.subject===subject);
   return message.text.match(new RegExp(`#${route}/([a-f0-9]+)`))[1];
  };
+ assert.equal(signup.data.verificationEmailSent,true);
+ assert.equal(signup.data.user.requiresEmailVerification,true);
+ assert.equal((await call('/api/my-requests','GET',undefined,signup.cookie)).status,403);
+ assert.equal((await call('/api/profile','PATCH',{bio:'Blocked before verification'},signup.cookie)).status,403);
+ assert.equal((await call('/api/admin/users/'+signup.data.user.id,'PATCH',{status:'approved'},admin)).status,200);
+ assert.equal((await call('/api/members/'+signup.data.user.id)).status,404);
+ const freshSession=await login(address);
+ assert.equal((await call('/api/my-requests','GET',undefined,freshSession)).status,403);
  const original=findToken('Verify your Southwest Shoot email address','verify-email');
  assert.equal((await call('/api/email-verification','GET',undefined,signup.cookie)).data.verified,false);
  assert.equal((await call('/api/email-verification','POST',{},signup.cookie)).status,200);
@@ -330,6 +347,9 @@ test('email verification and password recovery send scoped single-use links',asy
  assert.equal((await call('/api/verify-email','POST',{token})).status,200);
  assert.equal((await call('/api/verify-email','POST',{token})).status,400);
  assert.equal((await call('/api/email-verification','GET',undefined,signup.cookie)).data.verified,true);
+ assert.equal((await call('/api/me','GET',undefined,freshSession)).data.user.requiresEmailVerification,false);
+ assert.equal((await call('/api/my-requests','GET',undefined,freshSession)).status,200);
+ assert.equal((await call('/api/members/'+signup.data.user.id)).status,200);
  const recover=email=>call('/api/forgot-password','POST',{email});
  assert.deepEqual((await recover(address)).data,(await recover('unknown-address@example.test')).data);
  const reset=findToken('Reset your Southwest Shoot password','reset');
@@ -392,6 +412,7 @@ test('admin template changes are private, render tokens safely, and can restore 
 test('model profile fields store separate names, measurement choices, and canonical social links',async()=>{
  const signup=await call('/api/signup','POST',{firstName:'Sample',lastName:'Van Model',email:'profile-fields@example.test',role:'model',password,published:false});
  assert.equal(signup.status,201);
+ await verifySignup('profile-fields@example.test');
  assert.equal(signup.data.user.name,'Sample Van Model');
  const route='/api/profile',session=signup.cookie;
  assert.equal((await call(route,'PATCH',{heightFeet:5,heightInches:12},session)).status,400);
@@ -421,6 +442,7 @@ test('model profile fields store separate names, measurement choices, and canoni
 });
 test('existing profile names, measurements and social links survive the profile refresh',async()=>{
  const signup=await call('/api/signup','POST',{name:'Legacy Model',email:'old-profile-fields@example.test',role:'model',password,published:false});
+ await verifySignup('old-profile-fields@example.test');
  const old={height:'178 cm',measurements:'Custom sizing',specialties:'Glamour, Creative Portraits',instagram:'https://instagram.com/old.model/',experience:5};
  await app.store.run('UPDATE users SET profile=? WHERE id=?',JSON.stringify(old),signup.data.user.id);
  const result=await call('/api/profile','PATCH',{location:'Phoenix, AZ',heightFeet:'',heightInches:'',bustInches:'',waistInches:'',hipsInches:''},signup.cookie);
@@ -727,6 +749,8 @@ test('global appearance settings validate and persist independently from website
  const route='/api/admin/settings';
  const initial=(await call('/api/public')).data.settings;
  assert.equal(initial.branding.title,'Southwest Shoot');
+ assert.equal((await call('/api/admin/branding')).status,401);
+ assert.deepEqual((await call('/api/admin/branding','GET',undefined,admin)).data.defaults,initial.branding);
  assert.deepEqual(Object.values(initial.branding.fonts),['Barlow','Barlow','Barlow','Barlow']);
  const branding={title:'Desert Creatives',colors:{background:'#19202A',surface:'#27333f',paper:'#faf3eb',accent:'#cf7040'},
   fonts:{headings:'Georgia',body:'System UI',navigation:'Arial',labels:'Verdana'}};

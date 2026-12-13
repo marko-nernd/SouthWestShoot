@@ -407,7 +407,50 @@ test('global appearance exposes a title, color controls, and separate typography
   siteFontFamilies:{Barlow:'Barlow, sans-serif',Georgia:'Georgia, serif'}};
  const [settings,signup]=runInNewContext(source+'\n[adminBranding(branding),authPage("signup")]',context);
  assert.match(settings,/Website title/);
+ assert.match(settings,/Live preview/);
+ assert.match(settings,/data-reset-branding/);
  assert.equal((settings.match(/type="color"/g)||[]).length,4);
  for(const type of Object.keys(branding.fonts))assert.ok(settings.includes('<select name="'+type+'">'));
  assert.doesNotMatch(signup,/name="published"|Show my profile on Creatives/);
+});
+
+test('appearance preview uses unsaved values and reset restores the original styling without saving',()=>{
+ const source=readFileSync(new URL('../public/account.js',import.meta.url),'utf8');
+ const listeners=new Map(),title={},message={},preview={style:{}};
+ const defaults={title:'Southwest Shoot',colors:{background:'#121619',surface:'#191f21',paper:'#f5f2eb',accent:'#f67b25'},
+  fonts:{headings:'Barlow',body:'Barlow',navigation:'Barlow',labels:'Barlow'}};
+ const inputs=new Map(Object.entries({title:'Custom title',...defaults.colors,...defaults.fonts,accent:'#123456',headings:'Georgia'})
+  .map(([key,value])=>[key,{value}]));
+ const form={parentElement:{},dataset:{brandingDefaults:JSON.stringify(defaults)},elements:{namedItem:key=>inputs.get(key)}};
+ let applied;
+ const context={
+  form,document:{addEventListener(event,handler){listeners.set(event,handler);}},escapeHTML:String,
+  applyBrandingTokens:(style,branding)=>{assert.equal(style,preview.style);applied=branding;},
+  FormData:class{*[Symbol.iterator](){for(const [key,input] of inputs)yield [key,input.value];}},
+  $:selector=>({'[data-branding-preview]':preview,'[data-preview-title]':title,'.form-message':message})[selector]
+ };
+ runInNewContext(source+'\nupdateBrandingPreview(form)',context);
+ assert.equal(applied.colors.accent,'#123456');
+ assert.equal(applied.fonts.headings,'Georgia');
+ assert.equal(title.textContent,'Custom title');
+ const reset={matches:selector=>selector==='[data-reset-branding]',closest:()=>form};
+ listeners.get('click')({target:{closest:selector=>selector==='button'?reset:null}});
+ assert.equal(applied.colors.accent,defaults.colors.accent);
+ assert.equal(applied.fonts.headings,defaults.fonts.headings);
+ assert.equal(title.textContent,'Custom title');
+ assert.match(message.textContent,/Save to publish/);
+});
+
+test('an unverified member sees the email verification prompt when opening the dashboard',async()=>{
+ const source=readFileSync(new URL('../public/account.js',import.meta.url),'utf8');
+ const main={innerHTML:''};
+ const context={
+  main,location:{hash:'#dashboard'},document:{addEventListener(){}},escapeHTML:String,
+  fetch:async()=>assert.fail('The dashboard should not load data until the email is verified')
+ };
+ await runInNewContext(source+`\ncurrentUser={role:'model',email:'queued@example.test',requiresEmailVerification:true};renderAccountPage('dashboard')`,context);
+ assert.match(main.innerHTML,/Verify your email to continue/);
+ assert.match(main.innerHTML,/queued@example.test/);
+ assert.match(main.innerHTML,/Resend verification email/);
+ assert.doesNotMatch(main.innerHTML,/Upcoming confirmed shoots/);
 });

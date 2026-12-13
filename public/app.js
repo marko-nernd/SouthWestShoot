@@ -30,7 +30,7 @@ function partners() {
    <button class="quiet-button" type="button" data-partner-pause>Pause</button>
    <button class="quiet-button" type="button" data-partner-slide="1" aria-label="Next partners">›</button>
   </div></div>
-  <div class="partner-track" data-partner-track>${sitePartners.map(logo=>`<div class="partner-icon"><img src="${escapeHTML(asset(logo.image))}" alt="${escapeHTML(logo.name)}" loading="lazy"></div>`).join('')}</div>
+  <div class="partner-track" data-partner-track${Number.isInteger(partnerColumns)?` style="--chosen-partner-columns:${partnerColumns}"`:''}>${sitePartners.map(logo=>`<div class="partner-icon"><img src="${escapeHTML(asset(logo.image))}" alt="${escapeHTML(logo.name)}" loading="lazy"></div>`).join('')}</div>
  </section>`;
 }
 function movePartnerCarousel(track,direction) {
@@ -63,8 +63,14 @@ function startPartnerCarousel() {
 const escapeHTML=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const asset=v=>v?.startsWith('/')?v:'assets/'+v;
 let siteSettings={headline:'Create something',accent:'out here.',intro:'Bring your camera. Bring your ideas. Find your people in the Southwest.',communityTitle:'Less scrolling.',communityAccent:'More creating.',communityCopy:'A place for models and photographers to meet, make work, and build something together.',contactEmail:'southwestshoot@gmail.com'};
-let priceRole=null,sitePaymentsEnabled=false,sitePaymentsTestMode=false;
-async function loadPublic(){const data=await api('/api/public');events=data.events;priceRole=data.priceRole;sitePaymentsEnabled=data.paymentsEnabled;sitePaymentsTestMode=data.paymentsTestMode;shootServiceFee=data.serviceFeeCents;shootProcessingRate=data.processingFeeRate;sitePartners=data.partners??[];siteSettings=data.settings;slides[0].title=escapeHTML(siteSettings.headline)+'<br><em>'+escapeHTML(siteSettings.accent)+'</em>';}
+let priceRole=null,sitePaymentsEnabled=false,sitePaymentsTestMode=false,siteMaintenance=false,partnerColumns=null;
+async function loadPublic(){const data=await api('/api/public');events=data.events;priceRole=data.priceRole;sitePaymentsEnabled=data.paymentsEnabled;sitePaymentsTestMode=data.paymentsTestMode;shootServiceFee=data.serviceFeeCents;shootProcessingRate=data.processingFeeRate;sitePartners=data.partners??[];partnerColumns=data.partnerColumns;siteMaintenance=data.maintenance===true;updateMaintenanceNotice();siteSettings=data.settings;slides[0].title=escapeHTML(siteSettings.headline)+'<br><em>'+escapeHTML(siteSettings.accent)+'</em>';}
+function updateMaintenanceNotice() {
+ const notice=$('#maintenance-notice');
+ if(!notice)return;
+ notice.hidden=!siteMaintenance;
+ if(siteMaintenance)notice.textContent='Maintenance in progress. You can browse, but sign-ups, bookings, and account changes are paused.';
+}
 const usd = new Intl.NumberFormat('en-US', {style:'currency',currency:'USD'});
 const formatPrice = cents => usd.format(Number(cents)/100);
 const eventDate=e=>e.startsAt?new Intl.DateTimeFormat('en-US',{dateStyle:'medium',timeStyle:'short',timeZone:'America/Phoenix'}).format(new Date(e.startsAt))+' AZ':e.year;
@@ -210,7 +216,7 @@ function openMedia(item, isEvent = false) {
   const admin=role==='admin';
   const action = admin?'':!open
    ? `<p>Past event. Dates and prices on this flyer are historical.</p><button class="button outline shoot-dialog-action" data-inquire>Ask about future shoots ${arrow}</button>`
-   : !currentUser
+   : siteMaintenance?'<p class="notice">Bookings are paused during maintenance.</p>':!currentUser
     ? `${shootRolePrices(item)}<a class="button shoot-dialog-action" href="#signup" data-view-admission>Register to Get a Spot ${arrow}</a>`
     : `<button class="button shoot-dialog-action" data-apply="${escapeHTML(item.id)}" ${full||roleFull ? 'disabled' : ''}>${full ? 'Shoot is full' : roleFull ? `${roleLabel(role)} spots are full` : `Request a Spot ${arrow}`}</button>${shootAdmission(item)}`;
   holder.innerHTML = `<header class="shoot-dialog-head">

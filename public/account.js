@@ -402,7 +402,19 @@ function netCollected(payments, liveMode) {
  return payments.filter(payment => payment.live_mode === liveMode)
   .reduce((total, payment) => total + payment.amount_cents - payment.refunded_cents, 0);
 }
-function workspaceShell(active,body,admin=false){const tabs=admin?[['overview','Overview'],['members','Members & approvals'],['shoots','Manage shoots'],['requests','Attendance requests'],['payments','Payments'],['website','Website content'],['media','Media'],['settings','Settings'],['activity','Activity log'],['security','My password']]:[['profile','My profile'],['portfolio','Portfolio'],['requests','My shoot requests'],['payments','Payments'],['security','Account security']];return `<section class="workspace"><aside class="workspace-nav"><div class="workspace-person">${avatar(currentUser)}<strong>${esc(currentUser.name)}</strong><span>${roleLabel(currentUser.role)}</span>${badge(currentUser.status)}</div><nav aria-label="${admin?'Admin':'Member'} workspace">${tabs.map(([id,label])=>`<a href="#${admin?'admin':'dashboard'}/${id}" ${active===id?'aria-current="page"':''}>${label}<span>↗</span></a>`).join('')}</nav><button data-logout class="quiet-button">Sign out</button></aside><div class="workspace-main">${currentUser.status==='pending'?'<div class="notice">Your account is awaiting admin review. You can prepare your profile and portfolio while you wait.</div>':''}${body}</div></section>`;}
+const adminPageIntro={
+ overview:'See upcoming shoots, member approvals, and attendance requests that need attention.',
+ members:'Review new applications and manage member profiles, account status, and email verification.',
+ shoots:'Create and publish shoots, set prices and capacity, and manage past events.',
+ requests:'Review who is attending each shoot and approve or decline requests. Stripe confirms paid reservations automatically once payment succeeds. Pending checkouts hold a spot until they expire or are cancelled.',
+ payments:'Review event transactions, check Stripe status, and cancel or refund eligible payments.',
+ website:'Update the site’s public content, contact details, and partner carousel.',
+ media:'Browse uploaded member photos, event flyers, and partner icons.',
+ settings:'Turn maintenance mode on or off and edit the emails Southwest Shoot sends.',
+ activity:'Review recent changes to members, shoots, payments, and site settings.',
+ security:'Change your admin password and manage verification for your email address.'
+};
+function workspaceShell(active,body,admin=false){const tabs=admin?[['overview','Overview'],['members','Members & approvals'],['shoots','Manage shoots'],['requests','Attendance requests'],['payments','Payments'],['website','Website content'],['media','Media'],['settings','Settings'],['activity','Activity log'],['security','My password']]:[['profile','My profile'],['portfolio','Portfolio'],['requests','My shoot requests'],['payments','Payments'],['security','Account security']];return `<section class="workspace"><aside class="workspace-nav"><div class="workspace-person">${avatar(currentUser)}<strong>${esc(currentUser.name)}</strong><span>${roleLabel(currentUser.role)}</span>${badge(currentUser.status)}</div><nav aria-label="${admin?'Admin':'Member'} workspace">${tabs.map(([id,label])=>`<a href="#${admin?'admin':'dashboard'}/${id}" ${active===id?'aria-current="page"':''}>${label}<span>↗</span></a>`).join('')}</nav><button data-logout class="quiet-button">Sign out</button></aside><div class="workspace-main">${admin?`<p class="admin-page-intro">${adminPageIntro[active]}</p>`:''}${currentUser.status==='pending'?'<div class="notice">Your account is awaiting admin review. You can prepare your profile and portfolio while you wait.</div>':''}${body}</div></section>`;}
 const socialIcons={
  instagram:'<rect x="3" y="3" width="18" height="18" rx="5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor"/>',
  x:'<path fill="currentColor" d="M18.9 2H22l-6.8 7.8L23.2 22h-6.3l-4.9-7.5L5.4 22H2.2l7.3-8.5L1.8 2h6.5l4.5 6.9L18.9 2ZM17.8 20h1.7L7.4 3.9H5.6L17.8 20Z"/>',
@@ -559,8 +571,8 @@ const sortedShoots = events => [...events].sort((a,b)=>
  (Date.parse(b.startsAt||`${b.year||'1900'}-01-01`)||0)-(Date.parse(a.startsAt||`${a.year||'1900'}-01-01`)||0));
 function eventEditor(e={}){const categories=new Set(['Studio','House','Outside','Destination','Seasonal','Editorial','Lifestyle',e.category].filter(Boolean));const images=[['/assets/flyer-turkey.jpg','Turkey Thong original flyer'],['/assets/flyer-spring.jpg','Spring original flyer'],['/assets/flyer-frosty.jpg','Frosty original flyer'],['/assets/hero.jpg','South Mountain'],['/assets/pool.jpg','Poolside'],['/assets/studio.jpg','Studio']];if(e.image?.startsWith('/media/'))images.push([e.image,'Uploaded event flyer']);return `<section class="work-panel"><h2>${e.id?'Edit shoot.':'Create a shoot.'}</h2><form data-form="event" data-id="${esc(e.id||'')}" class="platform-form"><div class="form-grid">${field('Shoot title','title',e.title,'text','required maxlength="160"')}<label>Category<select name="category">${[...categories].map(s=>`<option ${s===e.category?'selected':''}>${esc(s)}</option>`).join('')}</select></label>${field('Location','location',e.location,'text','maxlength="200"')}${admissionField(e,'photographer')}${admissionField(e,'model')}${spotFields(e)}<p class="capacity-total">Total capacity <output data-capacity-total>${e.capacity??20}</output></p><label>Publication status<select name="status">${['draft','published','archived'].map(s=>`<option value="${s}" ${s===(e.status||'draft')?'selected':''}>${s==='draft'?'Draft — private':s==='published'?'Published — requests open':'Archived — past event'}</option>`).join('')}</select></label>${field('Archive year (for past events)','year',e.year||new Date().getFullYear(),'number','min="2000" max="2100"')}<label>Flyer / cover image<select name="image" id="event-image">${images.map(([url,label])=>`<option value="${url}" ${url===(e.image||'/assets/hero.jpg')?'selected':''}>${label}</option>`).join('')}</select></label></div>${scheduleEditor(e)}<label class="upload-label">Upload a new flyer<input type="file" accept="image/jpeg,image/png,image/webp" data-upload="event"></label><p class="form-message" id="event-upload-status" role="status"></p>${area('Description / shoot brief','description',e.description,'maxlength="5000"')}${e.id&&e.modelSpots===undefined?`<p class="help-copy">This shoot currently has ${e.capacity} shared spots. Enter both limits to split capacity by role.</p>`:''}<p class="help-copy">Publishing requires a future date and location. Set either price to zero for free admission for that role. Approved members can pay from their workspace.</p>${formMessage}<div class="form-actions"><button class="button" type="submit">${e.id?'Save changes':'Create shoot'} ↗</button><button type="button" class="quiet-button" data-cancel-event>Cancel</button></div></form></section>`;}
 function adminShoots(d){return `<div class="panel-heading"><div><p class="eyebrow">BRING THE NEXT ONE TO LIFE</p><h2>Manage shoots.</h2></div><button class="button" data-new-event>+ New shoot</button></div><div id="event-editor"></div><div class="admin-shoots">${sortedShoots(d.events).map(e=>`<article><img src="${esc(asset(e.image))}" alt="${esc(e.title)} flyer"><div><h3>${esc(e.title)}</h3><div>${eventScheduleMarkup(e)}</div><p>${esc(e.location||'Location not set')}</p>${adminSpotSummary(e)}<p>Photographers ${admissionLabel(admissionPrice(e,'photographer'))} · Models ${admissionLabel(admissionPrice(e,'model'))}</p></div>${badge(e.status)}<button class="quiet-button" data-edit-event="${esc(e.id)}">Edit shoot ↗</button></article>`).join('')}</div>`;}
-function adminRequests(d){return `<section class="work-panel"><p class="eyebrow">BUILD YOUR CREW</p><h2>Attendance requests.</h2><p class="panel-intro">Approve or decline each request. Approvals count toward the limit for each role.</p>${d.requests.length?d.requests.map(r=>`<article class="attendance-row"><div><h3>${esc(r.name)}</h3><p>${roleLabel(r.role)} · ${esc(r.eventTitle)}</p><small>${esc(r.email)}</small>${r.note?`<p class="request-note">${esc(r.note)}</p>`:''}</div><div>${badge(r.status)}${r.status==='pending'&&r.automatic?`<p>${r.payment_status==='expired'?'Checkout expired':'Waiting for checkout'}</p>`:r.status!=='withdrawn'?`<div class="decision-actions"><button class="quiet-button" data-request-decision="${esc(r.id)}" data-status="approved">Approve</button><button class="quiet-button danger" data-request-decision="${esc(r.id)}" data-status="declined">Decline</button></div>`:''}</div></article>`).join(''):'<div class="empty"><h2>No requests waiting.</h2><p>Publish a future shoot so approved members can request a spot.</p></div>'}</section>`;}
-function partnerRow(logo={}) {
+function adminRequests(d){return `<section class="work-panel"><p class="eyebrow">BUILD YOUR CREW</p><h2>Attendance requests.</h2>${d.requests.length?d.requests.map(r=>`<article class="attendance-row"><div><h3>${esc(r.name)}</h3><p>${roleLabel(r.role)} · ${esc(r.eventTitle)}</p><small>${esc(r.email)}</small>${r.note?`<p class="request-note">${esc(r.note)}</p>`:''}</div><div>${badge(r.status)}${r.status==='pending'&&r.automatic?`<p>${r.payment_status==='expired'?'Checkout expired':'Waiting for checkout'}</p>`:r.status!=='withdrawn'?`<div class="decision-actions"><button class="quiet-button" data-request-decision="${esc(r.id)}" data-status="approved">Approve</button><button class="quiet-button danger" data-request-decision="${esc(r.id)}" data-status="declined">Decline</button></div>`:''}</div></article>`).join(''):'<div class="empty"><h2>No requests waiting.</h2><p>Publish a future shoot so approved members can request a spot.</p></div>'}</section>`;}
+function partnerRow(logo={},index=0,list=[logo]) {
  return `<div class="partner-edit-row" data-partner-row>
   <div class="partner-edit-preview">${logo.image?`<img src="${esc(asset(logo.image))}" alt="">`:'<span>No icon</span>'}</div>
   <div>${field('Partner name','partnerName',logo.name,'text','required maxlength="100"')}
@@ -568,14 +580,36 @@ function partnerRow(logo={}) {
    <label class="upload-label">Upload or replace icon<input type="file" accept="image/jpeg,image/png,image/webp" data-upload="partner"></label>
    <p class="form-message" data-partner-upload-status role="status"></p>
   </div>
-  <button type="button" class="quiet-button danger" data-remove-partner>Remove</button>
+  <div class="partner-row-actions">
+   <button type="button" class="quiet-button" data-move-partner="up" ${index===0?'disabled':''}>Move up</button>
+   <button type="button" class="quiet-button" data-move-partner="down" ${index===list.length-1?'disabled':''}>Move down</button>
+   <button type="button" class="quiet-button danger" data-remove-partner>Remove</button>
+  </div>
  </div>`;
 }
-function adminPartners(logos) {
+function updatePartnerMoves(rows) {
+ const items=$$('[data-partner-row]',rows);
+ items.forEach((item,index)=>{
+  $('[data-move-partner="up"]',item).disabled=index===0;
+  $('[data-move-partner="down"]',item).disabled=index===items.length-1;
+ });
+}
+function adminPartners(logos,columns) {
  return `<section class="work-panel"><h2>Partner icons</h2><p class="panel-intro">Edit the logos shown in the In good company carousel.</p>
-  <form class="platform-form" data-form="partners"><div data-partner-rows>${logos.map(partnerRow).join('')}</div>
+  <form class="platform-form" data-form="partners">
+   ${field('Columns per slide','columns',columns,'number','min="1" max="24" step="1" required')}
+   <div data-partner-rows>${logos.map(partnerRow).join('')}</div>
    ${formMessage}<div class="form-actions"><button class="button" type="submit">Save partner icons ↗</button><button class="quiet-button" type="button" data-add-partner>Add partner</button></div>
   </form></section>`;
+}
+function adminMaintenance(enabled) {
+ return `<section class="work-panel">
+  <h2>Maintenance mode</h2><p class="panel-intro">Pause member changes, sign-ups, and new bookings while you make updates. Visitors can browse and admins can keep working. Stripe can still finish payments already in progress.</p>
+  <form class="platform-form" data-form="maintenance">
+   <label class="check-label"><input type="checkbox" name="enabled" ${enabled?'checked':''}> Turn on maintenance mode</label>
+   ${formMessage}<button type="submit" class="button">Save maintenance setting</button>
+  </form>
+ </section>`;
 }
 function adminWebsite(s){return `<section class="work-panel"><p class="eyebrow">MAKE IT YOURS</p><h2>Website content.</h2><p class="panel-intro">Update your home screen and community introduction. Text is saved as plain text; the original logo, orange palette, and videos stay in place.</p><form class="platform-form" data-form="settings"><div class="form-grid">${field('Home headline','headline',s.headline,'text','maxlength="80" required')}${field('Home accent line','accent',s.accent,'text','maxlength="80" required')}</div>${area('Home introduction','intro',s.intro,'maxlength="500"')}<div class="form-grid">${field('Community heading','communityTitle',s.communityTitle,'text','maxlength="80" required')}${field('Community accent line','communityAccent',s.communityAccent,'text','maxlength="80"')}</div>${area('Community introduction','communityCopy',s.communityCopy,'maxlength="2000"')}${field('Public contact email','contactEmail',s.contactEmail,'email','required')}${formMessage}<button class="button" type="submit">Save website content ↗</button></form></section>`;}
 function adminActivity(d){return `<section class="work-panel"><p class="eyebrow">A CLEAR RECORD</p><h2>Recent activity.</h2><p class="panel-intro">The latest 100 account, profile, website, and shoot-management actions.</p><div class="audit-list">${d.audit.map(a=>`<article><strong>${esc(a.action.replaceAll('.',' · '))}</strong><p>${esc(a.detail)}</p><small>${esc(d.users.find(u=>u.id===a.actor)?.name||'Account')} · ${esc(new Date(a.created).toLocaleString())}</small></article>`).join('')}</div></section>`;}
@@ -653,8 +687,8 @@ async function renderAccountPage(hash){const version=++accountPageVersion;const 
   if(currentUser.role!=='admin'){show(page('Admin access <em>only.</em>','WORKSPACE ACCESS',`<section class="section"><p>Your member account cannot manage the website.</p><a class="button" href="#dashboard">Open my workspace ↗</a></section>`));return;}
   if(sub==='security'){show(page('Behind the <em>scenes.</em>','SOUTHWEST SHOOT ADMIN',workspaceShell('security',passwordForm()+await verificationPanel(),true)));return;}
   if(sub==='website'){
-   const {partners}=await api('/api/admin/partners');
-   show(page('Behind the <em>scenes.</em>','SOUTHWEST SHOOT ADMIN',workspaceShell('website',adminWebsite(siteSettings)+adminPartners(partners),true)));
+   const {partners,columns}=await api('/api/admin/partners');
+   show(page('Behind the <em>scenes.</em>','SOUTHWEST SHOOT ADMIN',workspaceShell('website',adminWebsite(siteSettings)+adminPartners(partners,columns),true)));
    return;
   }
   if(sub==='members'){
@@ -667,8 +701,8 @@ async function renderAccountPage(hash){const version=++accountPageVersion;const 
    return;
   }
   if(sub==='settings'){
-   const {templates}=await api('/api/admin/email-templates');
-   show(page('Settings','SOUTHWEST SHOOT ADMIN',workspaceShell('settings',emailSettings(templates),true)));return;
+   const [{templates},{enabled}]=await Promise.all([api('/api/admin/email-templates'),api('/api/admin/maintenance')]);
+   show(page('Settings','SOUTHWEST SHOOT ADMIN',workspaceShell('settings',adminMaintenance(enabled)+emailSettings(templates),true)));return;
   }
   if(sub==='media'){
    const data=await api('/api/admin/media?page='+encodeURIComponent(tabPage||'1'));
@@ -715,6 +749,14 @@ document.addEventListener('submit',e=>{const form=e.target;if(!form.matches('[da
   if(location.hash.slice(1)==='admin/payments')await renderAccountPage('admin/payments');
   const messages={cancelled:'Payment cancelled.',refunded:'Payment refunded.',refund_pending:'Stripe is processing the refund.',refund_failed:'The refund failed. Open Stripe for details.'};
   notify(messages[result.status]);
+  return;
+ }
+ if(kind==='maintenance'){
+  const enabled=form.elements.enabled.checked;
+  await api('/api/admin/maintenance','PATCH',{enabled});
+  siteMaintenance=enabled;
+  updateMaintenanceNotice();
+  $('.form-message',form).textContent=enabled?'Maintenance mode is on.':'Maintenance mode is off.';
   return;
  }
  if(kind==='checkout-config'){
@@ -769,7 +811,7 @@ document.addEventListener('submit',e=>{const form=e.target;if(!form.matches('[da
  if(kind==='partners'){
   if($('input[data-upload="partner"]:disabled',form))throw new Error('Wait for the icon to finish uploading.');
   const partners=$$('[data-partner-row]',form).map(row=>({name:$('[name=partnerName]',row).value,image:$('[name=partnerImage]',row).value}));
-  await api('/api/admin/partners','PATCH',{partners});
+  await api('/api/admin/partners','PATCH',{partners,columns:Number(data.columns)});
   await loadPublic();
   $('.form-message',form).textContent='Partner carousel saved.';
   notify('Partner icons saved.');
@@ -852,11 +894,20 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)r
   const rows=$('[data-partner-rows]',b.closest('form'));
   if(rows.children.length>=24){notify('You can add up to 24 partner icons.');return;}
   rows.insertAdjacentHTML('beforeend',partnerRow());
+  updatePartnerMoves(rows);
   $('[name=partnerName]',rows.lastElementChild).focus();
+ }
+ if(b.matches('[data-move-partner]')){
+  const row=b.closest('[data-partner-row]'),rows=row.parentElement;
+  if(b.dataset.movePartner==='up')row.previousElementSibling?.before(row);
+  else row.nextElementSibling?.after(row);
+  updatePartnerMoves(rows);
+  (b.disabled?$('button[data-move-partner]:not(:disabled)',row):b)?.focus();
  }
  if(b.matches('[data-remove-partner]')){
   const form=b.closest('form');
   b.closest('[data-partner-row]').remove();
+  updatePartnerMoves($('[data-partner-rows]',form));
   $('[data-add-partner]',form).focus();
  }
  if(b.matches('[data-refresh-request]'))accountAction(b,()=>renderAccountPage(location.hash.slice(1)));

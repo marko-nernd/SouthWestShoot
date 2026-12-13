@@ -410,11 +410,34 @@ test('location suggestions rank large metros and validate member city selections
  const changed=await call('/api/admin/members/'+uid,'PATCH',{name:'City Model',email:address,location:'Elsewhere'},admin);
  assert.equal(changed.status,400);
 });
+test('maintenance mode pauses member changes while admins can update the site',async()=>{
+ const path='/api/admin/maintenance';
+ const activeMember=await login('other-model@example.test');
+ assert.equal((await call(path,'PATCH',{enabled:true},activeMember)).status,403);
+ assert.equal((await call(path,'PATCH',{enabled:true},admin)).status,200);
+ assert.equal((await call('/api/public')).data.maintenance,true);
+ assert.equal((await call('/api/my-requests','GET',undefined,activeMember)).status,200);
+ assert.equal((await call('/api/profile','PATCH',{name:'Paused profile'},activeMember)).status,503);
+ assert.equal((await call('/api/signup','POST',{})).status,503);
+ assert.equal((await call('/api/billing/checkout','POST',{},activeMember)).status,503);
+ const settings=(await call('/api/public')).data.settings;
+ assert.equal((await call('/api/admin/settings','PATCH',settings,admin)).status,200);
+ assert.equal((await call('/api/public')).data.maintenance,true);
+ assert.equal((await call(path,'PATCH',{enabled:false},admin)).status,200);
+ assert.equal((await call('/api/public')).data.maintenance,false);
+ assert.equal((await call('/api/profile','PATCH',{name:'Other model'},activeMember)).status,200);
+});
 test('admins can publish, replace, and remove partner icons while private uploads stay private',async()=>{
  const endpoint='/api/admin/partners';
  const first=(await call('/api/public')).data.partners;
  assert.equal(first.length,4);
  assert.equal((await call(endpoint)).status,401);
+ assert.equal((await call(endpoint,'PATCH',{partners:first,columns:0},admin)).status,400);
+ const reordered=[...first].reverse();
+ assert.equal((await call(endpoint,'PATCH',{partners:reordered,columns:2},admin)).status,200);
+ const changed=(await call('/api/public')).data;
+ assert.deepEqual(changed.partners,reordered);
+ assert.equal(changed.partnerColumns,2);
  const image='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aN1sAAAAASUVORK5CYII=';
  const activeMember=await login('other-model@example.test');
  assert.equal((await call('/api/uploads','POST',{purpose:'partner',data:image},activeMember)).status,403);

@@ -161,3 +161,9 @@
 .ledger-actions button:hover, .ledger-actions .button:hover { text-decoration: underline; }
 .ledger-actions p { margin: 0; }
 .ledger-receipt .transaction-qr { margin: 6px 0; }
+
+.admin-page-intro { margin: 0 0 16px; color: var(--muted); font-size: .9rem; }
+.partner-row-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.partner-row-actions .quiet-button { font-size: .75rem; padding: 4px 8px; min-height: 32px; }
+.partner-row-actions .quiet-button:disabled { opacity: .45; cursor: default; }
+@media(max-width:520px) { .partner-row-actions { grid-column: 2; } }

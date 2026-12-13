@@ -1,148 +1,105 @@
-# SouthWestShoot
+# Southwest Shoot
 
-The Southwest Shoot platform: original orange/charcoal branding, videos and flyers, an admin workspace, and accounts for models and photographers. Gallery remains removed.
+Southwest Shoot is an Express and Node.js website for photography events. It serves the HTML, CSS, JavaScript, flyers, and videos in [`public/`](public/) and provides member profiles, shoot booking, and an admin workspace. The live site is [southwestshoot.com](https://southwestshoot.com/).
 
-## Development
+## 1. Run the site locally
 
-Requires Node.js **22.13 or newer**.
+Install Node.js **22.13 or newer**, npm, and Git. Clone the branch used by the SiteGround project.
 
 ```sh
+git clone --branch codex/lean-siteground-build https://github.com/marko-nernd/SouthWestShoot.git
+cd SouthWestShoot
 npm ci
+```
+
+For a fresh checkout, create `.env.local` with the following settings. Leave any existing `.env.local` in place and edit it directly.
+
+```dotenv
+NODE_ENV=development
+APP_ORIGIN=http://localhost:3000
+```
+
+```sh
 npm run dev
 ```
 
-Open http://localhost:3000. Validate and start the production server with:
+Open [http://localhost:3000](http://localhost:3000). The app creates a local SQLite database at `data/southwest.sqlite` and keeps uploaded media under `data/uploads/`. The homepage and admin sign-in work locally with SQLite. Member signup requires the email settings in step 5.
+
+`npm run build` checks the source syntax. Express serves the source directly, so there is no generated build directory.
+
+## 2. Create the first administrator
+
+Run this from the same checkout and with the same database configuration as the app. Replace `owner@example.com` with your admin email.
 
 ```sh
-npm run build
-npm start
+access_dir=$(mktemp -d)
+node --env-file=.env.local scripts/create-admin.mjs \
+  --email owner@example.com \
+  --output "$access_dir/admin-access.txt"
 ```
 
-The Express server serves the existing HTML, CSS, scripts, and assets directly.
-`npm run build` validates source syntax. There is no compiled output directory.
+Open the private access note to get the generated temporary password. Sign in at `/#login`, choose a new password, then open `/#admin/overview`. Delete the note after changing the password. For a hosted app, run the command where it can reach the hosting database with the production variables available. Omit `--env-file=.env.local` if those variables are already in the shell environment.
 
-In SiteGround **Site Tools → Node.js → Deployment Options**, select the
-**Express** framework preset, Node 22.13+, npm, and **Use lock file from repository**.
-Set the build command to `npm run build` (enter `run build` if SiteGround already
-shows the npm prefix). The `start` script launches `server.mjs` on the platform's
-port. Update the preset before deploying this version. Keep the existing
-`DATABASE_URL`, `DATA_DIR`, and Stripe settings. Use the deployed HTTPS URL for
-`APP_ORIGIN`.
+For an existing admin account, use `scripts/reset-account.mjs` with the same `--email` and `--output` arguments. It writes a one-time password reset link that expires in 60 minutes. Use a new private output file for each run.
 
-## Environment variables
+## 3. Configure PostgreSQL and media storage
 
-Actual secrets belong in hosting settings or an ignored `.env.local`, never in GitHub. `.env.example` contains names and non-secret examples only.
+For a new production site, create a PostgreSQL database and an app database user in SiteGround. Give the user permission to connect and create the app's tables. Set `DATABASE_URL` using the provider's connection details and TLS settings. The format is `postgresql://USER:PASSWORD@HOST:5432/DATABASE`. URL-encode any reserved characters in the password.
 
-| Variable | Purpose |
+The app creates tables when it starts. Switching from SQLite to PostgreSQL creates the schema but leaves existing rows in SQLite. To rebuild an existing site, back up the database and uploaded media together. Keep the existing `DATABASE_URL` and `DATA_DIR` when redeploying, or restore the data into the new environment and verify it before switching traffic.
+
+Set `DATA_DIR` to an absolute, private, writable directory that persists across deployments. It holds uploaded media even with PostgreSQL. The app stores media metadata in the database, so both the database and the upload files are needed for a complete restore.
+
+## 4. Create the SiteGround project
+
+1. In the SiteGround Client Area, open **Websites → Node.js Projects**. Create a project from GitHub and select `marko-nernd/SouthWestShoot` and the `codex/lean-siteground-build` branch. For an existing project, select the branch in its deployment settings.
+2. In **Site Tools → Node.js → Deployment Options**, select **Express**, Node.js **22.13 or newer**, and **npm**. Enable **Use lock file from repository**. Set the build command to `npm run build`. If the interface already supplies the npm prefix, enter `run build`. The package's `npm start` command runs `server.mjs` on the port supplied by SiteGround. [SiteGround build settings](https://www.siteground.com/kb/node-js-build-settings)
+3. Add the runtime variables below under **Environment Variables**. For the initial test deployment, use the project's temporary HTTPS address as `APP_ORIGIN`. Select **Save and Deploy**.
+4. After testing, use **Change Primary Domain** in the Node.js Projects list to assign `southwestshoot.com` if it is a new project. Follow the DNS steps shown in SiteGround when needed. Set `APP_ORIGIN=https://southwestshoot.com` and deploy again so login, checkout, and email links use the live domain. [SiteGround domain setup](https://www.siteground.com/kb/change-domain-node-js-project)
+5. Check the deployment logs and open the live site. With the GitHub repository linked, pushes to the selected branch deploy automatically. [SiteGround GitHub deployment](https://www.siteground.com/blog/hosting-node-js-projects-with-siteground)
+
+| Variable | Value or purpose |
 | --- | --- |
-| `DATABASE_URL` | Optional PostgreSQL connection string. Leave blank until ready to configure it. Both `postgresql://` and `postgres://` URLs are accepted. When set, the app uses PostgreSQL and creates its tables on first access. |
-| `APP_ORIGIN` | Exact browser origin, e.g. `https://southwestshoot.com`. Required for browser write requests in production. Use the actual temporary project origin while testing there. |
-| `APP_ALLOWED_ORIGINS` | Optional comma-separated list of additional browser origins, such as a www alias or the SiteGround preview URL. Checkout returns to the canonical `APP_ORIGIN`. |
-| `DATA_DIR` | Absolute private persistent directory for uploaded images. When `DATABASE_URL` is blank, it also holds the SQLite fallback database. Defaults to `./data` locally. |
-| `NODE_ENV` | Defaults to `development` with `npm run dev` and `production` with `npm start`. |
-| `PORT` | Supplied by SiteGround / the hosting platform. No production port is hardcoded. |
-| `HOST` | Optional bind address. Defaults to `0.0.0.0` in production and `127.0.0.1` in development. |
+| `NODE_ENV` | Use `production` on SiteGround. |
+| `APP_ORIGIN` | The exact public HTTPS origin, for example `https://southwestshoot.com`. |
+| `APP_ALLOWED_ORIGINS` | Optional comma-separated list of additional origins, such as a preview domain you also use. |
+| `DATABASE_URL` | PostgreSQL connection string. An empty value uses SQLite. |
+| `DATA_DIR` | Absolute path to persistent private media storage. Also holds SQLite when enabled. |
+| `HOST` | Optional. The production default is `0.0.0.0`. |
+| `PORT` | Leave this to SiteGround. The local default is `3000`. |
 
-**Database selection:** a non-empty `DATABASE_URL` selects PostgreSQL. An empty/unset URL selects SQLite. A configured PostgreSQL connection failure prevents startup; the app does not silently switch to a different database. Adding a URL starts a new database; it does not automatically copy existing SQLite accounts or records. Plan that migration before switching an existing live site.
+Keep credentials in SiteGround or in the ignored local `.env.local` file. [`.env.example`](.env.example) lists the supported variables. `NEXT_PUBLIC_SITE_URL` is a fallback for older deployments that lack `APP_ORIGIN`.
 
-## Signup and approval email
+## 5. Set up signup and notification email
 
-In SiteGround **Site Tools → Node.js → Deployment Options**, set `SMTP_USER` to
-the full sending Gmail address and `SMTP_APP_PASSWORD` to a Google App Password
-created with 2-Step Verification. `ADMIN_NOTIFICATION_EMAIL` defaults to
-`pixbymarko@gmail.com`. Keep `APP_ORIGIN` set to the live HTTPS URL for the links in
-emails. Save and deploy. No database migration is needed.
+1. Enable 2-Step Verification on the Google account that will send mail and generate a Google App Password. [Google App Password setup](https://support.google.com/accounts/answer/185833)
+2. Add `SMTP_USER` with the sender's full Gmail or Google Workspace address, `SMTP_APP_PASSWORD` with the App Password, and `ADMIN_NOTIFICATION_EMAIL` with the address that should receive new signup alerts. Redeploy.
+3. Sign up with a test member address. Verify that the email link opens the dashboard and that the admin receives the review alert. Approve the account in **Admin → Members & approvals** and confirm the approval email arrives.
 
-New signups get a confirmation and a verification link. The admin gets a review
-alert. Membership approvals and shoot request decisions email the applicant.
-Approved paid shoots include an invoice with a QR code that opens the member's
-private request and payment status. Checkout uses the invoiced amount. Members
-can also request a one-time password reset link from the sign-in page. Delivery
-failures are logged without interrupting account or attendance actions.
+New members verify their email before entering the dashboard. Admin approval publishes their profile in **Creatives**. You can edit mail content in **Admin → Settings → Email templates**. If signups are unavailable, check that SMTP is configured, confirm the public `APP_ORIGIN`, and look in the app logs for the email delivery error.
 
-The app uses the connection string as supplied, including its TLS settings. For remote production databases, configure verified TLS according to your database provider (for example, `sslmode=verify-full` with the appropriate trusted certificate). Do not put the real connection URL in `.env.example`.
+## 6. Set up Stripe and publish your first shoot
 
-Uploaded images remain filesystem-backed even when PostgreSQL is enabled, so **`DATA_DIR` must persist across redeployments**. This source is not ready for an ephemeral-filesystem host such as Cloud Run without durable media storage changes. A blank `DATABASE_URL` also requires persistent disk for SQLite; use a single app instance in that mode.
+1. Set `STRIPE_SECRET_KEY` and `STRIPE_PUBLISHABLE_KEY` with the matching Stripe test keys. The publishable key can also be set in **Admin → Payments → On-site checkout**. Save and deploy. [Stripe API keys](https://docs.stripe.com/keys)
+2. In **Admin → Manage shoots**, create a shoot with a flyer, location, date and times, separate model and photographer prices, and a capacity for each role. Publish it when ready.
+3. In **Admin → Settings**, set the global service fee and processing percentage. The defaults are **$2.50** and **2.5%**. Under **Discount codes and QR links**, create a percentage discount that members can type or scan. The discount applies to admission and the processing fee uses the discounted admission amount.
+4. Use an approved test member to choose **Request a Spot** and complete a test payment. Check that the spot is confirmed and the invoice with its QR code appears in **My Payments**. Confirm the same transaction appears in **Admin → Payments** and Stripe test transactions. Free shoots confirm without a payment.
+5. Switch both keys to their live versions when ready to accept real payments. If you enable a webhook, set `STRIPE_WEBHOOK_SECRET` and configure a Stripe snapshot endpoint at `https://southwestshoot.com/api/billing/webhook` for `checkout.session.completed`, `checkout.session.expired`, and `charge.refunded`. Without a webhook, the app checks payment status through Stripe. [Stripe webhooks](https://docs.stripe.com/webhooks)
 
-## Accounts and administration
+## 7. Customize the site and check the launch
 
-- Admin: `/#admin` — member review, approval/suspension, event editing and publication, capacity-aware attendance decisions, website copy settings, password resets, and audit history.
-- Signup: `/#signup` — models and photographers apply for membership.
-- Member workspace: `/#dashboard` — profiles, portfolio images, availability, public visibility, and shoot requests.
-- Directory: `/#members` — approved members who opt into publishing their profiles.
+- **Admin → Website content** manages homepage copy, slides, and partner logos. The source media is listed in [`asset-sources.json`](asset-sources.json).
+- **Admin → Settings** manages the website title, colors and fonts, maintenance mode, email templates, checkout fees, and discounts.
+- **Admin → Media** lets you review uploads. Confirm a test upload remains accessible after redeploying.
+- Test sign-in, email verification, an approved member profile, and a booking. If sign-in says “Request Origin Not Allowed,” check the HTTPS origin in `APP_ORIGIN` and add any intentional aliases to `APP_ALLOWED_ORIGINS`.
 
-Original paths such as `/events`, `/models`, `/photographers`, `/login`, and `/admin` redirect into the working app.
-
-No account database, passwords, private uploads, `.env` files, WordPress backups, or local admin-access notes are committed. Provision the hosting admin separately, with the same database environment used by the running app:
+## Development checks
 
 ```sh
-node --env-file=.env.local scripts/create-admin.mjs --email owner@example.com --output /absolute/private/path/admin-access.txt
-```
-
-If using hosting-injected variables, omit `--env-file`. The generated access note must stay outside the public web root. The provisioner uses `DATABASE_URL` when set, or the SQLite fallback otherwise. It does not create a hardcoded default admin password.
-
-Account recovery (including admin recovery):
-
-```sh
-node --env-file=.env.local scripts/reset-account.mjs --email owner@example.com --output /absolute/private/path/reset-access.txt
-```
-
-Members can request an emailed reset link when SMTP is configured. Admins can also generate a reset link. Member approval and email verification are separate actions.
-
-## Stripe event payments
-
-Set a USD admission price in **Admin → Manage shoots**. An approved member can
-book directly from The Shoots page. Paid bookings hold a spot for Stripe Checkout.
-The server checks Stripe when the member views their invoice and periodically
-checks outstanding sessions, so a booking can confirm even if the browser is
-closed. It also releases holds when Stripe reports the session expired. Free
-bookings confirm immediately. Previously approved requests can still pay from
-**My shoot requests**.
-
-Set `STRIPE_SECRET_KEY` and use `APP_ORIGIN` for the exact public URL. The app
-also accepts Model Escape's `NEXT_PUBLIC_SITE_URL` as a fallback when
-`APP_ORIGIN` is unset. Use a Stripe test key for the first run.
-
-New paid spot reservations show a $2.50 service fee and a 2.5% processing
-fee on admission, rounded to the nearest cent. Both appear on the shoot, in
-checkout, and on the invoice. Set the matching `STRIPE_PUBLISHABLE_KEY` in SiteGround or
-enter it in **Admin → Payments → On-site checkout** for the themed Stripe payment form.
-Paid member checkout requires a matching publishable key. The admin-only $1 diagnostic uses Stripe’s hosted test page.
-
-For immediate background reconciliation and refund updates, you can also set
-`STRIPE_WEBHOOK_SECRET` and create a Stripe snapshot webhook at
-`https://<your-app-host>/api/billing/webhook` for `checkout.session.completed`,
-`checkout.session.expired`, and `charge.refunded`. Stripe recommends webhooks
-for reliable fulfillment. On this integration, Stripe's API response or signed
-webhook event verifies payment. The browser redirect alone does not confirm it.
-
-**Admin → Payments** shows amounts, checkout status, and refunds. Use Actions
-to cancel a pending checkout or refund the remaining balance of a paid booking.
-The confirmation shows the effect on the payment. To release a confirmed spot
-after a refund, update the attendance request.
-This flow handles one-time card admission in USD for a single Stripe account.
-
-## Validation
-
-```sh
-npm run check
-npm test
 npm run build
+npm test
 ```
 
-The integration suite uses an isolated SQLite database by default. To exercise PostgreSQL, point `TEST_DATABASE_URL` at a **fresh, disposable test database**. Never use a live database: the suite creates test accounts and requests.
+The tests use isolated SQLite databases by default. To test the platform against PostgreSQL, use `TEST_DATABASE_URL` with a fresh disposable database. The test suite creates and changes records, so use a test database separate from any live site.
 
-```sh
-TEST_DATABASE_URL=postgresql://USER:PASSWORD@HOST:5432/disposable_test npm test
-```
-
-Original media provenance is in `asset-sources.json`. The WordPress archive and local account data remain outside this repository.
-
-## Profile locations
-
-The bundled U.S. city and town picker uses the [2026 Census Gazetteer places
-and legal county subdivisions](https://www.census.gov/geographies/reference-files/time-series/geo/gazetteer-files.2026.html),
-ordered using [2025 city and town](https://www.census.gov/data/datasets/time-series/demo/popest/2020s-total-cities-and-towns.html)
-and [metro population estimates](https://www.census.gov/data/datasets/time-series/demo/popest/2020s-total-metro-and-micro-statistical-areas.html).
-Regenerate the index with `scripts/build-us-locations.py` and the national ZIP
-and CSV files from those sources. Event venues remain free-form.
+The U.S. profile location picker is generated by [`scripts/build-us-locations.py`](scripts/build-us-locations.py) from the [2026 Census Gazetteer places and legal county subdivisions](https://www.census.gov/geographies/reference-files/time-series/geo/gazetteer-files.2026.html), ordered with [2025 city and town estimates](https://www.census.gov/data/datasets/time-series/demo/popest/2020s-total-cities-and-towns.html) and [metro population estimates](https://www.census.gov/data/datasets/time-series/demo/popest/2020s-total-metro-and-micro-statistical-areas.html).

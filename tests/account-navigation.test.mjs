@@ -479,3 +479,21 @@ test('the footer support page requires sign-in and shows verified account detail
  assert.match(main.innerHTML,/<option value="profile">Profile or photos<\/option>/);
  assert.match(main.innerHTML,/Describe the problem/);
 });
+
+
+test('admins can open a separate account type correction only for members without shoot requests',()=>{
+ const source=readFileSync(new URL('../public/account.js',import.meta.url),'utf8');
+ const context={
+  document:{addEventListener(){}},escapeHTML:value=>String(value??''),
+  member:{id:'member-id',role:'model',canChangeRole:true}
+ };
+ const html=runInNewContext(source+'\nmemberRoleCorrection(member)',context);
+ assert.match(html,/Account type <strong>Model<\/strong>/);
+ assert.match(html,/<summary>Correct account type<\/summary>/);
+ assert.match(html,/data-form="member-role"/);
+ assert.match(html,/<option value="model" disabled>Model<\/option>/);
+ assert.match(html,/<option value="photographer" >Photographer<\/option>/);
+ const locked=runInNewContext('memberRoleCorrection({...member,canChangeRole:false})',context);
+ assert.match(locked,/existing shoot requests/);
+ assert.doesNotMatch(locked,/<select/);
+});

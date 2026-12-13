@@ -253,3 +253,9 @@
 .appearance-preview-light { padding: 14px; background: var(--paper); color: var(--text-on-paper); }
 .appearance-preview p { font-size: 13px; line-height: 1.5; }
 @media (max-width: 1000px) { .appearance-layout { grid-template-columns: minmax(0,1fr); } }
+
+.member-role-panel { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--line); }
+.member-role-panel > p { font-size: 13px; }
+.member-role-panel > p strong { margin-left: 6px; }
+.member-role-correction summary { cursor: pointer; color: var(--orange); font-size: 13px; }
+.member-role-correction .platform-form { max-width: 24rem; margin-top: 10px; gap: 10px; }

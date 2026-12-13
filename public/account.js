@@ -702,17 +702,31 @@ function memberEditForm(user) {
   <div class="form-grid">
    ${nameFields(user)}
    ${field('Email address','email',user.email,'email','required maxlength="254"')}
-   <label>Type<select name="role" ${user.canChangeRole?'':'disabled'}>${['model','photographer'].map(role=>`<option value="${role}" ${user.role===role?'selected':''}>${roleLabel(role)}</option>`).join('')}</select></label>
    ${locationField(p.location,user.id)}
    ${user.role==='model'?'':field('Camera / equipment','camera',p.camera,'text','maxlength="120"')}
    ${field('Website','website',p.website,'url')}${field('Portfolio website','portfolioUrl',p.portfolioUrl,'url')}${socialFields(p)}
   </div>
   ${specialtyFields(p)}${user.role==='model'?modelSizeFields(p):''}
   ${area('Bio','bio',p.bio,'maxlength="2500"')}
-  ${!user.canChangeRole?'<small>The type is tied to this member’s shoot requests.</small>':''}
   <small>If you change the email address, the member will sign in and verify it again.</small>
   ${formMessage}<button class="button" type="submit">Save member details ↗</button>
  </form>`;
+}
+function memberRoleCorrection(user) {
+ return `<section class="member-role-panel">
+  <p>Account type <strong>${roleLabel(user.role)}</strong></p>
+  ${user.canChangeRole?`<details class="member-role-correction">
+   <summary>Correct account type</summary>
+   <form class="platform-form" data-form="member-role" data-id="${esc(user.id)}">
+    <p class="help-copy">Use this when a member chose the wrong type at signup.</p>
+    <label>New account type<select name="role" required>
+     <option value="">Choose a type</option>
+     ${['model','photographer'].map(role=>`<option value="${role}" ${user.role===role?'disabled':''}>${roleLabel(role)}</option>`).join('')}
+    </select></label>
+    ${formMessage}<button type="submit" class="quiet-button">Save account type</button>
+   </form>
+  </details>`:'<p class="help-copy">This account type is tied to existing shoot requests.</p>'}
+ </section>`;
 }
 let adminMemberRecords=new Map();
 function adminMembers(members) {
@@ -743,6 +757,7 @@ function showMemberEditor(userId) {
   <h2 id="admin-member-dialog-title">${esc(user.name)}</h2>
   <div class="member-editor-content">
    <p class="muted">Joined ${ledgerDate(user.created)} · ${user.emailVerified?'Email verified':'Email verification pending'}</p>
+   ${memberRoleCorrection(user)}
    <label class="account-status-label">Account status<select data-member-status="${esc(user.id)}">${memberStatusOptions(user.status)}</select></label>
    <div class="member-account-actions">
     <button class="quiet-button" type="button" data-reset-user="${esc(user.id)}">Create password reset link</button>
@@ -1248,12 +1263,13 @@ document.addEventListener('submit',e=>{const form=e.target;if(!form.matches('[da
   notify('Your email address is verified.');
  }
  if(kind==='reset'){if(data.password!==data.confirm)throw new Error('Passwords do not match.');await api('/api/reset-password','POST',{token:form.dataset.token,password:data.password});currentUser=null;location.hash='login';notify('Password reset. Sign in with your new password.');}
- if(kind==='member-edit'){
-  await api('/api/admin/members/'+encodeURIComponent(form.dataset.id),'PATCH',data);
+ if(kind==='member-edit'||kind==='member-role'){
+  const correctingRole=kind==='member-role';
+  await api('/api/admin/members/'+encodeURIComponent(form.dataset.id)+(correctingRole?'/role':''),'PATCH',data);
   const hash=location.hash.slice(1);
   await renderAccountPage(hash);
   if(location.hash.slice(1)===hash)showMemberEditor(form.dataset.id);
-  notify('Member details saved.');
+  notify(correctingRole?'Account type corrected.':'Member details saved.');
  }
  if(kind==='email-template'){
   await api('/api/admin/email-templates/'+encodeURIComponent(form.dataset.id),'PATCH',data);

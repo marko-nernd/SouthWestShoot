@@ -383,6 +383,14 @@ test('admin can list and edit members without exposing private fields or changin
  assert.equal(member.profile.bio,form.bio);
  assert.equal(member.profile.published,true);
  assert.equal(member.password,undefined);
+ const roleRoute=route+'/role';
+ assert.equal((await call(roleRoute,'PATCH',{role:'model'},updated)).status,403);
+ assert.equal((await call(roleRoute,'PATCH',{role:'admin'},admin)).status,400);
+ const beforeRoleCorrection=await app.store.one('SELECT email,name,status,profile FROM users WHERE id=?',uid);
+ assert.equal((await call(roleRoute,'PATCH',{role:'model'},admin)).status,200);
+ assert.equal((await call('/api/me','GET',undefined,updated)).data.user.role,'model');
+ assert.deepEqual(await app.store.one('SELECT email,name,status,profile FROM users WHERE id=?',uid),beforeRoleCorrection);
+ assert.equal((await call('/api/admin/members/'+photoId+'/role','PATCH',{role:'model'},admin)).status,409);
  assert.equal(data.members.find(m=>m.id===photoId).canChangeRole,false);
  assert.equal((await call('/api/admin/members/'+photoId,'PATCH',{name:'Test Photographer',email:'photo@example.test',role:'model'},admin)).status,409);
 });

@@ -195,3 +195,34 @@ test('published appearance settings apply the global palette and font families',
  assert.equal(css.get('--font-headings'),'Georgia, serif');
  assert.equal(css.get('--font-labels'),'Verdana, sans-serif');
 });
+
+test('success, warning, and danger notifications display for four seconds',()=>{
+ const stub={addEventListener(){}},icon={},label={},message={};
+ const toast={
+  dataset:{},hidden:true,open:false,
+  querySelector:selector=>({'[data-toast-icon]':icon,'[data-toast-label]':label,'[data-toast-message]':message})[selector],
+  matches:()=>toast.open,showPopover(){this.open=true;},hidePopover(){this.open=false;}
+ };
+ let latestTimer=0,delay;
+ const pending=new Map();
+ const context={
+  document:{querySelector:selector=>selector==='.toast'?toast:stub,querySelectorAll:()=>[],addEventListener(){}},
+  window:{addEventListener(){}},
+  setTimeout(callback,ms){delay=ms;pending.set(++latestTimer,callback);return latestTimer;},
+  clearTimeout(id){pending.delete(id);}
+ };
+ const notify=runInNewContext(script+'\nnotify',context);
+ for(const [tone,title] of [['success','Success'],['warning','Warning'],['danger','Error']]){
+  notify('Test '+tone,tone);
+  assert.equal(toast.hidden,false);
+  assert.equal(toast.open,true);
+  assert.equal(toast.dataset.tone,tone);
+  assert.equal(label.textContent,title);
+  assert.equal(message.textContent,'Test '+tone);
+  assert.equal(delay,4000);
+  assert.equal(pending.size,1);
+ }
+ pending.get(latestTimer)();
+ assert.equal(toast.open,false);
+ assert.equal(toast.hidden,true);
+});

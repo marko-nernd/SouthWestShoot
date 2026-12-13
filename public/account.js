@@ -1199,14 +1199,14 @@ async function bookShoot(eventId) {
  if(result.status==='approved')notify('Your spot is confirmed.');
 }
 async function refreshAccount(){await Promise.all([loadSession(),loadPublic()]);updateAccountHeader();}
-async function leaveAccount(message) {
+async function leaveAccount(message,type='success') {
  currentUser=null;
  if(location.pathname&&location.pathname!=='/'){location.assign('/');return;}
  await loadPublic().catch(()=>{priceRole=null;events=[];});
  if(location.hash==='#home')render();else location.hash='home';
- notify(message);
+ notify(message,type);
 }
-async function busyForm(form,fn){const button=$('button[type="submit"]',form)||$('button',form),message=$('.form-message',form);if(button.disabled)return;button.disabled=true;if(message)message.textContent='Saving…';try{await fn();}catch(e){if(message){message.textContent=e.message;message.classList.add('error-copy');}else notify(e.message);}finally{button.disabled=false;}}
+async function busyForm(form,fn){const button=$('button[type="submit"]',form)||$('button',form),message=$('.form-message',form);if(button.disabled)return;button.disabled=true;if(message)message.textContent='Saving…';try{await fn();}catch(e){if(message){message.textContent=e.message;message.classList.add('error-copy');}else notify(e.message,'danger');}finally{button.disabled=false;}}
 document.addEventListener('submit',e=>{const form=e.target;if(!form.matches('[data-form]'))return;e.preventDefault();busyForm(form,async()=>{
  const formData=new FormData(form),data=Object.fromEntries(formData),kind=form.dataset.form;
  if(kind==='profile'||kind==='member-edit'){
@@ -1219,7 +1219,7 @@ document.addEventListener('submit',e=>{const form=e.target;if(!form.matches('[da
   form.closest('dialog').close();
   if(location.hash.slice(1)==='admin/payments')await renderAccountPage('admin/payments');
   const messages={cancelled:'Payment cancelled.',refunded:'Payment refunded.',refund_pending:'Stripe is processing the refund.',refund_failed:'The refund failed. Open Stripe for details.'};
-  notify(messages[result.status]);
+  notify(messages[result.status],{refund_pending:'warning',refund_failed:'danger'}[result.status]??'success');
   return;
  }
  if(kind==='maintenance'){
@@ -1243,7 +1243,7 @@ document.addEventListener('submit',e=>{const form=e.target;if(!form.matches('[da
   updateAccountHeader();
   if(currentUser.requiresEmailVerification){
    location.hash='verify-email';
-   if(kind==='signup')notify(result.verificationEmailSent?'Verification email sent.':'Account created. Use Resend verification email to try again.');
+   if(kind==='signup')notify(result.verificationEmailSent?'Verification email sent.':'Account created. Use Resend verification email to try again.',result.verificationEmailSent?'success':'warning');
    return;
   }
   const workspace=currentUser.role==='admin'?'admin':'dashboard';
@@ -1278,7 +1278,7 @@ document.addEventListener('submit',e=>{const form=e.target;if(!form.matches('[da
  if(kind==='delete-account-confirm'){
   const {confirmationSent}=await api('/api/account/delete/confirm','POST',data);
   form.closest('dialog').close();
-  await leaveAccount(confirmationSent?'Your account was permanently deleted.':'Your account was permanently deleted. The confirmation email could not be sent.');
+  await leaveAccount(confirmationSent?'Your account was permanently deleted.':'Your account was permanently deleted. The confirmation email could not be sent.',confirmationSent?'success':'warning');
  }
  if(kind==='forgot-password'){
   await api('/api/forgot-password','POST',data);
@@ -1338,7 +1338,7 @@ document.addEventListener('submit',e=>{const form=e.target;if(!form.matches('[da
   }:undefined;
   const payload={...fields,...spots,destinationTravel,photographerPriceCents:Math.round(Number(data.photographerPrice)*100),modelPriceCents:Math.round(Number(data.modelPrice)*100),...(keepLegacy?{}:{schedule:days})};await api('/api/admin/events'+(form.dataset.id?'/'+form.dataset.id:''),form.dataset.id?'PATCH':'POST',payload);await loadPublic();await renderAccountPage(location.hash.slice(1));notify('Shoot saved.');}
  });});
-async function accountAction(button,fn){if(button.disabled)return;button.disabled=true;try{await fn();}catch(e){notify(e.message);}finally{button.disabled=false;}}
+async function accountAction(button,fn){if(button.disabled)return;button.disabled=true;try{await fn();}catch(e){notify(e.message,'danger');}finally{button.disabled=false;}}
 document.addEventListener('click',e=>{
  const menu=$('[data-account-menu]');
  if(menu?.open&&(!menu.contains(e.target)||e.target.closest('.account-menu-panel a')))menu.open=false;
@@ -1447,7 +1447,7 @@ document.addEventListener('click',e=>{
  }
  if(b.matches('[data-add-slide]')){
   const rows=$('[data-slide-rows]',b.closest('form'));
-  if(rows.children.length>=12){notify('You can add up to 12 homepage slides.');return;}
+  if(rows.children.length>=12){notify('You can add up to 12 homepage slides.','warning');return;}
   rows.insertAdjacentHTML('beforeend',slideRow());
   updateSlideOrder(rows);
   $('[name=slideHeadline]',rows.lastElementChild).focus();
@@ -1461,14 +1461,14 @@ document.addEventListener('click',e=>{
  }
  if(b.matches('[data-remove-slide]')){
   const row=b.closest('[data-slide-row]'),rows=row.parentElement,form=b.closest('form');
-  if($('input[data-upload="slide"]:disabled,input[data-slide-video-upload]:disabled',row)){notify('Wait for the image to finish uploading.');return;}
+  if($('input[data-upload="slide"]:disabled,input[data-slide-video-upload]:disabled',row)){notify('Wait for the image to finish uploading.','warning');return;}
   row.remove();
   updateSlideOrder(rows);
   $('[data-add-slide]',form).focus();
  }
  if(b.matches('[data-add-partner]')){
   const rows=$('[data-partner-rows]',b.closest('form'));
-  if(rows.children.length>=24){notify('You can add up to 24 partner icons.');return;}
+  if(rows.children.length>=24){notify('You can add up to 24 partner icons.','warning');return;}
   rows.insertAdjacentHTML('beforeend',partnerRow());
   updatePartnerMoves(rows);
   $('[name=partnerName]',rows.lastElementChild).focus();
@@ -1504,7 +1504,7 @@ document.addEventListener('click',e=>{
  if(b.matches('[data-cancel-event]'))$('#event-editor').innerHTML='';
  if(b.matches('[data-add-shoot-day]')){
   const rows=$('[data-shoot-days]',b.closest('form'));
-  if(rows.children.length>=30){notify('A shoot can have up to 30 dates.');return;}
+  if(rows.children.length>=30){notify('A shoot can have up to 30 dates.','warning');return;}
   rows.insertAdjacentHTML('beforeend',scheduleRow());
   $('[name=shootDate]',rows.lastElementChild).focus();
  }
@@ -1516,8 +1516,8 @@ document.addEventListener('click',e=>{
  if(b.matches('[data-remove-avatar],[data-remove-portfolio]'))accountAction(b,async()=>{const p=profilePayload();if(b.hasAttribute('data-remove-avatar'))p.avatar='';else p.portfolio=(p.portfolio||[]).filter(ref=>ref!==b.dataset.removePortfolio);currentUser=(await api('/api/profile','PATCH',p)).user;await renderAccountPage(location.hash.slice(1));notify('Image removed from your profile.');});
  if(b.matches('[data-member-role]')){directoryRole=b.dataset.memberRole;$$('[data-member-role]').forEach(el=>{el.classList.toggle('active',el===b);el.setAttribute('aria-pressed',String(el===b));});filterMembers();}
  if(b.matches('[data-apply]')){
-  if(!currentUser){location.assign('/#login');notify('Sign in or create an account to request a spot.');return;}
-  if(currentUser.status!=='approved'||currentUser.role==='admin'){notify(currentUser.role==='admin'?'Manage attendance from your admin workspace.':'Your account needs admin approval first.');return;}
+  if(!currentUser){location.assign('/#login');notify('Sign in or create an account to request a spot.','warning');return;}
+  if(currentUser.status!=='approved'||currentUser.role==='admin'){notify(currentUser.role==='admin'?'Manage attendance from your admin workspace.':'Your account needs admin approval first.','warning');return;}
   accountAction(b,()=>bookShoot(b.dataset.apply));
  }
 });
@@ -1609,13 +1609,13 @@ document.addEventListener('change',async e=>{
    await renderAccountPage(hash);
    if(location.hash.slice(1)===hash)showMemberEditor(memberId);
    notify('Member status updated.');
-  }catch(err){input.value=adminMemberRecords.get(memberId)?.status??input.value;notify(err.message);}
+  }catch(err){input.value=adminMemberRecords.get(memberId)?.status??input.value;notify(err.message,'danger');}
   finally{input.disabled=false;}
  }
  if(!input.matches('[data-upload]')||!input.files?.length)return;
  const purpose=input.dataset.upload,eventFlyer=purpose==='event',partner=purpose==='partner',slide=purpose==='slide';
  const profileUpload=!eventFlyer&&!partner&&!slide,slideItem=slide?input.closest('[data-slide-row]'):null,partnerItem=partner?input.closest('[data-partner-row]'):null;
- if(profileUpload&&profileUploadInProgress){input.value='';notify('Finish the current photo first.');return;}
+ if(profileUpload&&profileUploadInProgress){input.value='';notify('Finish the current photo first.','warning');return;}
  const status=slide?$('[data-slide-upload-status]',slideItem):partner?$('[data-partner-upload-status]',partnerItem):$(eventFlyer?'#event-upload-status':'#upload-status');
  input.disabled=true;
  if(profileUpload)profileUploadInProgress=true;
@@ -1658,7 +1658,7 @@ document.addEventListener('change',async e=>{
   notify(purpose==='avatar'?'Profile photo saved.':'Portfolio image saved.');
  }catch(error){
   if(status)status.textContent=error.message;
-  notify(error.message);
+  notify(error.message,'danger');
  }finally{
   if(profileUpload)profileUploadInProgress=false;
   input.disabled=false;

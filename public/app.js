@@ -291,7 +291,28 @@ startPartnerCarousel();
 startHeroCarousel();
 if(route==='home'&&!matchMedia('(prefers-reduced-motion: reduce)').matches)playHero();}
 function playHero(){const v=$('video.hero-media');if(!v)return;v.play().then(()=>{$('#video-toggle')?.setAttribute('aria-label','Pause background video');if($('#video-toggle'))$('#video-toggle').textContent='Ⅱ';}).catch(()=>{});}
-function notify(s){clearTimeout(toastTimer);$('.toast').textContent=s;$('.toast').classList.add('show');toastTimer=setTimeout(()=>$('.toast').classList.remove('show'),2400);}
+const toastTypes={
+ success:{label:'Success',icon:'✓'},
+ warning:{label:'Warning',icon:'!'},
+ danger:{label:'Error',icon:'×'}
+};
+function notify(message,type='success') {
+ const toast=$('.toast');
+ if(!toast||!message)return;
+ const tone=Object.hasOwn(toastTypes,type)?type:'success';
+ const {label,icon}=toastTypes[tone];
+ clearTimeout(toastTimer);
+ toast.dataset.tone=tone;
+ $('[data-toast-icon]',toast).textContent=icon;
+ $('[data-toast-label]',toast).textContent=label;
+ $('[data-toast-message]',toast).textContent=message;
+ toast.hidden=false;
+ if(toast.showPopover&&!toast.matches(':popover-open'))toast.showPopover();
+ toastTimer=setTimeout(()=>{
+  if(toast.hidePopover&&toast.matches(':popover-open'))toast.hidePopover();
+  toast.hidden=true;
+ },4000);
+}
 function adminShootSummary(attendees,liveNetCents,testNetCents) {
  return `<dl class="shoot-admin-payments">
   <div><dt>Live payments</dt><dd>${formatPrice(liveNetCents)}</dd></div>
@@ -428,7 +449,7 @@ document.addEventListener('click',e=>{
  const b=e.target.closest('button');if(!b)return;
  if(b.matches('[data-inquire]')){inquiry();return;}
  if(b.matches('[data-close]')){b.closest('dialog').close();return;}
- if(b.matches('[data-save]')){const id=b.dataset.save;saved.has(id)?saved.delete(id):saved.add(id);try{localStorage.setItem('sw-saved',JSON.stringify([...saved]));}catch{notify('Browser storage unavailable. Saved for this visit.');}updateCount();if(route==='saved')renderEvents();else $$(`[data-save="${id}"]`).forEach(el=>{el.textContent=saved.has(id)?'♥':'♡';el.setAttribute('aria-pressed',String(saved.has(id)));el.setAttribute('aria-label',`${saved.has(id)?'Unsave':'Save'} ${events.find(x=>x.id===id).title}`);});notify(saved.has(id)?'Added to your saved shoots':'Removed from saved shoots');}
+ if(b.matches('[data-save]')){const id=b.dataset.save;saved.has(id)?saved.delete(id):saved.add(id);let persisted=true;try{localStorage.setItem('sw-saved',JSON.stringify([...saved]));}catch{persisted=false;}updateCount();if(route==='saved')renderEvents();else $$(`[data-save="${id}"]`).forEach(el=>{el.textContent=saved.has(id)?'♥':'♡';el.setAttribute('aria-pressed',String(saved.has(id)));el.setAttribute('aria-label',`${saved.has(id)?'Unsave':'Save'} ${events.find(x=>x.id===id).title}`);});notify(persisted?(saved.has(id)?'Added to your saved shoots':'Removed from saved shoots'):'Browser storage is unavailable. This change applies only to this visit.',persisted?'success':'warning');}
  if(b.matches('[data-media]'))openMedia(media.find(x=>x.id===b.dataset.media));
  if(b.matches('[data-hero-film]')){
   const slide=siteSlides?.[heroSlideIndex];
@@ -461,14 +482,14 @@ document.addEventListener('click',e=>{
  if(b.matches('.menu-toggle')){const open=$('#mobile-nav').hidden;$('#mobile-nav').hidden=!open;b.setAttribute('aria-expanded',String(open));}
 });
 document.addEventListener('input',e=>{if(e.target.id==='event-search'){archivePage=1;search=e.target.value;renderEvents();}});
-$('#inquiry-form').addEventListener('submit',e=>{e.preventDefault();const data=new FormData(e.target);const body=`Name: ${data.get('name')}\nRole: ${data.get('role')}\n\n${data.get('message')}`;location.href=`mailto:${siteSettings.contactEmail}?subject=${encodeURIComponent('Southwest Shoot — '+data.get('role')+' inquiry')}&body=${encodeURIComponent(body)}`;notify('Continue in your email app to send your inquiry.');});
+$('#inquiry-form').addEventListener('submit',e=>{e.preventDefault();const data=new FormData(e.target);const body=`Name: ${data.get('name')}\nRole: ${data.get('role')}\n\n${data.get('message')}`;location.href=`mailto:${siteSettings.contactEmail}?subject=${encodeURIComponent('Southwest Shoot — '+data.get('role')+' inquiry')}&body=${encodeURIComponent(body)}`;notify('Continue in your email app to send your inquiry.','warning');});
 $$('dialog').forEach(d=>{d.addEventListener('click',e=>{if(e.target===d){const r=d.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)d.close();}});d.addEventListener('close',()=>{if(d.id==='media-dialog'){$('video',d)?.pause();$('#media-content').innerHTML='';}});});
 window.addEventListener('hashchange',()=>{render();window.scrollTo(0,0);main.focus({preventScroll:true});});
 document.addEventListener('visibilitychange',()=>{if(document.hidden)$$('video').forEach(v=>v.pause());});
 $('#year').textContent=new Date().getFullYear();
-window.addEventListener('DOMContentLoaded',async()=>{try{await Promise.all([loadPublic(),loadSession()]);}catch{notify('Unable to connect. Account features need the Node.js server.');}render();
+window.addEventListener('DOMContentLoaded',async()=>{try{await Promise.all([loadPublic(),loadSession()]);}catch{notify('Unable to connect. Try refreshing the page.','danger');}render();
  if(new URLSearchParams(location.search).get('checkout')==='returned'){
   history.replaceState(null,'',location.pathname+location.hash);
-  notify('Waiting for Stripe confirmation. Refresh shortly if your booking still shows as pending.');
+  notify('Waiting for Stripe confirmation. Refresh shortly if your booking still shows as pending.','warning');
  }
 },{once:true});

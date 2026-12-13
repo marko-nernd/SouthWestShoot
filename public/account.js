@@ -377,7 +377,7 @@ function requestAttendees(request) {
  const role=request.attendingPhotographers?'photographer':'model';
  return `<section class="request-attendees"><h3>Confirmed ${role}s</h3>
   ${members.length?`<ul>${members.map(person=>`<li>
-   <a href="/#member/${encodeURIComponent(person.id)}" target="_blank" rel="noopener noreferrer" aria-label="View ${esc(person.name)}’s profile (opens in a new tab)">
+   <a href="${profileHref(person)}" target="_blank" rel="noopener noreferrer" aria-label="View ${esc(person.name)}’s profile (opens in a new tab)">
     ${avatar({name:person.name,profile:{avatar:person.avatar}})}<span>${esc(person.name)}</span>
    </a>
   </li>`).join('')}</ul>`:`<p>No confirmed ${role} profiles to show yet.</p>`}
@@ -422,7 +422,8 @@ function deleteAccountPanel() {
   <dialog id="delete-account-dialog" aria-labelledby="delete-account-title">
    <button class="close" type="button" data-close aria-label="Close account deletion">×</button>
    <h2 id="delete-account-title">Permanently delete your account?</h2>
-   <p>This removes your profile, uploaded photos, and access to your bookings. Payment records are kept without your Southwest Shoot account details.</p>
+   <p class="delete-account-warning"><strong>This cannot be undone.</strong> Your profile, uploaded photos, and access to your bookings will be removed.</p>
+   <p>Payment records are kept without your Southwest Shoot account details.</p>
    <form data-form="delete-account-code" class="platform-form security-form">
     <p>Send a verification code to <strong>${esc(currentUser.email)}</strong>.</p>
     ${formMessage}<button class="quiet-button" type="submit">Send verification code</button>
@@ -597,8 +598,8 @@ function blurredProfile(u) {
  return `<div class="creative-image guest-preview" aria-hidden="true"><span class="guest-silhouette"></span>${u.preview?`<img src="${esc(u.preview)}" alt="" loading="lazy">`:''}</div>`;
 }
 function memberCard(u) {
- if(u.blurred)return `<article class="creative-card guest-profile"><a href="#member/${esc(u.id)}" aria-label="Preview ${roleLabel(u.role).toLowerCase()} profile">${blurredProfile(u)}<p class="eyebrow">${roleLabel(u.role)}</p></a>${socialLinks(u.profile)}</article>`;
- return `<a href="#member/${esc(u.id)}" class="creative-card"><div class="creative-image">${u.profile.avatar?`<img src="/media/${esc(u.profile.avatar)}" alt="${esc(u.name)}" loading="lazy">`:`<span class="creative-initials">${esc(u.name.slice(0,1))}</span>`}${u.profile.available?'<span class="tag">Open to collaborate</span>':''}</div><p class="eyebrow">${roleLabel(u.role)} / ${esc(u.profile.location||'Southwest community')}</p><h3>${esc(u.name)} <span>↗</span></h3>${u.profile.specialties?`<p class="eyebrow specialty-line">${esc(u.profile.specialties)}</p>`:''}</a>`;
+ if(u.blurred)return `<article class="creative-card guest-profile"><a href="${profileHref(u)}" aria-label="Preview ${roleLabel(u.role).toLowerCase()} profile">${blurredProfile(u)}<p class="eyebrow">${roleLabel(u.role)}</p></a>${socialLinks(u.profile)}</article>`;
+ return `<a href="${profileHref(u)}" class="creative-card"><div class="creative-image">${u.profile.avatar?`<img src="/media/${esc(u.profile.avatar)}" alt="${esc(u.name)}" loading="lazy">`:`<span class="creative-initials">${esc(u.name.slice(0,1))}</span>`}${u.profile.available?'<span class="tag">Open to collaborate</span>':''}</div><p class="eyebrow">${roleLabel(u.role)} / ${esc(u.profile.location||'Southwest community')}</p><h3>${esc(u.name)} <span>↗</span></h3>${u.profile.specialties?`<p class="eyebrow specialty-line">${esc(u.profile.specialties)}</p>`:''}</a>`;
 }
 function directory(members){return page('Find your <em>people.</em>','MODELS & PHOTOGRAPHERS',`<section class="section light directory-section"><div class="toolbar"><div class="filters" aria-label="Filter members"><button class="chip active" data-member-role="all" aria-pressed="true">Everyone</button><button class="chip" data-member-role="model" aria-pressed="false">Models</button><button class="chip" data-member-role="photographer" aria-pressed="false">Photographers</button></div>${currentUser?'<label><span class="visually-hidden">Search creatives</span><input class="search" id="member-search" type="search" placeholder="Search name or location…"></label>':'<a class="text-button" href="#login">Sign in to view profiles ↗</a>'}</div><div class="creative-grid" id="member-results">${members.length?members.map(memberCard).join(''):'<div class="empty"><h2>Make the first introduction.</h2><p>Approved members appear here when they choose to publish their profiles.</p><a href="#signup" class="button">Join the community ↗</a></div>'}</div></section>`,`Meet the models and photographers behind the work. Find your next creative connection.`);}
 let directoryMembers=[],directoryRole='all';
@@ -624,6 +625,20 @@ function memberProfile(u) {
  return page(u.blurred?'Creative profile':esc(u.name),u.blurred?'SOUTHWEST SHOOT':'MEET THE CREATIVE',
   `<section class="section profile-page">${memberProfileContent(u)}</section>`);
 }
+async function renderNamedProfile(role,segment) {
+ const version=++accountPageVersion,path=location.pathname;
+ const isCurrent=()=>version===accountPageVersion&&location.pathname===path&&!location.hash;
+ main.innerHTML='<section class="section"><p role="status">Loading profile…</p></section>';
+ try{
+  const {member}=await api('/api/profiles/'+role+'/'+segment);
+  if(!isCurrent())return;
+  if(member.profileUrl!==path)history.replaceState(null,'',member.profileUrl+location.search);
+  main.innerHTML=memberProfile(member);
+  document.title=(member.blurred?'Creative profile':member.name)+' — Southwest Shoot';
+ }catch(error){
+  if(isCurrent())main.innerHTML=page('Profile unavailable','SOUTHWEST SHOOT',`<section class="section"><p>${esc(error.message)}</p><a class="text-button" href="/#members">Browse creatives ↗</a></section>`);
+ }
+}
 async function openShootProfile(memberId) {
  const dialog=$('#shoot-profile-dialog');
  const title=$('#shoot-profile-title',dialog),content=$('[data-shoot-profile-content]',dialog);
@@ -636,7 +651,7 @@ async function openShootProfile(memberId) {
   const {member}=await api('/api/members/'+encodeURIComponent(memberId));
   if(!dialog.open||!loading.isConnected)return;
   title.textContent=member.blurred?'Creative profile':member.name;
-  content.innerHTML=memberProfileContent(member);
+  content.innerHTML=memberProfileContent(member)+`<a class="text-button" href="${profileHref(member)}">Open full profile ↗</a>`;
  }catch(error){
   if(dialog.open&&loading.isConnected)loading.textContent=error.message;
  }

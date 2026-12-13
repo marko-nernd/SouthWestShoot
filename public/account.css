@@ -233,3 +233,7 @@
 #delete-account-title { padding-right: 26px; margin-bottom: 12px; }
 #delete-account-dialog > p { margin-bottom: 18px; }
 #delete-account-dialog .form-actions { flex-wrap: wrap; gap: 10px; }
+
+#delete-account-dialog .delete-account-warning { background: #f67b2515; border-left: 3px solid var(--orange); padding: 12px; font-size: 15px; line-height: 1.5; color: var(--paper); }
+#delete-account-dialog .delete-account-warning strong { display: block; margin-bottom: 4px; }
+#delete-account-dialog .security-form { margin-top: 12px; }

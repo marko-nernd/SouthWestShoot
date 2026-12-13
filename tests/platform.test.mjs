@@ -206,7 +206,7 @@ test('attending models appear immediately and Admin sees both roles and net paym
  const visible=await circles();
  assert.equal(visible.length,1);
  assert.equal(visible[0].name,'Paid model 0');
- assert.deepEqual(await circles(''),[{id:visible[0].id,preview:null}]);
+ assert.deepEqual(await circles(''),[{id:visible[0].id,preview:null,profileUrl:'/model/paid-model-0'}]);
  assert.ok(!Object.hasOwn(visible.find(Boolean),'email'));
  const guest=await responseEvent();
  assert.equal(guest.photographerPriceCents,5500);
@@ -606,7 +606,7 @@ test('a member’s own shoot status includes the opposite role’s confirmed, pu
  const {data}=await call(route,'GET',undefined,modelSession);
  assert.deepEqual(new Set(data.request.attendingPhotographers.map(member=>member.id)),new Set([paid.memberId,free.memberId]));
  assert.deepEqual(data.request.attendingPhotographers.find(member=>member.id===paid.memberId),{
-  id:paid.memberId,name:'roster-paid',avatar:'roster-paid-avatar'
+  id:paid.memberId,name:'roster-paid',avatar:'roster-paid-avatar',profileUrl:'/photographer/roster-paid'
  });
  assert.equal(data.request.attendingModels,undefined);
  const model=await add('roster-paid-model','approved',true,{live:1,refunded:0},null,'model');
@@ -615,7 +615,7 @@ test('a member’s own shoot status includes the opposite role’s confirmed, pu
  const photographer=await call('/api/my-requests/'+paid.requestId,'GET',undefined,photographerSession);
  assert.equal(photographer.data.request.attendingPhotographers,undefined);
  assert.deepEqual(photographer.data.request.attendingModels,[{
-  id:model.memberId,name:'roster-paid-model',avatar:'roster-paid-model-avatar'
+  id:model.memberId,name:'roster-paid-model',avatar:'roster-paid-model-avatar',profileUrl:'/model/roster-paid-model'
  }]);
  const roster='/api/events/'+eventId+'/attendees';
  assert.equal((await call(roster)).status,401);
@@ -678,7 +678,9 @@ test('members confirm email changes and deletion with emailed codes',async()=>{
  const deletion='/api/account/delete';
  assert.equal((await call(deletion+'/code','POST',{},admin)).status,403);
  assert.equal((await call(deletion+'/code','POST',{},signIn)).status,200);
- const expiredCode=readCode(latestMail(newAddress,'Your Southwest Shoot account deletion code'));
+ const deletionMail=latestMail(newAddress,'Your Southwest Shoot account deletion code');
+ const expiredCode=readCode(deletionMail);
+ assert.match(deletionMail.html,new RegExp('font:bold 36px[^>]+>'+expiredCode+'</strong>'));
  await app.store.run("UPDATE account_challenges SET expires=0 WHERE user_id=? AND purpose='delete'",uid);
  assert.equal((await call(deletion+'/confirm','POST',{code:expiredCode},signIn)).status,400);
  assert.equal((await call(deletion+'/code','POST',{},signIn)).status,200);
@@ -693,5 +695,30 @@ test('members confirm email changes and deletion with emailed codes',async()=>{
  assert.equal(await app.store.one('SELECT 1 FROM user_logins WHERE user_id=?',uid),undefined);
  await assert.rejects(access(path.join(dir,'uploads',file.filename)),{code:'ENOENT'});
  assert.match(latestMail(newAddress,'Your Southwest Shoot account was permanently deleted').text,/cannot be restored/);
+});
+test('named profile URLs support both roles, duplicate names, and older links',async()=>{
+ const first=id(),duplicate=id(),photographer=id(),now=new Date().toISOString(),hash=await hashPassword(password);
+ for(const [uid,role] of [[first,'model'],[duplicate,'model'],[photographer,'photographer']]){
+  await app.store.run("INSERT INTO users(id,email,name,role,password,status,profile,created) VALUES(?,?,?,?,?,'approved',?,?)",
+   uid,uid+'@example.test','Zoë Example',role,hash,'{"published":true}',now);
+ }
+ const profile=async uid=>(await call('/api/members/'+uid)).data.member;
+ const basePath='/model/zoe-example';
+ assert.equal((await profile(first)).profileUrl,basePath);
+ const duplicatePath=(await profile(duplicate)).profileUrl;
+ assert.match(duplicatePath,/^\/model\/zoe-example--[0-9a-f]+$/);
+ assert.equal((await profile(photographer)).profileUrl,'/photographer/zoe-example');
+ for(const [path,uid] of [[basePath,first],[duplicatePath,duplicate],['/photographer/zoe-example',photographer]]){
+  assert.equal((await call('/api/profiles'+path)).data.member.id,uid);
+  const direct=await fetch(base+path);
+  assert.equal(direct.status,200);
+  assert.match(await direct.text(),/app.js\?v=named-profiles/);
+ }
+ await app.store.run('UPDATE users SET name=? WHERE id=?','Zoe Updated',first);
+ assert.equal((await call('/api/profiles'+basePath)).data.member.profileUrl,'/model/zoe-updated');
+ const unpublished=JSON.stringify({published:false});
+ await app.store.run('UPDATE users SET profile=? WHERE id=?',unpublished,first);
+ assert.equal((await call('/api/profiles'+basePath)).status,404);
+ assert.equal((await call('/api/profiles'+duplicatePath)).data.member.id,duplicate);
 });
 test('admin website changes persist and logout invalidates its session',async()=>{const settings=(await call('/api/public')).data.settings;assert.equal((await call('/api/admin/settings','PATCH',{...settings,headline:'Updated test headline'},admin)).status,200);assert.equal((await call('/api/public')).data.settings.headline,'Updated test headline');assert.equal((await call('/api/logout','POST',{},admin)).status,200);assert.equal((await call('/api/admin/overview','GET',undefined,admin)).status,401);});

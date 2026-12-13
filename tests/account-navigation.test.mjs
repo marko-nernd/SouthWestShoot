@@ -246,7 +246,7 @@ test('View status opens the booking details in place with links to the opposite 
  const context={
   $:selector=>selector==='#request-status-dialog'?dialog:content,
   document:{addEventListener(){}},escapeHTML:String,eventScheduleMarkup:()=>'<time>June 15</time>',
-  location:{hash:'#dashboard/requests'},
+  location:{hash:'#dashboard/requests'},profileHref:person=>person.profileUrl,
   fetch:async url=>{
    assert.equal(url,'/api/my-requests/booking-id');
    return {ok:true,json:async()=>({request})};
@@ -254,14 +254,14 @@ test('View status opens the booking details in place with links to the opposite 
  };
  runInNewContext(source,context);
  for(const [key,role] of [['attendingPhotographers','photographer'],['attendingModels','model']]){
-  request[key]=[{id:role+'-id',name:'Example '+role,avatar:role+'-photo'}];
+  request[key]=[{id:role+'-id',name:'Example '+role,avatar:role+'-photo',profileUrl:'/'+role+'/example-'+role}];
   await context.showRequestStatus('booking-id');
   assert.equal(dialog.open,true);
   assert.equal(context.location.hash,'#dashboard/requests');
   assert.match(content.innerHTML,/Desert shoot/);
   assert.match(content.innerHTML,/Free admission/);
   assert.ok(content.innerHTML.includes('Confirmed '+role+'s'));
-  assert.ok(content.innerHTML.includes('href="/#member/'+role+'-id" target="_blank" rel="noopener noreferrer"'));
+  assert.ok(content.innerHTML.includes('href="/'+role+'/example-'+role+'" target="_blank" rel="noopener noreferrer"'));
   assert.ok(content.innerHTML.includes('src="/media/'+role+'-photo"'));
   delete request[key];
  }
@@ -311,10 +311,10 @@ test('a shoot avatar opens the member’s profile in a popup without navigating'
  const title={},content={firstElementChild:{isConnected:true}},dialog={open:false,showModal(){this.open=true;}};
  const context={
   $:selector=>({'#shoot-profile-dialog':dialog,'#shoot-profile-title':title,'[data-shoot-profile-content]':content})[selector],
-  document:{addEventListener(){}},escapeHTML:String,location:{pathname:'/shoots/destination'},
+  document:{addEventListener(){}},escapeHTML:String,profileHref:person=>person.profileUrl,location:{pathname:'/shoots/destination'},
   fetch:async url=>{
    assert.equal(url,'/api/members/model-id');
-   return {ok:true,json:async()=>({member:{id:'model-id',role:'model',name:'Example Model',
+   return {ok:true,json:async()=>({member:{id:'model-id',role:'model',name:'Example Model',profileUrl:'/model/example-model',
     profile:{avatar:'portrait',bio:'My profile bio',height:'5 ft 8 in'}}})};
   }
  };
@@ -324,6 +324,7 @@ test('a shoot avatar opens the member’s profile in a popup without navigating'
  assert.equal(title.textContent,'Example Model');
  assert.match(content.innerHTML,/src="\/media\/portrait"/);
  assert.match(content.innerHTML,/My profile bio/);
+ assert.match(content.innerHTML,/href="\/model\/example-model"/);
 });
 
 test('member sign-in opens the dashboard and the header menu offers sign out',async()=>{
@@ -394,4 +395,5 @@ test('Account security shows the password meter and two-step account actions',()
  assert.match(deletion,/<dialog id="delete-account-dialog"/);
  assert.match(deletion,/data-form="delete-account-confirm"[^>]+hidden/);
  assert.match(deletion,/Permanently delete account/);
+ assert.match(deletion,/<strong>This cannot be undone.<\/strong>/);
 });

@@ -126,13 +126,14 @@ function shootAvailability(event) {
   ${photographerFull ? '<li class="shoot-sold-out">No more photographer spots left.</li>' : ''}
  </ul>`;
 }
+const profileHref=person=>escapeHTML(person.profileUrl||'/#member/'+encodeURIComponent(person.id));
 function confirmedModelCircles(event) {
  const models=event.attendingModels?.filter(Boolean);
  if(!models?.length)return '';
  return `<div class="confirmed-models"><div class="confirmed-model-circles">${models.map(model=>{
   const source=model.avatar?'/media/'+encodeURIComponent(model.avatar):model.preview;
   const image=source?`<img src="${escapeHTML(source)}" alt="" loading="lazy">`:'•';
-  return `<a class="confirmed-model-circle" href="/#member/${encodeURIComponent(model.id)}" aria-label="View attending model’s profile">${image}</a>`;
+  return `<a class="confirmed-model-circle" href="${profileHref(model)}" aria-label="View attending model’s profile">${image}</a>`;
  }).join('')}</div><span>Models attending</span></div>`;
 }
 const shootUrl=id=>'/shoots/'+encodeURIComponent(id);
@@ -236,11 +237,13 @@ function renderEvents() {
 }
 function updateCount(){$$('.saved-count').forEach(e=>e.textContent=saved.size);}
 function render(){stopStripeCheckout();
+const profilePath=location.pathname?.match(/^\/(model|photographer)\/([^/]+)\/?$/);
 const shootPath=location.pathname?.match(/^\/shoots\/([A-Za-z0-9_-]+)\/?$/);
 const shoot=shootPath?events.find(event=>event.id===shootPath[1]):null;
-const hash=location.hash.slice(1)||(shootPath?'shoot':'home'),next=hash.split('/')[0];route=['home','shoot','shoots','about','saved','login','signup','dashboard','admin','members','member','reset','forgot-password','verify-email','invoice','checkout'].includes(next)?next:'home';
+const hash=location.hash.slice(1)||(profilePath?'member':shootPath?'shoot':'home'),next=hash.split('/')[0];route=['home','shoot','shoots','about','saved','login','signup','dashboard','admin','members','member','reset','forgot-password','verify-email','invoice','checkout'].includes(next)?next:'home';
 updateAccountHeader();
-if(['login','signup','dashboard','admin','members','member','reset','forgot-password','verify-email','invoice','checkout'].includes(route)){renderAccountPage(hash);}
+if(route==='member'&&profilePath&&!location.hash)void renderNamedProfile(profilePath[1],profilePath[2]);
+else if(['login','signup','dashboard','admin','members','member','reset','forgot-password','verify-email','invoice','checkout'].includes(route)){renderAccountPage(hash);}
 else {main.innerHTML=route==='shoot'?shootPage(shoot):route==='home'?home():route==='shoots'||route==='saved'?shoots(route==='saved'):`<section class="page-heading"><p class="eyebrow"><span class="dot"></span> ROOTED IN THE SOUTHWEST</p><h1>Make work.<br><em>Make connections.</em></h1><p>A creative community for people who would rather be out making something.</p></section>${community()}${cta()}`;
 if(route==='shoot'&&shoot){
  const adminRoster=$('[data-shoot-admin-roster]',main);
@@ -293,7 +296,7 @@ async function loadAdminShootAttendees(eventId,holder) {
 function shootRosterAvatars(members) {
  if(!members.length)return '<p class="shoot-roster-message">No confirmed profiles to show yet.</p>';
  return `<ul class="shoot-roster-avatars">${members.map(member=>`<li>
-  <a href="/#member/${encodeURIComponent(member.id)}" data-shoot-profile="${escapeHTML(member.id)}" aria-haspopup="dialog" aria-label="View ${escapeHTML(member.name)}’s profile">
+  <a href="${profileHref(member)}" data-shoot-profile="${escapeHTML(member.id)}" aria-haspopup="dialog" aria-label="View ${escapeHTML(member.name)}’s profile">
    ${avatar({name:member.name,profile:{avatar:member.avatar}})}
   </a>
  </li>`).join('')}</ul>`;

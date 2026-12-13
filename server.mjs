@@ -43,7 +43,8 @@ export async function createApp(options = {}) {
    res.redirect(302,'/#dashboard/payments');
    return;
   }
-  if (/^\/shoots\/[A-Za-z0-9_-]{1,100}\/?$/.test(url.pathname)) {
+  if (/^\/shoots\/[A-Za-z0-9_-]{1,100}\/?$/.test(url.pathname)||
+      /^\/(model|photographer)\/[A-Za-z0-9%_-]{1,1440}\/?$/.test(url.pathname)) {
    res.set('Cache-Control','no-cache');
    res.sendFile('index.html',{root:publicDirectory});
    return;

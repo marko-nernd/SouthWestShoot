@@ -876,4 +876,39 @@ test('signed-in members can send categorized support requests with their real ac
  assert.ok(delivered.text.includes(user.id));
  assert.doesNotMatch(delivered.text,/Impersonated user|forged@example.test/);
 });
+test('admin notifications stay private, track unread status, and follow member deletion',async()=>{
+ const route='/api/admin/notifications',inbox='/api/notifications',unread=inbox+'/unread';
+ const uid=id(),otherId=id(),now=new Date().toISOString(),hash=await hashPassword(password);
+ for(const [memberId,role] of [[uid,'model'],[otherId,'photographer']]){
+  await app.store.run('INSERT INTO users(id,email,name,role,password,status,created) VALUES(?,?,?,?,?,?,?)',
+   memberId,memberId+'@example.test','Notification fixture',role,hash,'approved',now);
+ }
+ const member=await login(uid+'@example.test'),other=await login(otherId+'@example.test');
+ const message={recipient:uid,subject:'Shoot reminder',message:'Call time updated.\nPlease check the new schedule.'};
+ const sentBefore=outgoing.length;
+ assert.equal((await call(inbox)).status,401);
+ assert.equal((await call(route,'POST',message,member)).status,403);
+ assert.equal((await call(route,'POST',{...message,subject:'  '},admin)).status,400);
+ assert.equal((await call(route,'POST',{...message,recipient:id()},admin)).status,404);
+ const sent=await call(route,'POST',message,admin);
+ assert.equal(sent.status,201);
+ assert.equal(outgoing.length,sentBefore);
+ const notificationId=sent.data.id;
+ const {messages}= (await call(inbox,'GET',undefined,member)).data;
+ assert.equal(messages[0].id,notificationId);
+ assert.equal(messages[0].subject,message.subject);
+ assert.equal(messages[0].message,message.message);
+ assert.equal(messages[0].read_at,null);
+ assert.equal((await call(unread,'GET',undefined,member)).data.unread,1);
+ assert.deepEqual((await call(inbox,'GET',undefined,other)).data.messages,[]);
+ assert.equal((await call(inbox+'/'+notificationId,'PATCH',{},other)).status,404);
+ assert.equal((await call(inbox+'/'+notificationId,'PATCH',{},member)).data.unread,0);
+ assert.equal((await call(inbox+'/'+notificationId,'PATCH',{},member)).data.unread,0);
+ const history=(await call(route,'GET',undefined,admin)).data;
+ assert.ok(history.recipients.some(row=>row.id===uid));
+ assert.ok(history.messages.find(row=>row.id===notificationId)?.read_at);
+ assert.equal((await call('/api/admin/members/'+uid,'DELETE',undefined,admin)).status,200);
+ assert.equal(await app.store.one('SELECT id FROM member_notifications WHERE id=?',notificationId),undefined);
+ assert.equal((await call('/api/admin/members/'+otherId,'DELETE',undefined,admin)).status,200);
+});
 test('admin website changes persist and logout invalidates its session',async()=>{const settings=(await call('/api/public')).data.settings;assert.equal((await call('/api/admin/settings','PATCH',{...settings,headline:'Updated test headline'},admin)).status,200);assert.equal((await call('/api/public')).data.settings.headline,'Updated test headline');assert.equal((await call('/api/logout','POST',{},admin)).status,200);assert.equal((await call('/api/admin/overview','GET',undefined,admin)).status,401);});

@@ -1,13 +1,36 @@
 let currentUser=null,accountPageVersion=0,adminData=null;
 async function api(url,method='GET',data){const response=await fetch(url,{method,credentials:'same-origin',headers:method==='GET'?{}:{'Content-Type':'application/json','X-SW-Request':'1'},...(data===undefined?{}:{body:JSON.stringify(data)})});const result=await response.json();if(!response.ok)throw Object.assign(new Error(result.error||'Request failed.'),{status:response.status});return result;}
 async function loadSession(){currentUser=(await api('/api/me')).user;}
+let notificationBadge={userId:null,count:0},notificationRequest=0;
+const canReadNotifications=user=>user&&user.role!=='admin'&&!user.requiresEmailVerification&&!user.mustChangePassword;
+function unreadBadge(user) {
+ const count=notificationBadge.userId===user.id?notificationBadge.count:0;
+ return `<span class="notification-count" data-unread-count ${count?'':'hidden'} aria-label="${count} unread notifications">${count>99?'99+':count}</span>`;
+}
+async function refreshNotificationBadge(){
+ const user=currentUser;
+ if(!canReadNotifications(user))return;
+ const request=++notificationRequest;
+ try{
+  const {unread}=await api('/api/notifications/unread');
+  if(currentUser?.id!==user.id||request!==notificationRequest)return;
+  notificationBadge={userId:user.id,count:unread};
+  for(const badge of $$('[data-unread-count]')){
+   badge.textContent=unread>99?'99+':unread;
+   badge.hidden=!unread;
+   badge.setAttribute('aria-label',unread+' unread notification'+(unread===1?'':'s'));
+  }
+ }catch{}
+}
 function accountMenu(user) {
  const links=user.requiresEmailVerification?[['#verify-email','Verify email']]:user.role==='admin'
-  ? [['#admin','Admin dashboard'],['#admin/security','My password']]
+  ? [['#admin','Admin dashboard'],['#admin/notifications','Notifications'],['#admin/security','My password']]
   : [['#dashboard','Dashboard'],['#dashboard/profile','My profile'],['#dashboard/requests','My shoot requests'],['#dashboard/payments','My payments']];
+ const showInbox=canReadNotifications(user);
  return `<details class="account-menu" data-account-menu>
-  <summary>${avatar(user)}<span>Account</span><span class="account-menu-caret" aria-hidden="true">⌄</span></summary>
+  <summary>${avatar(user)}<span>Account</span>${showInbox?unreadBadge(user):''}<span class="account-menu-caret" aria-hidden="true">⌄</span></summary>
   <nav class="account-menu-panel" aria-label="Account">
+   ${showInbox?`<a href="#dashboard/notifications" class="account-notification-link">Notifications${unreadBadge(user)}</a>`:''}
    ${links.map(([href,label])=>`<a href="${href}">${label}</a>`).join('')}
    <button type="button" data-logout>Sign out</button>
   </nav>
@@ -19,6 +42,8 @@ function updateAccountHeader() {
  if(contact)contact.href='mailto:'+siteSettings.contactEmail;
  const actions=$('#account-actions');
  if(actions)actions.innerHTML=currentUser?accountMenu(currentUser):'<a class="account-nav" href="#login">Sign in</a><a class="button small" href="#signup">Join us ↗</a>';
+ if(currentUser?.id!==notificationBadge.userId)notificationBadge={userId:null,count:0};
+ void refreshNotificationBadge();
 }
 const esc=v=>escapeHTML(v);
 const field=(label,name,value='',type='text',extra='')=>`<label>${label}<input name="${name}" type="${type}" value="${esc(value)}" ${extra}></label>`;
@@ -635,6 +660,32 @@ function adminPayments(data) {
   <dialog id="payment-action-dialog" class="payment-action-dialog" aria-labelledby="payment-action-title"></dialog>
  </section>`;
 }
+function notificationList(data,admin=false){
+ const pageLink=n=>`#${admin?'admin':'dashboard'}/notifications/${n}`;
+ return `<section class="work-panel"><h2>${admin?'Sent messages':'Notifications'}</h2>
+  ${data.messages.length?`<div class="notification-list">${data.messages.map(item=>`
+   <details class="notification-message" ${!admin&&!item.read_at?`data-unread-message="${esc(item.id)}"`:''}>
+    <summary><span class="notification-title"><strong>${esc(item.subject)}</strong>
+     <span class="notification-state">${admin?(item.read_at?'Read':'Unread'):item.read_at?'':'New'}</span></span>
+     <span class="notification-meta">${admin?esc(item.recipient):'Southwest Shoot'} · ${transactionTime(item.created)}</span>
+    </summary>
+    <div class="notification-body">${admin?`<p class="muted">To ${adminUserLink(item.recipient_id,item.role,item.recipient)}</p>`:''}<p>${esc(item.message)}</p></div>
+   </details>`).join('')}</div>`:`<p class="panel-intro">${admin?'Messages you send will appear here.':'No notifications yet.'}</p>`}
+  ${adminPagination('Notification pages',data.page,data.pages,pageLink)}
+ </section>`;
+}
+function adminNotifications(data,recipient){
+ return `<section class="work-panel"><h2>Send a direct message</h2>
+  ${data.recipients.length?`<form class="platform-form notification-compose" data-form="send-notification">
+   <label>Recipient<select name="recipient" required><option value="">Choose a member</option>
+    ${data.recipients.map(user=>`<option value="${esc(user.id)}" ${user.id===recipient?'selected':''}>${esc(user.name)} · ${esc(user.email)}</option>`).join('')}
+   </select></label>
+   ${field('Subject','subject','','text','required maxlength="120"')}
+   ${area('Message','message','','required maxlength="4000"')}
+   ${formMessage}<button class="button" type="submit">Send notification</button>
+  </form>`:'<p class="panel-intro">There are no active members to message yet.</p>'}
+ </section>${notificationList(data,true)}`;
+}
 function netCollected(payments, liveMode) {
  return payments.filter(payment => payment.live_mode === liveMode)
   .reduce((total, payment) => total + payment.amount_cents - payment.refunded_cents, 0);
@@ -645,13 +696,14 @@ const adminPageIntro={
  shoots:'Create and publish shoots, set prices and capacity, and manage past events.',
  requests:'See who is attending each shoot and review older manual requests. Paid reservations confirm automatically after Stripe verifies payment. Pending checkouts hold a spot until they expire or are cancelled.',
  payments:'Review event transactions, check Stripe status, and cancel or refund eligible payments.',
+ notifications:'Send private messages to individual members and see when they are read. Messages appear in the member’s account.',
  website:'Edit the community section, homepage slides, contact details, and partner carousel.',
  media:'Browse uploaded member photos, event flyers, and partner icons.',
  settings:'Set the website style, manage checkout fees and discount codes, control maintenance mode, and edit email templates.',
  activity:'Review recent changes to members, shoots, payments, and site settings.',
  security:'Change your admin password and manage verification for your email address.'
 };
-function workspaceShell(active,body,admin=false){const tabs=admin?[['overview','Overview'],['members','Members & approvals'],['shoots','Manage shoots'],['requests','Attendance requests'],['payments','Payments'],['website','Website content'],['media','Media'],['settings','Settings'],['activity','Activity log'],['security','My password']]:[['overview','Dashboard'],['profile','My profile'],['portfolio','Portfolio'],['requests','My shoot requests'],['payments','Payments'],['security','Account security']];return `<section class="workspace"><aside class="workspace-nav"><div class="workspace-person">${avatar(currentUser)}<strong>${esc(currentUser.name)}</strong><span>${roleLabel(currentUser.role)}</span>${badge(currentUser.status)}</div><nav aria-label="${admin?'Admin':'Member'} workspace">${tabs.map(([id,label])=>`<a href="#${admin?'admin/'+id:id==='overview'?'dashboard':'dashboard/'+id}" ${active===id?'aria-current="page"':''}>${label}<span>↗</span></a>`).join('')}</nav><button data-logout class="quiet-button">Sign out</button></aside><div class="workspace-main">${admin?`<p class="admin-page-intro">${adminPageIntro[active]}</p>`:''}${currentUser.status==='pending'?'<div class="notice">Your account is awaiting admin review. You can prepare your profile and portfolio while you wait.</div>':''}${body}</div></section>`;}
+function workspaceShell(active,body,admin=false){const tabs=admin?[['overview','Overview'],['members','Members & approvals'],['shoots','Manage shoots'],['requests','Attendance requests'],['payments','Payments'],['notifications','Notifications'],['website','Website content'],['media','Media'],['settings','Settings'],['activity','Activity log'],['security','My password']]:[['overview','Dashboard'],['profile','My profile'],['portfolio','Portfolio'],['requests','My shoot requests'],['payments','Payments'],['notifications','Notifications'],['security','Account security']];return `<section class="workspace"><aside class="workspace-nav"><div class="workspace-person">${avatar(currentUser)}<strong>${esc(currentUser.name)}</strong><span>${roleLabel(currentUser.role)}</span>${admin?'':badge(currentUser.status)}</div><nav aria-label="${admin?'Admin':'Member'} workspace">${tabs.map(([id,label])=>`<a href="#${admin?'admin/'+id:id==='overview'?'dashboard':'dashboard/'+id}" ${active===id?'aria-current="page"':''}>${label}<span>↗</span></a>`).join('')}</nav><button data-logout class="quiet-button">Sign out</button></aside><div class="workspace-main">${admin?`<p class="admin-page-intro">${adminPageIntro[active]}</p>`:''}${currentUser.status==='pending'?'<div class="notice">Your account is awaiting admin review. You can prepare your profile and portfolio while you wait.</div>':''}${body}</div></section>`;}
 const socialIcons={
  instagram:'<rect x="3" y="3" width="18" height="18" rx="5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor"/>',
  x:'<path fill="currentColor" d="M18.9 2H22l-6.8 7.8L23.2 22h-6.3l-4.9-7.5L5.4 22H2.2l7.3-8.5L1.8 2h6.5l4.5 6.9L18.9 2ZM17.8 20h1.7L7.4 3.9H5.6L17.8 20Z"/>',
@@ -808,6 +860,7 @@ function showMemberEditor(userId) {
    ${memberRoleCorrection(user)}
    <label class="account-status-label">Account status<select data-member-status="${esc(user.id)}">${memberStatusOptions(user.status)}</select></label>
    <div class="member-account-actions">
+    ${['approved','pending'].includes(user.status)&&!user.id.startsWith('model-qa-')?`<a class="quiet-button" href="#admin/notifications/to/${encodeURIComponent(user.id)}">Send message</a>`:''}
     <button class="quiet-button" type="button" data-reset-user="${esc(user.id)}">Create password reset link</button>
     <button class="quiet-button danger" type="button" data-delete-member="${esc(user.id)}">Delete member</button>
    </div>
@@ -1280,10 +1333,11 @@ async function renderAccountPage(hash){const version=++accountPageVersion;const 
  }
  if(view==='dashboard'){
   if(currentUser.role==='admin'){show(page('Your admin <em>workspace.</em>','WELCOME BACK',`<section class="section"><a class="button" href="#admin">Open admin workspace ↗</a></section>`));return;}
-  const active=['profile','portfolio','requests','payments','security'].includes(sub)?sub:'overview';
+  const active=['profile','portfolio','requests','payments','notifications','security'].includes(sub)?sub:'overview';
   let content;
   if(active==='profile')content=profileForm();
   else if(active==='portfolio')content=portfolioPanel();
+  else if(active==='notifications')content=notificationList(await api('/api/notifications?page='+encodeURIComponent(tabPage||'1')));
   else if(active==='security')content=passwordForm()+await verificationPanel()+changeEmailPanel()+deleteAccountPanel();
   else {
    const {requests}=await api('/api/my-requests');
@@ -1295,6 +1349,12 @@ async function renderAccountPage(hash){const version=++accountPageVersion;const 
  if(view==='admin'){
   if(currentUser.role!=='admin'){show(page('Admin access <em>only.</em>','WORKSPACE ACCESS',`<section class="section"><p>Your member account cannot manage the website.</p><a class="button" href="#dashboard">Open my workspace ↗</a></section>`));return;}
   if(sub==='security'){show(page('Behind the <em>scenes.</em>','SOUTHWEST SHOOT ADMIN',workspaceShell('security',passwordForm()+await verificationPanel()+changeEmailPanel(),true)));return;}
+  if(sub==='notifications'){
+   const recipient=tabPage==='to'?tabUser:'';
+   const data=await api('/api/admin/notifications?page='+encodeURIComponent(recipient?'1':tabPage||'1'));
+   show(page('Behind the <em>scenes.</em>','SOUTHWEST SHOOT ADMIN',workspaceShell(sub,adminNotifications(data,recipient),true)));
+   return;
+  }
   if(sub==='website'){
    const [{partners,columns},slides]=await Promise.all([api('/api/admin/partners'),api('/api/admin/slides')]);
    show(page('Behind the <em>scenes.</em>','SOUTHWEST SHOOT ADMIN',workspaceShell('website',adminCommunity(siteSettings,slides.images)+adminSlides(slides)+adminWebsite(siteSettings)+adminPartners(partners,columns),true)));
@@ -1406,6 +1466,16 @@ document.addEventListener('submit',e=>{const form=e.target;if(!form.matches('[da
    location.hash=workspace;
   }
   notify(kind==='signup'?'Account created. Your application is awaiting review.':'Welcome back.');
+ }
+ if(kind==='send-notification'){
+  await api('/api/admin/notifications','POST',data);
+  if(form.isConnected){
+   const hash=location.hash.slice(1);
+   if(/^admin\/notifications\/\d+$/.test(hash))location.hash='admin/notifications';
+   else await renderAccountPage(hash);
+   notify('Notification sent.');
+  }
+  return;
  }
  if(kind==='support'){
   await api('/api/support','POST',data);
@@ -1753,6 +1823,22 @@ document.addEventListener('click',e=>{
   accountAction(b,()=>bookShoot(b.dataset.apply));
  }
 });
+document.addEventListener('toggle',async e=>{
+ const details=e.target;
+ if(!details.open)return;
+ if(details.matches('[data-account-menu]'))void refreshNotificationBadge();
+ const id=details.dataset.unreadMessage;
+ if(!id||details.dataset.reading)return;
+ details.dataset.reading='true';
+ try{
+  await api('/api/notifications/'+encodeURIComponent(id),'PATCH',{});
+  delete details.dataset.unreadMessage;
+  $('.notification-state',details).textContent='';
+  void refreshNotificationBadge();
+ }catch(error){notify(error.message,'warning');}
+ finally{delete details.dataset.reading;}
+},true);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)void refreshNotificationBadge();});
 document.addEventListener('keydown',e=>{
  if(e.key!=='Escape')return;
  const menu=$('[data-account-menu]');

@@ -224,7 +224,7 @@
 .dashboard-panel p, .dashboard-panel .shoot-schedule { font-size: 14px; color: var(--muted); margin-bottom: 6px; }
 .dashboard-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
 @media (max-width: 420px) {
- .account-menu summary > span:not(.member-avatar):not(.account-menu-caret) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+ .account-menu summary > span:not(.member-avatar):not(.account-menu-caret):not(.notification-count) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
  .dashboard-heading { align-items: flex-start; flex-wrap: wrap; }
 }
 
@@ -365,3 +365,40 @@
 .community-library-image strong, .community-library-image small { padding-inline: 4px; }
 .community-library-image strong { font-size: .85rem; }
 .community-library-image small { color: var(--muted); font-size: .75rem; }
+
+.account-menu summary > .notification-count,
+.account-menu-panel .notification-count {
+ display: inline-grid;
+ place-items: center;
+ position: static;
+ width: auto;
+ min-width: 21px;
+ height: 21px;
+ padding: 0 5px;
+ border-radius: 999px;
+ background: var(--orange);
+ color: var(--text-on-accent);
+ clip-path: none;
+ font: 700 .72rem/1 var(--font-labels);
+}
+.account-menu .notification-count[hidden] { display: none; }
+.account-menu-panel .account-notification-link { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.notification-compose { max-width: 650px; }
+.notification-list { border-top: 1px solid var(--line); }
+.notification-message { border-bottom: 1px solid var(--line); }
+.notification-message summary {
+ cursor: pointer;
+ padding: 11px 0;
+ overflow-wrap: anywhere;
+}
+.notification-title { display: inline-flex; align-items: baseline; flex-wrap: wrap; gap: 9px; }
+.notification-state {
+ color: var(--orange);
+ font: 700 .7rem/1.25 var(--font-labels);
+ letter-spacing: .07em;
+ text-transform: uppercase;
+}
+.notification-meta { display: block; color: var(--muted); font-size: .82rem; margin-top: 3px; }
+.notification-body { padding: 2px 0 13px; }
+.notification-body p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.notification-body .muted { margin-bottom: 7px; font-size: .82rem; }

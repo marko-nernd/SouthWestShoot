@@ -512,7 +512,9 @@ $$('dialog').forEach(d=>{d.addEventListener('click',e=>{if(e.target===d){const r
 window.addEventListener('hashchange',()=>{render();window.scrollTo(0,0);main.focus({preventScroll:true});});
 document.addEventListener('visibilitychange',()=>{if(document.hidden)$$('video').forEach(v=>v.pause());});
 $('#year').textContent=new Date().getFullYear();
-window.addEventListener('DOMContentLoaded',async()=>{captureDiscountLink();try{await Promise.all([loadPublic(),loadSession()]);}catch{notify('Unable to connect. Try refreshing the page.','danger');}render();
+window.addEventListener('DOMContentLoaded',async()=>{
+ setInterval(()=>{if(!document.hidden)void refreshNotificationBadge();},45000);
+ captureDiscountLink();try{await Promise.all([loadPublic(),loadSession()]);}catch{notify('Unable to connect. Try refreshing the page.','danger');}render();
  if(new URLSearchParams(location.search).get('checkout')==='returned'){
   history.replaceState(null,'',location.pathname+location.hash);
   notify('Waiting for Stripe confirmation. Refresh shortly if your booking still shows as pending.','warning');

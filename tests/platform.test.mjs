@@ -768,6 +768,31 @@ test('destination shoots publish their travel details and reject unsafe map URLs
  assert.equal(partial.rideUrl,undefined);
  assert.equal(partial.idRequirement,'passport');
  assert.equal(partial.flightInfo,destinationTravel.flightInfo);
+ const setEndpoint='/api/admin/destination-travel';
+ assert.equal((await call(setEndpoint)).status,401);
+ assert.deepEqual((await call(setEndpoint+'?fromShoot='+id,'GET',undefined,admin)).data.draft,
+  {name:payload.title,travel:partial});
+ assert.equal((await call(setEndpoint,'POST',{name:'Empty set',travel:{}},admin)).status,400);
+ assert.equal((await call(setEndpoint,'POST',{name:'Bad link',travel:{rideUrl:'javascript:alert(1)'}},admin)).status,400);
+ const saved=await call(setEndpoint,'POST',{name:'Desert travel',travel:destinationTravel},admin);
+ assert.equal(saved.status,201);
+ const setId=saved.data.set.id;
+ assert.equal((await call(setEndpoint,'GET',undefined,admin)).data.sets[0].name,'Desert travel');
+ assert.equal((await call(eventEndpoint,'PATCH',{...payload,destinationTravelSetId:'unavailable'},admin)).status,400);
+ assert.equal((await call(eventEndpoint,'PATCH',{...payload,destinationTravelSetId:setId},admin)).status,200);
+ const second=await call(endpoint,'POST',{...payload,title:'Second destination',destinationTravelSetId:setId},admin);
+ assert.equal(second.status,201);
+ assert.deepEqual((await publicShoot()).destinationTravel,destinationTravel);
+ assert.equal((await publicShoot()).destinationTravelSetId,undefined);
+ const updated={...destinationTravel,hotelName:'New lodge',idRequirement:'photo-id'};
+ assert.equal((await call(setEndpoint+'/'+setId,'PATCH',{name:'Desert travel',travel:updated},admin)).status,200);
+ const published=(await call('/api/public')).data.events;
+ for(const shootId of [id,second.data.event.id]){
+  assert.deepEqual(published.find(event=>event.id===shootId).destinationTravel,updated);
+ }
+ assert.equal((await call(eventEndpoint,'PATCH',{...payload,destinationTravelSetId:''},admin)).status,200);
+ assert.equal((await publicShoot()).destinationTravel,undefined);
+ assert.equal((await call(eventEndpoint,'PATCH',{...payload,destinationTravelSetId:setId},admin)).status,200);
  assert.equal((await call(eventEndpoint,'PATCH',{...payload,category:'Outside',destinationTravel},admin)).status,200);
  assert.equal((await publicShoot()).destinationTravel,undefined);
 });

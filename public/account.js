@@ -759,6 +759,7 @@ function netCollected(payments, liveMode) {
 const adminPageIntro={
  overview:'See upcoming shoots, member approvals, and attendance requests that need attention.',
  members:'Review new applications and manage member profiles, account status, and email verification.',
+ 'destination-travel':'Save flight, hotel, ride, and check-in details as a set. Choose that set in any Destination shoot.',
  shoots:'Create and publish shoots, set prices and capacity, and manage past events.',
  requests:'See who is attending each shoot and review older manual requests. Paid reservations confirm automatically after Stripe verifies payment. Pending checkouts hold a spot until they expire or are cancelled.',
  payments:'Review event transactions, check Stripe status, and cancel or refund eligible payments.',
@@ -769,7 +770,7 @@ const adminPageIntro={
  activity:'Review recent changes to members, shoots, payments, and site settings.',
  security:'Change your admin password and manage verification for your email address.'
 };
-function workspaceShell(active,body,admin=false){const tabs=admin?[['overview','Overview'],['members','Members & approvals'],['shoots','Manage shoots'],['requests','Attendance requests'],['payments','Payments'],['notifications','Notifications'],['website','Website content'],['media','Media'],['settings','Settings'],['activity','Activity log'],['security','My password']]:[['overview','Dashboard'],['profile','My profile'],['portfolio','Portfolio'],['requests','My shoot requests'],['payments','Payments'],['notifications','Notifications'],['security','Account security']];return `<section class="workspace"><aside class="workspace-nav"><div class="workspace-person">${avatar(currentUser)}<strong>${esc(currentUser.name)}</strong><span>${roleLabel(currentUser.role)}</span>${admin?'':badge(currentUser.status)}</div><nav aria-label="${admin?'Admin':'Member'} workspace">${tabs.map(([id,label])=>`<a href="#${admin?'admin/'+id:id==='overview'?'dashboard':'dashboard/'+id}" ${active===id?'aria-current="page"':''}>${label}<span>↗</span></a>`).join('')}</nav><button data-logout class="quiet-button">Sign out</button></aside><div class="workspace-main">${admin?`<p class="admin-page-intro">${adminPageIntro[active]}</p>`:''}${currentUser.status==='pending'?'<div class="notice">Your account is awaiting admin review. You can prepare your profile and portfolio while you wait.</div>':''}${body}</div></section>`;}
+function workspaceShell(active,body,admin=false){const tabs=admin?[['overview','Overview'],['members','Members & approvals'],['shoots','Manage shoots'],['destination-travel','Destination travel'],['requests','Attendance requests'],['payments','Payments'],['notifications','Notifications'],['website','Website content'],['media','Media'],['settings','Settings'],['activity','Activity log'],['security','My password']]:[['overview','Dashboard'],['profile','My profile'],['portfolio','Portfolio'],['requests','My shoot requests'],['payments','Payments'],['notifications','Notifications'],['security','Account security']];return `<section class="workspace"><aside class="workspace-nav"><div class="workspace-person">${avatar(currentUser)}<strong>${esc(currentUser.name)}</strong><span>${roleLabel(currentUser.role)}</span>${admin?'':badge(currentUser.status)}</div><nav aria-label="${admin?'Admin':'Member'} workspace">${tabs.map(([id,label])=>`<a href="#${admin?'admin/'+id:id==='overview'?'dashboard':'dashboard/'+id}" ${active===id?'aria-current="page"':''}>${label}<span>↗</span></a>`).join('')}</nav><button data-logout class="quiet-button">Sign out</button></aside><div class="workspace-main">${admin?`<p class="admin-page-intro">${adminPageIntro[active]}</p>`:''}${currentUser.status==='pending'?'<div class="notice">Your account is awaiting admin review. You can prepare your profile and portfolio while you wait.</div>':''}${body}</div></section>`;}
 const socialIcons={
  instagram:'<rect x="3" y="3" width="18" height="18" rx="5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor"/>',
  x:'<path fill="currentColor" d="M18.9 2H22l-6.8 7.8L23.2 22h-6.3l-4.9-7.5L5.4 22H2.2l7.3-8.5L1.8 2h6.5l4.5 6.9L18.9 2ZM17.8 20h1.7L7.4 3.9H5.6L17.8 20Z"/>',
@@ -1008,14 +1009,10 @@ function scheduleEditor(event) {
 }
 const sortedShoots = events => [...events].sort((a,b)=>
  (Date.parse(b.startsAt||`${b.year||'1900'}-01-01`)||0)-(Date.parse(a.startsAt||`${a.year||'1900'}-01-01`)||0));
-function destinationTravelEditor(event) {
- const travel=event.destinationTravel??{},active=event.category==='Destination';
+function destinationTravelFields(travel) {
  const url=(label,name)=>field(label,name,travel[name],'url','maxlength="1000" placeholder="https://…"');
  const notes=(label,name,placeholder)=>area(label,name,travel[name],`maxlength="1200" placeholder="${placeholder}"`);
- return `<fieldset class="destination-travel-editor" data-destination-travel ${active?'':'hidden disabled'}>
-  <legend>Destination travel</legend>
-  <p class="help-copy">Fill in the sections that apply. These details appear on the shoot page. Include general instructions and booking links.</p>
-  <fieldset class="destination-travel-group"><legend>Flights</legend>
+ return `<fieldset class="destination-travel-group"><legend>Flights</legend>
    <div class="form-grid">
     ${field('Recommended airport','airport',travel.airport,'text','maxlength="160" placeholder="Airport name or code"')}
     ${url('Flight information link','flightUrl')}
@@ -1040,10 +1037,39 @@ function destinationTravelEditor(event) {
    </select></label>
    ${notes('ID notes','idNotes','Documents guests should bring')}
    ${notes('Arrival and check-in','arrival','Where to check in and what time to arrive')}
-  </fieldset>
+  </fieldset>`;
+}
+function adminDestinationTravel({sets,editor,fromShoot}) {
+ const editing=editor?.id;
+ const list=sets.map(set=>`<tr><td><strong>${esc(set.name)}</strong></td><td>${esc(set.travel.airport||'—')}</td><td>${esc(set.travel.hotelName||'—')}</td>
+  <td><a class="quiet-button" href="#admin/destination-travel/edit/${encodeURIComponent(set.id)}">Edit<span class="sr-only"> ${esc(set.name)}</span></a></td></tr>`).join('');
+ return `<div class="panel-heading"><h2>Destination travel</h2><a class="button small" href="#admin/destination-travel/new">+ New travel set</a></div>
+ ${editor?`<section class="work-panel"><h2>${editing?'Edit travel set':'New travel set'}</h2>
+  <form class="platform-form" data-form="destination-travel-set" data-id="${esc(editing||'')}">
+   ${field('Travel set name','setName',editor.name,'text','required maxlength="120" placeholder="e.g. Sedona weekend"')}
+   <p class="help-copy">The set name appears in Admin. The details below appear on every published shoot using the set. ${fromShoot?'After saving, select this set in the shoot editor.':''}</p>
+   ${destinationTravelFields(editor.travel??{})}${formMessage}
+   <div class="form-actions"><button type="submit" class="button">Save travel set</button><a class="quiet-button" href="#admin/destination-travel">Cancel</a></div>
+  </form></section>`:''}
+ ${list?ledgerTable('Saved travel sets',['Set name','Airport','Hotel','Actions'],list):'<p>No destination travel sets yet.</p>'}`;
+}
+function destinationTravelEditor(event,sets=[]) {
+ const active=event.category==='Destination',legacy=!!event.destinationTravel&&!event.destinationTravelSetId;
+ return `<fieldset class="destination-travel-editor" data-destination-travel ${active?'':'hidden disabled'}>
+  <legend>Destination travel</legend>
+  <label>Travel set<select name="destinationTravelSetId">
+   <option value="">No travel set</option>
+   ${legacy?'<option value="existing" selected>Keep existing shoot travel details</option>':''}
+   ${sets.map(set=>`<option value="${esc(set.id)}" ${event.destinationTravelSetId===set.id?'selected':''}>${esc(set.name)}</option>`).join('')}
+  </select></label>
+  <p class="help-copy">Changes to the selected set appear on every shoot using it.</p>
+  <div class="form-actions">
+   <a class="quiet-button" href="#admin/destination-travel">Manage travel sets ↗</a>
+   ${legacy?`<a class="quiet-button" href="#admin/destination-travel/from/${encodeURIComponent(event.id)}">Copy existing details to a new set ↗</a>`:''}
+  </div>
  </fieldset>`;
 }
-function eventEditor(e={}){const categories=new Set(['Studio','House','Outside','Destination','Seasonal','Editorial','Lifestyle',e.category].filter(Boolean));const images=[['/assets/flyer-turkey.jpg','Turkey Thong original flyer'],['/assets/flyer-spring.jpg','Spring original flyer'],['/assets/flyer-frosty.jpg','Frosty original flyer'],['/assets/hero.jpg','South Mountain'],['/assets/pool.jpg','Poolside'],['/assets/studio.jpg','Studio']];if(e.image?.startsWith('/media/'))images.push([e.image,'Uploaded event flyer']);return `<section class="work-panel"><h2>${e.id?'Edit shoot.':'Create a shoot.'}</h2><form data-form="event" data-id="${esc(e.id||'')}" class="platform-form"><div class="form-grid">${field('Shoot title','title',e.title,'text','required maxlength="160"')}<label>Category<select name="category">${[...categories].map(s=>`<option ${s===e.category?'selected':''}>${esc(s)}</option>`).join('')}</select></label><div class="shoot-location">${field('Location','location',e.location,'text','maxlength="200"')}</div>${shootRoleFields(e,'model')}${shootRoleFields(e,'photographer')}<p class="capacity-total">Total capacity <output data-capacity-total>${e.capacity??20}</output></p><label>Publication status<select name="status">${['draft','published','archived'].map(s=>`<option value="${s}" ${s===(e.status||'draft')?'selected':''}>${s==='draft'?'Draft — private':s==='published'?'Published — requests open':'Archived — past event'}</option>`).join('')}</select></label>${field('Archive year (for past events)','year',e.year||new Date().getFullYear(),'number','min="2000" max="2100"')}<label>Flyer / cover image<select name="image" id="event-image">${images.map(([url,label])=>`<option value="${url}" ${url===(e.image||'/assets/hero.jpg')?'selected':''}>${label}</option>`).join('')}</select></label></div>${scheduleEditor(e)}${destinationTravelEditor(e)}<label class="upload-label">Upload a new flyer<input type="file" accept="image/jpeg,image/png,image/webp" data-upload="event"></label><p class="form-message" id="event-upload-status" role="status"></p>${area('Description / shoot brief','description',e.description,'maxlength="5000"')}${e.id&&e.modelSpots===undefined?`<p class="help-copy">This shoot currently has ${e.capacity} shared spots. Enter both limits to split capacity by role.</p>`:''}<p class="help-copy">Publishing requires a future date and location. Set either price to zero for free admission for that role. Approved members can pay from their workspace.</p>${formMessage}<div class="form-actions"><button class="button" type="submit">${e.id?'Save changes':'Create shoot'} ↗</button><button type="button" class="quiet-button" data-cancel-event>Cancel</button></div></form></section>`;}
+function eventEditor(e={},sets=[]){const categories=new Set(['Studio','House','Outside','Destination','Seasonal','Editorial','Lifestyle',e.category].filter(Boolean));const images=[['/assets/flyer-turkey.jpg','Turkey Thong original flyer'],['/assets/flyer-spring.jpg','Spring original flyer'],['/assets/flyer-frosty.jpg','Frosty original flyer'],['/assets/hero.jpg','South Mountain'],['/assets/pool.jpg','Poolside'],['/assets/studio.jpg','Studio']];if(e.image?.startsWith('/media/'))images.push([e.image,'Uploaded event flyer']);return `<section class="work-panel"><h2>${e.id?'Edit shoot.':'Create a shoot.'}</h2><form data-form="event" data-id="${esc(e.id||'')}" class="platform-form"><div class="form-grid">${field('Shoot title','title',e.title,'text','required maxlength="160"')}<label>Category<select name="category">${[...categories].map(s=>`<option ${s===e.category?'selected':''}>${esc(s)}</option>`).join('')}</select></label><div class="shoot-location">${field('Location','location',e.location,'text','maxlength="200"')}</div>${shootRoleFields(e,'model')}${shootRoleFields(e,'photographer')}<p class="capacity-total">Total capacity <output data-capacity-total>${e.capacity??20}</output></p><label>Publication status<select name="status">${['draft','published','archived'].map(s=>`<option value="${s}" ${s===(e.status||'draft')?'selected':''}>${s==='draft'?'Draft — private':s==='published'?'Published — requests open':'Archived — past event'}</option>`).join('')}</select></label>${field('Archive year (for past events)','year',e.year||new Date().getFullYear(),'number','min="2000" max="2100"')}<label>Flyer / cover image<select name="image" id="event-image">${images.map(([url,label])=>`<option value="${url}" ${url===(e.image||'/assets/hero.jpg')?'selected':''}>${label}</option>`).join('')}</select></label></div>${scheduleEditor(e)}${destinationTravelEditor(e,sets)}<label class="upload-label">Upload a new flyer<input type="file" accept="image/jpeg,image/png,image/webp" data-upload="event"></label><p class="form-message" id="event-upload-status" role="status"></p>${area('Description / shoot brief','description',e.description,'maxlength="5000"')}${e.id&&e.modelSpots===undefined?`<p class="help-copy">This shoot currently has ${e.capacity} shared spots. Enter both limits to split capacity by role.</p>`:''}<p class="help-copy">Publishing requires a future date and location. Set either price to zero for free admission for that role. Approved members can pay from their workspace.</p>${formMessage}<div class="form-actions"><button class="button" type="submit">${e.id?'Save changes':'Create shoot'} ↗</button><button type="button" class="quiet-button" data-cancel-event>Cancel</button></div></form></section>`;}
 function adminShootDate(event) {
  const calendarDate=value=>new Date(/^\d{4}-\d{2}-\d{2}$/.test(value)?value+'T12:00:00-07:00':value);
  const start=calendarDate(event.startsAt),end=calendarDate(event.endsAt);
@@ -1499,6 +1525,13 @@ async function renderAccountPage(hash){const version=++accountPageVersion;const 
    show(page('Behind the <em>scenes.</em>','SOUTHWEST SHOOT ADMIN',workspaceShell(sub,adminNotifications(data,recipient),true)));
    return;
   }
+  if(sub==='destination-travel'){
+   const fromShoot=tabPage==='from'&&tabUser;
+   const {sets,draft}=await api('/api/admin/destination-travel'+(fromShoot?'?fromShoot='+encodeURIComponent(fromShoot):''));
+   const editor=tabPage==='edit'?sets.find(set=>set.id===tabUser):tabPage==='new'?{}:fromShoot?(draft??{}):null;
+   show(page('Behind the <em>scenes.</em>','SOUTHWEST SHOOT ADMIN',workspaceShell(sub,adminDestinationTravel({sets,editor,fromShoot}),true)));
+   return;
+  }
   if(sub==='website'){
    const [{partners,columns},slides]=await Promise.all([api('/api/admin/partners'),api('/api/admin/slides')]);
    show(page('Behind the <em>scenes.</em>','SOUTHWEST SHOOT ADMIN',workspaceShell('website',adminCommunity(siteSettings,slides.images)+adminSlides(slides)+adminWebsite(siteSettings)+adminPartners(partners,columns),true)));
@@ -1538,7 +1571,10 @@ async function renderAccountPage(hash){const version=++accountPageVersion;const 
    show(page('Behind the <em>scenes.</em>','SOUTHWEST SHOOT ADMIN',workspaceShell('payments',adminPayments(data),true)));
    return;
   }
-  const d=await api('/api/admin/overview');adminData=d;const active=['overview','shoots','requests'].includes(sub)?sub:'overview';const content={overview:()=>adminOverview(d),shoots:()=>adminShoots(d),requests:()=>adminRequests(d)}[active]();show(page('Behind the <em>scenes.</em>','SOUTHWEST SHOOT ADMIN',workspaceShell(active,content,true)));return;
+  const [d,travel]=await Promise.all([
+   api('/api/admin/overview'),sub==='shoots'?api('/api/admin/destination-travel'):null
+  ]);
+  adminData={...d,travelSets:travel?.sets??[]};const active=['overview','shoots','requests'].includes(sub)?sub:'overview';const content={overview:()=>adminOverview(d),shoots:()=>adminShoots(d),requests:()=>adminRequests(d)}[active]();show(page('Behind the <em>scenes.</em>','SOUTHWEST SHOOT ADMIN',workspaceShell(active,content,true)));return;
  }
  }catch(e){show(page('Let’s try <em>that again.</em>','SOUTHWEST SHOOT',`<section class="section"><p class="error-copy">${esc(e.message)}</p><a href="#login" class="button">Sign in ↗</a></section>`));}}
 function profilePayload() {
@@ -1772,18 +1808,24 @@ document.addEventListener('submit',e=>{const form=e.target;if(!form.matches('[da
   }finally{layout.disabled=false;}
  }
  if(kind==='settings'){await api('/api/admin/settings','PATCH',data);await loadPublic();notify('Website content saved.');$('.form-message',form).textContent='Your changes are saved.';}
+ if(kind==='destination-travel-set'){
+  const {setName,...travel}=data;
+  const setId=form.dataset.id;
+  await api('/api/admin/destination-travel'+(setId?'/'+encodeURIComponent(setId):''),setId?'PATCH':'POST',{name:setName,travel});
+  if(form.isConnected)location.hash='admin/destination-travel';
+  await loadPublic().catch(()=>{});
+  notify('Travel set saved.');
+  return;
+ }
  if(kind==='event'){
-  const travelFields=$$('input[name],select[name],textarea[name]',$('[data-destination-travel]',form));
-  const destinationTravel=data.category==='Destination'?Object.fromEntries(travelFields.map(control=>[control.name,data[control.name]])):undefined;
-  for(const control of travelFields)delete data[control.name];
-  const {modelSpots,photographerSpots,shootDate,startTime,endTime,...fields}=data;
+  const {modelSpots,photographerSpots,shootDate,startTime,endTime,destinationTravelSetId,...fields}=data;
   const days=$$('[data-shoot-day]',form).map(row=>({date:$('[name=shootDate]',row).value,startTime:$('[name=startTime]',row).value,endTime:$('[name=endTime]',row).value})).filter(day=>day.date||day.startTime||day.endTime);
   const previous=adminData?.events.find(event=>event.id===form.dataset.id);
   const legacy=previous&&$('[data-legacy-day]',form)&&legacyScheduleDay(previous);
   const keepLegacy=legacy&&days.length===1&&days[0].date===legacy.date&&days[0].startTime===legacy.startTime&&!days[0].endTime;
   if((modelSpots==='')!==(photographerSpots===''))throw new Error('Enter both limits to split spots by role.');
   const spots=modelSpots===''?{}:{modelSpots:Number(modelSpots),photographerSpots:Number(photographerSpots)};
-  const payload={...fields,...spots,destinationTravel,photographerPriceCents:Math.round(Number(data.photographerPrice)*100),modelPriceCents:Math.round(Number(data.modelPrice)*100),...(keepLegacy?{}:{schedule:days})};await api('/api/admin/events'+(form.dataset.id?'/'+form.dataset.id:''),form.dataset.id?'PATCH':'POST',payload);await loadPublic();await renderAccountPage(location.hash.slice(1));notify('Shoot saved.');}
+  const payload={...fields,...spots,destinationTravelSetId:destinationTravelSetId==='existing'?undefined:destinationTravelSetId,photographerPriceCents:Math.round(Number(data.photographerPrice)*100),modelPriceCents:Math.round(Number(data.modelPrice)*100),...(keepLegacy?{}:{schedule:days})};await api('/api/admin/events'+(form.dataset.id?'/'+form.dataset.id:''),form.dataset.id?'PATCH':'POST',payload);await loadPublic();await renderAccountPage(location.hash.slice(1));notify('Shoot saved.');}
  });});
 async function accountAction(button,fn){if(button.disabled)return;button.disabled=true;try{await fn();}catch(e){notify(e.message,'danger');}finally{button.disabled=false;}}
 document.addEventListener('click',e=>{
@@ -1990,7 +2032,7 @@ document.addEventListener('click',e=>{
    notify('Attendance cancelled.');
   });
  }
- if(b.matches('[data-new-event],[data-edit-event]')){const e=b.dataset.editEvent?adminData.events.find(e=>e.id===b.dataset.editEvent):{};$('#event-editor').innerHTML=eventEditor(e);$('#event-editor').scrollIntoView({behavior:'smooth',block:'start'});$('[name=title]',$('#event-editor')).focus({preventScroll:true});}
+ if(b.matches('[data-new-event],[data-edit-event]')){const e=b.dataset.editEvent?adminData.events.find(e=>e.id===b.dataset.editEvent):{};$('#event-editor').innerHTML=eventEditor(e,adminData.travelSets);$('#event-editor').scrollIntoView({behavior:'smooth',block:'start'});$('[name=title]',$('#event-editor')).focus({preventScroll:true});}
  if(b.matches('[data-cancel-event]'))$('#event-editor').innerHTML='';
  if(b.matches('[data-add-shoot-day]')){
   const rows=$('[data-shoot-days]',b.closest('form'));

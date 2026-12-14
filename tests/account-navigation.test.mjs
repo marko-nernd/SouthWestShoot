@@ -298,21 +298,25 @@ test('admin member and attendance information stays in a compact table row',()=>
 });
 
 
-test('the shoot editor only enables travel fields for destinations',()=>{
+test('only destination shoots can choose a reusable travel set',()=>{
  const source=readFileSync(new URL('../public/account.js',import.meta.url),'utf8');
- const {destinationTravelEditor}=runInNewContext(source+'\n({destinationTravelEditor})',{
+ const {destinationTravelEditor,destinationTravelFields}=runInNewContext(source+'\n({destinationTravelEditor,destinationTravelFields})',{
   document:{addEventListener(){}},escapeHTML:value=>String(value??''),destinationIdLabels:{passport:'Passport'}
  });
  assert.match(destinationTravelEditor({category:'Studio'}),/data-destination-travel hidden disabled/);
- const destination=destinationTravelEditor({category:'Destination',destinationTravel:{meetingPoint:'Visitor center'}});
+ const sets=[{id:'tucson',name:'Tucson weekend'}];
+ const destination=destinationTravelEditor({category:'Destination',destinationTravelSetId:'tucson'},sets);
  assert.doesNotMatch(destination,/hidden disabled/);
- assert.match(destination,/name="meetingPoint" type="text" value="Visitor center"/);
- assert.match(destination,/name="mapUrl"/);
- assert.match(destination,/name="transportation"/);
- assert.match(destination,/name="flightInfo"/);
- assert.match(destination,/name="hotelUrl"/);
- assert.match(destination,/name="rideUrl"/);
- assert.match(destination,/name="idRequirement"/);
+ assert.match(destination,/name="destinationTravelSetId"/);
+ assert.match(destination,/<option value="tucson" selected>Tucson weekend<\/option>/);
+ assert.doesNotMatch(destination,/name="flightInfo"/);
+ const legacy=destinationTravelEditor({id:'old-shoot',category:'Destination',destinationTravel:{meetingPoint:'Visitor center'}},sets);
+ assert.match(legacy,/value="existing" selected/);
+ assert.match(legacy,/#admin\/destination-travel\/from\/old-shoot/);
+ const fields=destinationTravelFields({meetingPoint:'Visitor center',idRequirement:'passport'});
+ for(const name of ['mapUrl','transportation','flightInfo','hotelUrl','rideUrl','idRequirement'])assert.match(fields,new RegExp('name="'+name+'"'));
+ assert.match(fields,/name="meetingPoint" type="text" value="Visitor center"/);
+ assert.match(fields,/value="passport" selected/);
 });
 
 

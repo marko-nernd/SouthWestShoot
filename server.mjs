@@ -1,9 +1,11 @@
 import http from 'node:http';
+import {readFile} from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import express from 'express';
 import { connectStore } from './lib/store.mjs';
 import { createApi } from './lib/api.mjs';
+import {escapeHtml} from './lib/branding.mjs';
 
 const publicDirectory = fileURLToPath(new URL('./public/', import.meta.url));
 const workspaceRoutes = new Map(Object.entries({
@@ -18,6 +20,7 @@ export async function createApp(options = {}) {
  app.disable('x-powered-by');
  const store = await connectStore(options.dataDir);
  const api = createApi(store, options);
+ const shell=await readFile(path.join(publicDirectory,'index.html'),'utf8');
  app.use((req, res, next) => {
   res.set({
    'X-Content-Type-Options':'nosniff',
@@ -43,10 +46,17 @@ export async function createApp(options = {}) {
    res.redirect(302,'/#dashboard/payments');
    return;
   }
-  if (/^\/shoots\/[A-Za-z0-9_-]{1,100}\/?$/.test(url.pathname)||
+  if(url.pathname==='/favicon.ico'){
+   const {siteFavicon}=await api.websiteSettings();
+   res.set('Cache-Control','no-cache').redirect(302,siteFavicon);
+   return;
+  }
+  if (['/','/index.html'].includes(url.pathname)||/^\/shoots\/[A-Za-z0-9_-]{1,100}\/?$/.test(url.pathname)||
       /^\/(model|photographer)\/[A-Za-z0-9%_-]{1,1440}\/?$/.test(url.pathname)) {
-   res.set('Cache-Control','no-cache');
-   res.sendFile('index.html',{root:publicDirectory});
+   const {branding,siteFavicon,siteLogo}=await api.websiteSettings();
+   const values={siteTitle:branding.title,siteFavicon,siteLogo};
+   const html=shell.replace(/\{\{(siteTitle|siteFavicon|siteLogo)\}\}/g,(_,key)=>escapeHtml(values[key]));
+   res.set('Cache-Control','no-cache').type('html').send(html);
    return;
   }
   const workspace = workspaceRoutes.get(url.pathname.replace(/^\//, '').replace(/\/$/, ''));
@@ -97,5 +107,5 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
  const {server} = await createApp();
  const port = Number(process.env.PORT || 3000);
  const host = process.env.HOST || (production ? '0.0.0.0' : '127.0.0.1');
- server.listen(port, host, () => console.log(`Southwest Shoot is listening on port ${port}`));
+ server.listen(port, host, () => console.log(`Site server is listening on port ${port}`));
 }

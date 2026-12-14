@@ -66,6 +66,8 @@ const siteFontFamilies={
  'System UI':'system-ui, sans-serif','Courier New':'"Courier New", monospace',Verdana:'Verdana, sans-serif'
 };
 function siteTitle(){return siteSettings.branding?.title??'Southwest Shoot';}
+function brandText(value){return String(value??'').replace(/\bSouthwest Shoot\b/gi,()=>siteTitle());}
+const brandHtml=value=>escapeHTML(brandText(value));
 function readableText(hex) {
  const channels=hex.slice(1).match(/../g).map(value=>parseInt(value,16)/255);
  const luminance=channels.reduce((total,value,index)=>total+[0.2126,0.7152,0.0722][index]*
@@ -86,7 +88,10 @@ function applySiteAppearance() {
  if(!branding)return;
  applyBrandingTokens(document.documentElement.style,branding);
  $('meta[name="theme-color"]')?.setAttribute('content',branding.colors.background);
- const title=siteTitle(),brand=$('.brand'),footer=$('.footer-brand'),copyright=$('[data-site-title]');
+ const title=siteTitle(),brand=$('.brand'),footer=$('.footer-brand');
+ const favicon=$('link[rel="icon"]'),faviconUrl=siteSettings.siteFavicon||'/assets/favicon.svg';
+ favicon?.setAttribute('href',faviconUrl);
+ $('meta[name="description"]')?.setAttribute('content',title+' brings models and photographers together. Explore shoots, watch films, and connect with the Arizona creative community.');
  brand?.setAttribute('aria-label',title+' home');
  const logo=$('.brand img'),logoUrl=siteSettings.siteLogo||defaultSiteLogo;
  if(logo){
@@ -99,7 +104,7 @@ function applySiteAppearance() {
   const words=title.split(/\s+/),last=words.pop();
   footer.innerHTML=escapeHTML(words.join(' '))+(words.length?' ':'')+`<span>${escapeHTML(last)}</span>`;
  }else if(footer)footer.innerHTML='SOUTHWEST <span>SHOOT.</span>';
- if(copyright)copyright.textContent=title;
+ $$('[data-site-title]').forEach(element=>element.textContent=title);
 }
 async function loadPublic(){const data=await api('/api/public');events=data.events;priceRole=data.priceRole;sitePaymentsEnabled=data.paymentsEnabled;sitePaymentsTestMode=data.paymentsTestMode;shootServiceFee=data.serviceFeeCents;shootProcessingRate=data.processingFeeRate;sitePartners=data.partners??[];partnerColumns=data.partnerColumns;siteMaintenance=data.maintenance===true;updateMaintenanceNotice();siteSettings=data.settings;siteSlides=data.slides;applySiteAppearance();}
 function updateMaintenanceNotice() {
@@ -180,7 +185,7 @@ const shootUrl=id=>'/shoots/'+encodeURIComponent(id);
 function card(event) {
  const past=!isOpen(event),url=shootUrl(event.id);
  const inHome=route==='home',dateOnFlyer=inHome||route==='shoots';
- const title=escapeHTML(event.title),location=escapeHTML(event.location||'Southwest Shoot'),type=escapeHTML(event.category);
+ const title=brandHtml(event.title),location=(event.location?brandHtml(event.location):escapeHTML(siteTitle())),type=escapeHTML(event.category);
  const isSaved=saved.has(event.id);
  return `<article class="event-card">
   <div class="event-image">
@@ -212,9 +217,9 @@ function communityBlock(settings,editing=false){
    ${editing?'<button type="button" class="community-change-image" data-select-community-file>Replace image</button>':''}
   </div>
   <div class="community-copy">
-   <p class="eyebrow"><span class="dot"></span> THIS IS SOUTHWEST SHOOT</p>
-   <h2><span data-preview-community="communityTitle">${escapeHTML(settings.communityTitle)}</span><br><em data-preview-community="communityAccent">${escapeHTML(settings.communityAccent)}</em></h2>
-   <p data-preview-community="communityCopy">${escapeHTML(settings.communityCopy)}</p>
+   <p class="eyebrow"><span class="dot"></span> THIS IS ${escapeHTML(siteTitle())}</p>
+   <h2><span data-preview-community="communityTitle">${brandHtml(settings.communityTitle)}</span><br><em data-preview-community="communityAccent">${brandHtml(settings.communityAccent)}</em></h2>
+   <p data-preview-community="communityCopy">${brandHtml(settings.communityCopy)}</p>
    <p>Come to create content, learn more about photography, or connect with people who share your passion. From studio sets to desert light, it starts with showing up.</p>
    ${editing?`<span class="text-button">Find your people ${arrow}</span>`:`<a class="text-button" href="#members">Find your people ${arrow}</a>`}
   </div>
@@ -222,7 +227,7 @@ function communityBlock(settings,editing=false){
 }
 function community(){return `<section class="section">${communityBlock(siteSettings)}${partners()}</section>`;}
 function heroTitle(slide) {
- return escapeHTML(slide.headline)+(slide.accent?`<br><em>${escapeHTML(slide.accent)}</em>`:'');
+ return brandHtml(slide.headline)+(slide.accent?`<br><em>${brandHtml(slide.accent)}</em>`:'');
 }
 function heroMedia(slide) {
  if(!slide?.image)return '';
@@ -234,14 +239,14 @@ function heroMedia(slide) {
 function home(){
  const slides=siteSlides??[];
  const slide=slides[0]??siteSettings;
- return `<section class="hero" aria-label="Southwest Shoot highlights">
+ return `<section class="hero" aria-label="${escapeHTML(siteTitle())} highlights">
  <div data-hero-media>${heroMedia(slide)}</div><div class="hero-shade"></div>
- <div class="hero-copy"><p class="eyebrow" id="hero-kicker" ${slide.eyebrow?'':'hidden'}><span class="dot"></span><span id="hero-eyebrow">${escapeHTML(slide.eyebrow)}</span></p>
- <h1 id="hero-title">${heroTitle(slide)}</h1><p>${escapeHTML(siteSettings.intro)}</p>
+ <div class="hero-copy"><p class="eyebrow" id="hero-kicker" ${slide.eyebrow?'':'hidden'}><span class="dot"></span><span id="hero-eyebrow">${brandHtml(slide.eyebrow)}</span></p>
+ <h1 id="hero-title">${heroTitle(slide)}</h1><p>${brandHtml(siteSettings.intro)}</p>
  <div class="hero-buttons"><a class="button" href="#shoots">Explore the shoots ${arrow}</a><button class="text-button" data-hero-film ${slide.video?'':'hidden'}><span aria-hidden="true">▷</span> Watch the film</button></div></div>
  <span class="hero-side">MODELS + PHOTOGRAPHERS + COMMUNITY</span>
- <div class="hero-bottom"><span class="hero-caption" id="hero-caption">${escapeHTML(slide.caption)}</span>
-  <div class="hero-controls">${slides.length>1?slides.map((item,index)=>`<button class="slide-dot ${index===0?'active':''}" data-slide="${index}" aria-label="Show ${escapeHTML(item.headline)}" aria-pressed="${index===0}">${String(index+1).padStart(2,'0')}</button>`).join(''):''}
+ <div class="hero-bottom"><span class="hero-caption" id="hero-caption">${brandHtml(slide.caption)}</span>
+  <div class="hero-controls">${slides.length>1?slides.map((item,index)=>`<button class="slide-dot ${index===0?'active':''}" data-slide="${index}" aria-label="Show ${brandHtml(item.headline)}" aria-pressed="${index===0}">${String(index+1).padStart(2,'0')}</button>`).join(''):''}
    <button id="video-toggle" ${slide.video?'':'hidden'} aria-label="Play background video">▶</button></div>
  </div></section><div class="ticker"><span>MADE IN THE SOUTHWEST</span><b aria-hidden="true">✳</b><span>BUILT FOR THE CREATIVE COMMUNITY</span><b aria-hidden="true">✳</b><span>MAKE YOUR NEXT CONNECTION</span></div><section class="section light"><div class="section-head"><div><p class="eyebrow">GOOD LIGHT. GOOD COMPANY.</p><h2>Every shoot has a story.</h2></div><p>A look back at the shoots that brought us together. Find your inspiration for the next one.</p></div><div class="event-grid">${[...events].sort((a,b)=>Number(isOpen(b))-Number(isOpen(a))).slice(0,3).map(card).join('')}</div></section>${community()}${cta()}`;}
 const archivePageSize=6;
@@ -312,7 +317,7 @@ if(route==='shoot'&&shoot){
 }
 if(['shoots','saved'].includes(route)){$('#event-search').value=search;renderEvents();}}
 $$('[data-route]').forEach(a=>{if(a.dataset.route===(route==='shoot'?'shoots':route))a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');});
-$('#mobile-nav').hidden=true;$('.menu-toggle').setAttribute('aria-expanded','false');updateCount();document.title=`${{home:'Create something out here.',shoot:shoot?.title||'Shoot unavailable',shoots:'The shoots',about:'Our community',saved:'Saved shoots',members:'Meet the creatives',member:'Creative profile',login:'Sign in',signup:'Join the community',dashboard:'My workspace',admin:'Admin workspace',reset:'Reset password','forgot-password':'Forgot password','verify-email':'Verify email',invoice:'Shoot request',checkout:'Checkout',support:'Support'}[route]} — ${siteTitle()}`;
+$('#mobile-nav').hidden=true;$('.menu-toggle').setAttribute('aria-expanded','false');updateCount();document.title=`${{home:'Create something out here.',shoot:brandText(shoot?.title)||'Shoot unavailable',shoots:'The shoots',about:'Our community',saved:'Saved shoots',members:'Meet the creatives',member:'Creative profile',login:'Sign in',signup:'Join the community',dashboard:'My workspace',admin:'Admin workspace',reset:'Reset password','forgot-password':'Forgot password','verify-email':'Verify email',invoice:'Shoot request',checkout:'Checkout',support:'Support'}[route]} — ${siteTitle()}`;
 startPartnerCarousel();
 startHeroCarousel();
 if(route==='home'&&!matchMedia('(prefers-reduced-motion: reduce)').matches)playHero();}
@@ -419,15 +424,15 @@ function shootPage(shoot) {
    : `<button class="button" data-apply="${escapeHTML(shoot.id)}" ${full||roleFull?'disabled':''}>${full?'Shoot is full':roleFull?`${roleLabel(role)} spots are full`:`Request a Spot ${arrow}`}</button>${shootAdmission(shoot)}`;
  return `<section class="section shoot-page">
   ${back}
-  <header class="shoot-page-head"><h1>${escapeHTML(shoot.title)}</h1>
+  <header class="shoot-page-head"><h1>${brandHtml(shoot.title)}</h1>
    <div class="shoot-date">${eventScheduleMarkup(shoot)}</div>
-   ${shoot.location?`<p>${escapeHTML(shoot.location)}</p>`:''}
+   ${shoot.location?`<p>${brandHtml(shoot.location)}</p>`:''}
   </header>
   <div class="shoot-page-details">
-   <div class="shoot-page-flyer"><img src="${escapeHTML(asset(shoot.image))}" alt="${escapeHTML(shoot.title)} flyer"></div>
+   <div class="shoot-page-flyer"><img src="${escapeHTML(asset(shoot.image))}" alt="${brandHtml(shoot.title)} flyer"></div>
    <div class="shoot-page-booking">
     ${action}
-    ${shoot.description?`<p class="shoot-description">${escapeHTML(shoot.description)}</p>`:''}
+    ${shoot.description?`<p class="shoot-description">${brandHtml(shoot.description)}</p>`:''}
     ${destinationTravelSection(shoot)}
     ${admin?`<section class="shoot-admin-details"><h2>Admin event details</h2><div data-shoot-admin-roster aria-live="polite">Loading attendees and payments…</div></section>`
      :`${open&&!shoot.alreadyAttending?shootAvailability(shoot):''}
@@ -442,8 +447,8 @@ function openMedia(item) {
  const image=escapeHTML(asset(item.image));
  const mediaMarkup=item.video
   ? `<video src="${escapeHTML(asset(item.video))}" poster="${image}" controls playsinline preload="metadata"></video>`
-  : `<img src="${image}" alt="${escapeHTML(item.title)}">`;
- holder.innerHTML=`${mediaMarkup}<h2 id="media-title">${escapeHTML(item.title)}</h2><p>${escapeHTML(item.caption)}</p>`;
+  : `<img src="${image}" alt="${brandHtml(item.title)}">`;
+ holder.innerHTML=`${mediaMarkup}<h2 id="media-title">${brandHtml(item.title)}</h2><p>${brandHtml(item.caption)}</p>`;
  $('#media-dialog').showModal();
  if(item.video)$('video',holder).play().catch(()=>{});
  $('video.hero-media')?.pause();
@@ -455,9 +460,9 @@ function showSlide(index) {
  $('[data-hero-film]').hidden=!slide.video;
  $('[data-hero-media]').innerHTML=heroMedia(slide);
  $('#hero-title').innerHTML=heroTitle(slide);
- $('#hero-eyebrow').textContent=slide.eyebrow;
+ $('#hero-eyebrow').textContent=brandText(slide.eyebrow);
  $('#hero-kicker').hidden=!slide.eyebrow;
- $('#hero-caption').textContent=slide.caption;
+ $('#hero-caption').textContent=brandText(slide.caption);
  $$('[data-slide]').forEach(button=>{
   const selected=Number(button.dataset.slide)===index;
   button.classList.toggle('active',selected);
@@ -486,7 +491,7 @@ document.addEventListener('click',e=>{
  if(b.matches('[data-toast-close]')){dismissToast();return;}
  if(b.matches('[data-inquire]')){inquiry();return;}
  if(b.matches('[data-close]')){b.closest('dialog').close();return;}
- if(b.matches('[data-save]')){const id=b.dataset.save;saved.has(id)?saved.delete(id):saved.add(id);let persisted=true;try{localStorage.setItem('sw-saved',JSON.stringify([...saved]));}catch{persisted=false;}updateCount();if(route==='saved')renderEvents();else $$(`[data-save="${id}"]`).forEach(el=>{el.textContent=saved.has(id)?'♥':'♡';el.setAttribute('aria-pressed',String(saved.has(id)));el.setAttribute('aria-label',`${saved.has(id)?'Unsave':'Save'} ${events.find(x=>x.id===id).title}`);});notify(persisted?(saved.has(id)?'Added to your saved shoots':'Removed from saved shoots'):'Browser storage is unavailable. This change applies only to this visit.',persisted?'success':'warning');}
+ if(b.matches('[data-save]')){const id=b.dataset.save;saved.has(id)?saved.delete(id):saved.add(id);let persisted=true;try{localStorage.setItem('sw-saved',JSON.stringify([...saved]));}catch{persisted=false;}updateCount();if(route==='saved')renderEvents();else $$(`[data-save="${id}"]`).forEach(el=>{el.textContent=saved.has(id)?'♥':'♡';el.setAttribute('aria-pressed',String(saved.has(id)));el.setAttribute('aria-label',`${saved.has(id)?'Unsave':'Save'} ${brandText(events.find(x=>x.id===id).title)}`);});notify(persisted?(saved.has(id)?'Added to your saved shoots':'Removed from saved shoots'):'Browser storage is unavailable. This change applies only to this visit.',persisted?'success':'warning');}
  if(b.matches('[data-media]'))openMedia(media.find(x=>x.id===b.dataset.media));
  if(b.matches('[data-hero-film]')){
   const slide=siteSlides?.[heroSlideIndex];
@@ -527,7 +532,7 @@ document.addEventListener('click',e=>{
  if(b.matches('.menu-toggle')){const open=$('#mobile-nav').hidden;$('#mobile-nav').hidden=!open;b.setAttribute('aria-expanded',String(open));}
 });
 document.addEventListener('input',e=>{if(e.target.id==='event-search'){archivePage=1;search=e.target.value;renderEvents();}});
-$('#inquiry-form').addEventListener('submit',e=>{e.preventDefault();const data=new FormData(e.target);const body=`Name: ${data.get('name')}\nRole: ${data.get('role')}\n\n${data.get('message')}`;location.href=`mailto:${siteSettings.contactEmail}?subject=${encodeURIComponent('Southwest Shoot — '+data.get('role')+' inquiry')}&body=${encodeURIComponent(body)}`;notify('Continue in your email app to send your inquiry.','warning');});
+$('#inquiry-form').addEventListener('submit',e=>{e.preventDefault();const data=new FormData(e.target);const body=`Name: ${data.get('name')}\nRole: ${data.get('role')}\n\n${data.get('message')}`;location.href=`mailto:${siteSettings.contactEmail}?subject=${encodeURIComponent(siteTitle()+' — '+data.get('role')+' inquiry')}&body=${encodeURIComponent(body)}`;notify('Continue in your email app to send your inquiry.','warning');});
 $$('dialog').forEach(d=>{d.addEventListener('click',e=>{if(e.target===d){const r=d.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)d.close();}});d.addEventListener('close',()=>{if(d.id==='media-dialog'){$('video',d)?.pause();$('#media-content').innerHTML='';}});});
 window.addEventListener('hashchange',()=>{render();window.scrollTo(0,0);main.focus({preventScroll:true});});
 document.addEventListener('visibilitychange',()=>{if(document.hidden)$$('video').forEach(v=>v.pause());});

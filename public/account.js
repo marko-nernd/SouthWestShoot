@@ -53,7 +53,7 @@ const badge=s=>`<span class="status status-${esc(s)}">${esc(s)}</span>`;
 const roleLabel=r=>r==='model'?'Model':r==='photographer'?'Photographer':'Administrator';
 const formMessage='<p class="form-message" role="status" aria-live="polite"></p>';
 function avatar(user,size=''){const p=user.profile||{};return p.avatar?`<img class="member-avatar ${size}" src="/media/${esc(p.avatar)}" alt="${esc(user.name)}">`:`<span class="member-avatar initials ${size}" aria-hidden="true">${esc(user.name?.split(' ').map(n=>n[0]).join('').slice(0,2).toUpperCase()||'SW')}</span>`;}
-function page(title,eyebrow,content,description=''){return `<section class="page-heading account-heading"><p class="eyebrow"><span class="dot"></span> ${eyebrow}</p><h1>${title}</h1>${description?`<p>${description}</p>`:''}</section>${content}`;}
+function page(title,eyebrow,content,description=''){return `<section class="page-heading account-heading"><p class="eyebrow"><span class="dot"></span> ${esc(brandText(eyebrow))}</p><h1>${title}</h1>${description?`<p>${description}</p>`:''}</section>${content}`;}
 function supportPage(user,categories) {
  return page('Email <em>support.</em>','SOUTHWEST SHOOT',`<section class="account-narrow work-panel">
   <p class="panel-intro">Your request will be sent from your ${esc(roleLabel(user.role).toLowerCase())} account.</p>
@@ -122,7 +122,7 @@ function socialFields(profile) {
   field('X username','xHandle',profile.xHandle,'text','maxlength="16" autocapitalize="none" spellcheck="false" placeholder="@username"')+
   field('YouTube handle','youtubeHandle',profile.youtubeHandle,'text','maxlength="31" autocapitalize="none" spellcheck="false" placeholder="@username"');
 }
-function authPage(kind){const signup=kind==='signup';return `<section class="auth-layout"><div class="auth-story"><p class="eyebrow"><span class="dot"></span> THE SOUTHWEST SHOOT COMMUNITY</p><h1>${signup?'Your people.<br>Your next <em>chapter.</em>':'Back to<br><em>creating.</em>'}</h1><p>${signup?'A space for models and photographers to connect, build a portfolio, and join the next shoot.':'Your profile, shoot requests, and creative connections. Right where you left them.'}</p><img src="assets/hero.jpg" alt="South Mountain, Arizona"><span>ROOTED IN ARIZONA. BUILT AROUND YOU.</span></div><div class="auth-card"><p class="eyebrow">${signup?'MAKE YOURSELF AT HOME':'WELCOME BACK'}</p><h2>${signup?'Join the community.':'Sign in.'}</h2><form class="platform-form" data-form="${kind}">${signup?`<div class="form-grid">${nameFields(undefined,true)}</div>`:''}${field('Email address','email','','email','autocomplete="email" required')}${signup?`<label>I’m joining as<select name="role" required><option value="model">Model</option><option value="photographer">Photographer</option></select></label>`:''}${field('Password','password','','password',`autocomplete="${signup?'new-password':'current-password'}" minlength="${signup?8:1}" maxlength="200" required`)}${signup?'<small>Use at least 8 characters. An admin reviews every new account.</small>':''}${formMessage}<button class="button" type="submit">${signup?'Create my account':'Sign in'} ↗</button></form><p class="auth-switch">${signup?'Already part of the community? <a href="#login">Sign in</a>':'New around here? <a href="#signup">Create an account</a>'}</p>${signup?'':`<p class="help-copy">Forgot your password? <a href="#forgot-password">Send a reset link</a>.</p>`}</div></section>`;}
+function authPage(kind){const signup=kind==='signup';return `<section class="auth-layout"><div class="auth-story"><p class="eyebrow"><span class="dot"></span> THE ${esc(siteTitle())} COMMUNITY</p><h1>${signup?'Your people.<br>Your next <em>chapter.</em>':'Back to<br><em>creating.</em>'}</h1><p>${signup?'A space for models and photographers to connect, build a portfolio, and join the next shoot.':'Your profile, shoot requests, and creative connections. Right where you left them.'}</p><img src="assets/hero.jpg" alt="South Mountain, Arizona"><span>ROOTED IN ARIZONA. BUILT AROUND YOU.</span></div><div class="auth-card"><p class="eyebrow">${signup?'MAKE YOURSELF AT HOME':'WELCOME BACK'}</p><h2>${signup?'Join the community.':'Sign in.'}</h2><form class="platform-form" data-form="${kind}">${signup?`<div class="form-grid">${nameFields(undefined,true)}</div>`:''}${field('Email address','email','','email','autocomplete="email" required')}${signup?`<label>I’m joining as<select name="role" required><option value="model">Model</option><option value="photographer">Photographer</option></select></label>`:''}${field('Password','password','','password',`autocomplete="${signup?'new-password':'current-password'}" minlength="${signup?8:1}" maxlength="200" required`)}${signup?'<small>Use at least 8 characters. An admin reviews every new account.</small>':''}${formMessage}<button class="button" type="submit">${signup?'Create my account':'Sign in'} ↗</button></form><p class="auth-switch">${signup?'Already part of the community? <a href="#login">Sign in</a>':'New around here? <a href="#signup">Create an account</a>'}</p>${signup?'':`<p class="help-copy">Forgot your password? <a href="#forgot-password">Send a reset link</a>.</p>`}</div></section>`;}
 function profileForm() {
  const p=currentUser.profile??{},model=currentUser.role==='model';
  return `<section class="work-panel"><div class="panel-heading"><div><p class="eyebrow">YOUR PUBLIC PROFILE</p><h2>Make your introduction.</h2></div><div data-profile-avatar>${avatar(currentUser)}</div></div>
@@ -196,7 +196,7 @@ function transactionDetails(request) {
  if(refunded>0)fields.splice(2,0,['Refunded',formatPrice(refunded)+' USD'],['Net paid',formatPrice(payment.amount_cents-refunded)+' USD']);
  if(event.location)fields.splice(2,0,['Location',esc(event.location)]);
  return `<div class="transaction-details">
-  <div>${eventScheduleMarkup(event)}${event.description?`<p class="transaction-description">${esc(event.description)}</p>`:''}
+  <div>${eventScheduleMarkup(event)}${event.description?`<p class="transaction-description">${esc(brandText(event.description))}</p>`:''}
    <dl class="transaction-facts">${fields.filter(([,value])=>value).map(([label,value])=>`<div><dt>${label}</dt><dd>${value}</dd></div>`).join('')}</dl>
    ${paid?'':requestPayment(request)}
   </div>
@@ -235,11 +235,11 @@ function memberDashboard(requests,user) {
   <a href="#dashboard/payments"><span>Payments to finish</span><strong>${paymentDue.length}</strong></a>
   <a href="#dashboard/requests"><span>Requests awaiting review</span><strong>${awaitingReview.length}</strong></a>
  </div>
- ${due?`<section class="work-panel dashboard-panel"><h2>Payment due</h2><p>${esc(due.event.title)}</p>
+ ${due?`<section class="work-panel dashboard-panel"><h2>Payment due</h2><p>${esc(brandText(due.event.title))}</p>
   <div class="dashboard-actions">${requestPayment(due)}<button type="button" class="quiet-button" data-view-request-status="${esc(due.id)}">View status</button></div>
  </section>`:''}
  <section class="work-panel dashboard-panel"><h2>Next shoot</h2>
-  ${next?`<h3><a href="/shoots/${encodeURIComponent(next.event.id)}">${esc(next.event.title)}</a></h3>
+  ${next?`<h3><a href="/shoots/${encodeURIComponent(next.event.id)}">${esc(brandText(next.event.title))}</a></h3>
    <div>${eventScheduleMarkup(next.event)}</div>
    ${next.event.location?`<p>${esc(next.event.location)}</p>`:''}
    <div class="dashboard-actions"><button type="button" class="quiet-button" data-view-request-status="${esc(next.id)}">View status</button>${next.invoiceQr?`<a class="quiet-button" href="#invoice/${encodeURIComponent(next.id)}">Open invoice</a>`:''}</div>`
@@ -256,7 +256,7 @@ function memberPayments(requests) {
   ${currentUser.id?.startsWith('model-qa-')&&sitePaymentsTestMode?'<button type="button" class="quiet-button" data-repeat-model-test>Run another model test</button>':''}
   ${transactions.length?ledgerTable('My payment transactions',['Date','Event','Amount','Status','Actions'],transactions.map(request=>{
    const {event,payment}=request, receiptId='receipt-'+esc(request.id);
-   return `<tr><td>${ledgerDate(payment.created)}</td><td>${esc(event.title)}</td><td>${formatPrice(payment.amount_cents)}</td>
+   return `<tr><td>${ledgerDate(payment.created)}</td><td>${esc(brandText(event.title))}</td><td>${formatPrice(payment.amount_cents)}</td>
     <td>${esc(paymentLabel(payment))}${Number(payment.live_mode)===0?' · Stripe test':''}</td>
     <td><div class="ledger-actions">
      ${payment.status==='paid'?'':requestPayment(request)}
@@ -308,7 +308,7 @@ function checkoutPage(request) {
  const processing=payment?.processing_fee_cents;
  const discount=payment?.discount_cents??0;
  return page('Complete your <em>booking.</em>','CHECKOUT',`<section class="booking-checkout">
-  <div class="work-panel booking-summary"><p class="eyebrow">YOUR RESERVATION</p><h2>${esc(event.title)}</h2>
+  <div class="work-panel booking-summary"><p class="eyebrow">YOUR RESERVATION</p><h2>${esc(brandText(event.title))}</h2>
    <div>${eventScheduleMarkup(event)}</div>${event.location?`<p>${esc(event.location)}</p>`:''}
    <dl><div class="booking-admission"><dt>${esc(roleLabel(currentUser.role))} admission</dt><dd data-checkout-admission>${formatPrice(total-fee-(processing??0)+discount)}</dd></div>
    <div data-checkout-discount ${discount?'':'hidden'}><dt>Discount</dt><dd>−${formatPrice(discount)}</dd></div>
@@ -457,7 +457,7 @@ function requestStatusPage(request) {
  const paid=request.payment?.status==='paid';
  const title=paid?'Payment details':request.admissionCents>0&&(request.status==='approved'||request.automatic)?'Event invoice':'Shoot request';
  return page(title,'SOUTHWEST SHOOT',`<section class="account-narrow work-panel">
-  <h2>${esc(request.event.title)}</h2>
+  <h2>${esc(brandText(request.event.title))}</h2>
   ${requestStatusDetails(request)}
   <div class="invoice-links"><a class="text-button" href="#dashboard/payments">My payments ↗</a>
   <a class="text-button" href="#dashboard/requests">My shoot requests ↗</a></div>
@@ -482,7 +482,7 @@ async function showRequestStatus(requestId) {
  if(!dialog.open)dialog.showModal();
  try{
   const {request}=await api('/api/my-requests/'+encodeURIComponent(requestId));
-  if(dialog.open&&dialog.dataset.requestId===requestId)content.innerHTML=`<h2 id="request-status-title">${esc(request.event.title)}</h2>${requestStatusDetails(request)}${requestAttendees(request)}`;
+  if(dialog.open&&dialog.dataset.requestId===requestId)content.innerHTML=`<h2 id="request-status-title">${esc(brandText(request.event.title))}</h2>${requestStatusDetails(request)}${requestAttendees(request)}`;
  }catch(error){
   if(dialog.open&&dialog.dataset.requestId===requestId)content.innerHTML=`<h2 id="request-status-title">Shoot request status</h2><p class="error-copy">${esc(error.message)}</p>`;
  }
@@ -525,7 +525,7 @@ function deleteAccountPanel() {
    <button class="close" type="button" data-close aria-label="Close account deletion">×</button>
    <h2 id="delete-account-title">Permanently delete your account?</h2>
    <p class="delete-account-warning"><strong>This cannot be undone.</strong> Your profile, uploaded photos, and access to your bookings will be removed.</p>
-   <p>Payment records are kept without your Southwest Shoot account details.</p>
+   <p>Payment records are kept without your ${esc(siteTitle())} account details.</p>
    <form data-form="delete-account-code" class="platform-form security-form">
     <p>Send a verification code to <strong>${esc(currentUser.email)}</strong>.</p>
     ${formMessage}<button class="quiet-button" type="submit">Send verification code</button>
@@ -554,7 +554,7 @@ function requestRows(requests) {
   const {event,payment}=request;
   const canWithdraw=request.status!=='withdrawn'&&(!payment||payment.status==='expired'||payment.refunded_cents===payment.amount_cents);
   const paymentStatus=payment?paymentLabel(payment):request.admissionCents===0?'Free':'—';
-  return `<tr><td>${ledgerDate(event.startsAt)}</td><td>${esc(event.title)}</td><td>${badge(request.status)}</td><td>${esc(paymentStatus)}</td>
+  return `<tr><td>${ledgerDate(event.startsAt)}</td><td>${esc(brandText(event.title))}</td><td>${badge(request.status)}</td><td>${esc(paymentStatus)}</td>
     <td><div class="ledger-actions">
      ${payment?.status==='paid'?'':requestPayment(request)}
      <button type="button" data-view-request-status="${esc(request.id)}">View status ↗</button>
@@ -576,7 +576,7 @@ function adminPagination(label,page,pages,pageLink) {
  </nav>`:'';
 }
 const mediaPageLink=(page,owner)=>`#admin/media/${page}${owner?'/'+encodeURIComponent(owner):''}`;
-const mediaPurposeLabels={profile:'Member photo',event:'Shoot flyer',partner:'Partner logo',logo:'Website logo',community:'Community section image',slide:'Homepage slide','slide-video':'Homepage slide video'};
+const mediaPurposeLabels={profile:'Member photo',event:'Shoot flyer',partner:'Partner logo',logo:'Website logo',favicon:'Favicon','email-logo':'Email logo',community:'Community section image',slide:'Homepage slide','slide-video':'Homepage slide video'};
 function adminMedia({media,owners,ownerId,page,pages,total}) {
  return `<section class="work-panel admin-media"><h2>Media library</h2>
   <div class="admin-media-toolbar">
@@ -613,7 +613,7 @@ function adminPaymentActions(payment,liveMode) {
  const cancel=payment.status==='pending';
  const available=(payment.refund_total_cents??payment.amount_cents)-payment.refunded_cents;
  const refund=payment.status==='paid'&&payment.payment_intent&&available>0&&!payment.refund_status;
- return `<select data-admin-payment-action="${esc(payment.request_id)}" aria-label="Actions for ${esc(payment.name)} · ${esc(payment.eventTitle)}"${refunded||partial?' class="refunded-action"':''}${payment.live_mode===liveMode&&(cancel||refund)?'':' disabled'}>
+ return `<select data-admin-payment-action="${esc(payment.request_id)}" aria-label="Actions for ${esc(payment.name)} · ${esc(brandText(payment.eventTitle))}"${refunded||partial?' class="refunded-action"':''}${payment.live_mode===liveMode&&(cancel||refund)?'':' disabled'}>
   <option value="">${refunded?'Refunded':partial?'Partial refund':'Actions'}</option>
   ${cancel?'<option value="cancel">Cancel payment</option>':''}
   ${refund?'<option value="refund">Refund payment</option>':''}
@@ -624,7 +624,7 @@ function paymentActionDialog(payment,action) {
  const amount=(payment.refund_total_cents??payment.amount_cents)-payment.refunded_cents;
  const title=refund?'Refund payment?':'Cancel payment?';
  return `<h2 id="payment-action-title">${title}</h2>
-  <p>${esc(payment.eventTitle)} · ${esc(payment.name)}</p>
+  <p>${esc(brandText(payment.eventTitle))} · ${esc(payment.name)}</p>
   <p>${refund?`Refund <strong>${formatPrice(amount)}</strong> to the original payment method.${payment.refund_percent?` The member cancelled under the ${payment.refund_percent}% refund tier.`:''}`:'Close this pending checkout. Any spot held by it will become available.'}</p>
   ${payment.live_mode?'':'<p>Stripe test transaction. No real money will move.</p>'}
   <form class="platform-form" data-form="admin-payment-action" data-id="${esc(payment.request_id)}" data-attempt="${payment.attempt}" data-amount="${amount}" data-action="${action}">
@@ -652,7 +652,7 @@ function adminPayments(data) {
   <thead><tr><th scope="col">Date</th><th scope="col">Event</th><th scope="col">User</th><th scope="col">Status</th><th scope="col">Stripe</th><th scope="col">Actions</th></tr></thead>
   <tbody>${data.transactions.map(payment=>{
    const stripeLink=payment.payment_intent?'https://dashboard.stripe.com/'+(payment.live_mode?'':'test/')+'payments/'+encodeURIComponent(payment.payment_intent):'';
-   return `<tr><td>${ledgerDate(payment.created)}</td><td>${esc(payment.eventTitle)}</td>
+   return `<tr><td>${ledgerDate(payment.created)}</td><td>${esc(brandText(payment.eventTitle))}</td>
     <td>${adminUserLink(payment.user_id,payment.user_role,payment.name)}</td>
     <td>${esc(adminPaymentStatus(payment))} · ${formatPrice(payment.amount_cents)}${payment.live_mode?'':' · Test'}</td>
     <td>${stripeLink?`<a href="${stripeLink}" target="_blank" rel="noopener noreferrer">Open in Stripe ↗</a>`:'—'}</td><td>${adminPaymentActions(payment,data.liveMode)}</td></tr>`;
@@ -668,7 +668,7 @@ function notificationList(data,admin=false){
    return `<a class="notification-message notification-thread-link" href="${base}/thread/${encodeURIComponent(item.id)}">
     <span class="notification-title"><strong>${esc(item.subject)}</strong>
      <span class="notification-state">${unread?(admin?'New reply':'New'):''}</span></span>
-    <span class="notification-meta">${admin?esc(item.recipient):'Southwest Shoot'} · ${transactionTime(item.latest||item.created)}</span>
+    <span class="notification-meta">${admin?esc(item.recipient):esc(siteTitle())} · ${transactionTime(item.latest||item.created)}</span>
    </a>`;
   }).join('')}</div>`:`<p class="panel-intro">${admin?'Messages you send will appear here.':'No notifications yet.'}</p>`}
   ${adminPagination('Notification pages',data.page,data.pages,n=>base+'/'+n)}
@@ -681,7 +681,7 @@ function notificationConversation({thread,replies},admin){
   <h2>${esc(thread.subject)}</h2>
   ${admin?`<p class="panel-intro">With ${adminUserLink(thread.recipient_id,thread.role,thread.recipient)}</p>`:''}
   <ol class="notification-conversation">${messages.map(message=>`<li class="notification-body">
-   <div class="notification-meta"><strong>${message.author_role==='admin'?'Southwest Shoot':esc(admin?thread.recipient:'You')}</strong> · ${transactionTime(message.created)}</div>
+   <div class="notification-meta"><strong>${message.author_role==='admin'?esc(siteTitle()):esc(admin?thread.recipient:'You')}</strong> · ${transactionTime(message.created)}</div>
    <p>${esc(message.message)}</p></li>`).join('')}</ol>
   ${['approved','pending'].includes(thread.status)?`<form class="platform-form notification-compose" data-form="notification-reply" data-id="${esc(thread.id)}">
    ${area('Reply','message','','required maxlength="4000"')}${formMessage}
@@ -986,12 +986,12 @@ function adminShootDate(event) {
 function adminShoots({events}) {
  const rows=sortedShoots(events).map(event=>`<tr>
   <td>${adminShootDate(event)}</td>
-  <td><div class="admin-shoot-title"><img src="${esc(asset(event.image))}" alt="" loading="lazy" width="24" height="32"><strong>${esc(event.title)}</strong></div></td>
+  <td><div class="admin-shoot-title"><img src="${esc(asset(event.image))}" alt="" loading="lazy" width="24" height="32"><strong>${esc(brandText(event.title))}</strong></div></td>
   <td>${esc(event.location||'—')}</td>
   <td>${adminSpotSummary(event)}</td>
   <td>Models ${admissionLabel(admissionPrice(event,'model'))} · Photographers ${admissionLabel(admissionPrice(event,'photographer'))}</td>
   <td>${badge(event.status)}</td>
-  <td><div class="ledger-actions"><button type="button" data-edit-event="${esc(event.id)}" aria-label="Edit ${esc(event.title)}">Edit ↗</button></div></td>
+  <td><div class="ledger-actions"><button type="button" data-edit-event="${esc(event.id)}" aria-label="Edit ${esc(brandText(event.title))}">Edit ↗</button></div></td>
  </tr>`).join('');
  return `<div class="panel-heading"><h2>Manage shoots</h2><button class="button small" type="button" data-new-event>+ New shoot</button></div>
   <div id="event-editor"></div>
@@ -1017,7 +1017,7 @@ function attendanceAction(request) {
 function adminRequests({requests}) {
  const rows=requests.map(request=>`<tr>
   <td>${transactionTime(request.created)}</td>
-  <td>${esc(request.eventTitle)}</td>
+  <td>${esc(brandText(request.eventTitle))}</td>
   <td>${adminUserLink(request.user_id,request.role,request.name)}</td>
   <td>${roleLabel(request.role)}</td>
   <td>${esc(request.email)}</td>
@@ -1155,17 +1155,22 @@ function checkoutSettings(fees,discounts) {
   </details>`).join('')}
  </section>`;
 }
-function adminLogo(settings){
- return `<section class="work-panel"><h2>Website logo</h2>
-  <form class="platform-form website-logo-editor" data-form="site-logo">
-   <div class="website-logo-preview"><img src="${esc(settings.siteLogo||defaultSiteLogo)}" alt="Website logo preview" data-logo-preview></div>
-   <input name="siteLogo" type="hidden" value="${esc(settings.siteLogo||defaultSiteLogo)}">
-   <label>Upload logo<input type="file" accept="image/jpeg,image/png,image/webp" data-logo-file></label>
-   <p class="help-copy">JPEG, PNG, or WebP under 5 MB. A transparent PNG or WebP works well on the dark header.</p>
-   ${formMessage}<div class="form-actions"><button class="button" type="submit">Save logo</button>
-   <button class="quiet-button" type="button" data-reset-logo>Restore original logo</button></div>
+const brandingImageSettings={
+ siteLogo:{label:'Website logo',purpose:'logo',original:'/assets/logo.png',help:'Displayed in the site header.'},
+ siteFavicon:{label:'Favicon',purpose:'favicon',original:'/assets/favicon.svg',help:'Displayed in browser tabs. A square image works best.'},
+ emailLogo:{label:'Email logo',purpose:'email-logo',original:'/assets/logo.png',help:'Embedded in emails sent by the website.'}
+};
+function adminBrandingImages(settings){
+ return Object.entries(brandingImageSettings).map(([key,{label,original,help}])=>`<section class="work-panel"><h2>${label}</h2>
+  <form class="platform-form website-logo-editor" data-form="branding-image" data-asset="${key}">
+   <div class="website-logo-preview ${key==='siteFavicon'?'favicon-preview':''}"><img src="${esc(settings[key]||original)}" alt="${label} preview" data-brand-image-preview></div>
+   <input name="image" type="hidden" value="${esc(settings[key]||original)}">
+   <label>Upload ${label.toLowerCase()}<input type="file" accept="image/jpeg,image/png,image/webp" data-brand-image-file></label>
+   <p class="help-copy">${help} JPEG, PNG, or WebP under 5 MB.</p>
+   ${formMessage}<div class="form-actions"><button class="button" type="submit">Save ${label.toLowerCase()}</button>
+   <button class="quiet-button" type="button" data-reset-brand-image>Restore original</button></div>
   </form>
- </section>`;
+ </section>`).join('');
 }
 function adminBranding(branding,defaults=branding) {
  const colors=[['background','Dark page background'],['surface','Dark cards and panels'],['paper','Light sections'],['accent','Accent and primary buttons']];
@@ -1249,7 +1254,7 @@ function adminCommunity(settings,images){
 }
 function updateCommunityPreview(form,photo){
  const preview=$('.community-editor-canvas',form),controls=form.elements;
- for(const node of $$('[data-preview-community]',preview))node.textContent=controls[node.dataset.previewCommunity].value;
+ for(const node of $$('[data-preview-community]',preview))node.textContent=brandText(controls[node.dataset.previewCommunity].value);
  const frame=$('.community-image',preview),image=$('img',frame);
  frame.dataset.position=controls.communityImagePosition.value;
  image.alt=controls.communityImageAlt.value;
@@ -1440,7 +1445,7 @@ async function renderAccountPage(hash){const version=++accountPageVersion;const 
     api('/api/admin/email-templates'),api('/api/admin/maintenance'),api('/api/admin/branding'),
     api('/api/admin/checkout-fees'),api('/api/admin/discounts')
    ]);
-   show(page('Settings','SOUTHWEST SHOOT ADMIN',workspaceShell('settings',adminBranding(siteSettings.branding,defaults)+adminLogo(siteSettings)+checkoutSettings(fees,discounts)+adminMaintenance(enabled)+emailSettings(templates),true)));
+   show(page('Settings','SOUTHWEST SHOOT ADMIN',workspaceShell('settings',adminBranding(siteSettings.branding,defaults)+adminBrandingImages(siteSettings)+checkoutSettings(fees,discounts)+adminMaintenance(enabled)+emailSettings(templates),true)));
    if(version===accountPageVersion&&location.hash.slice(1)===hash)updateBrandingPreview($('[data-form="branding"]',main));
    return;
   }
@@ -1647,24 +1652,25 @@ document.addEventListener('submit',e=>{const form=e.target;if(!form.matches('[da
   await renderAccountPage(location.hash.slice(1));
   notify('Discount code saved.');
  }
- if(kind==='site-logo'){
-  const input=$('[data-logo-file]',form),reset=$('[data-reset-logo]',form),file=input.files[0];
+ if(kind==='branding-image'){
+  const key=form.dataset.asset,{label,purpose}=brandingImageSettings[key];
+  const input=$('[data-brand-image-file]',form),reset=$('[data-reset-brand-image]',form),file=input.files[0];
   const message=$('.form-message',form);
   message.classList.remove('error-copy');
   input.disabled=reset.disabled=true;
   try{
    if(file){
     validateWebsiteImage(file);
-    const upload=await api('/api/uploads','POST',{purpose:'logo',data:await imageDataUrl(file)});
-    data.siteLogo=form.elements.siteLogo.value=upload.url;
+    const upload=await api('/api/uploads','POST',{purpose,data:await imageDataUrl(file)});
+    data.image=form.elements.image.value=upload.url;
     input.value='';
    }
-   const result=await api('/api/admin/settings','PATCH',{siteLogo:data.siteLogo});
+   const result=await api('/api/admin/settings','PATCH',{[key]:data.image});
    siteSettings=result.settings;
    applySiteAppearance();
-   $('[data-logo-preview]',form).src=siteSettings.siteLogo;
-   message.textContent='Website logo saved.';
-   notify('Website logo saved.');
+   $('[data-brand-image-preview]',form).src=siteSettings[key];
+   message.textContent=label+' saved.';
+   notify(message.textContent);
   }finally{input.disabled=reset.disabled=false;}
   return;
  }
@@ -1740,14 +1746,14 @@ document.addEventListener('click',e=>{
   }
   notify(result.verified?'Your email address is already verified.':'New verification email sent. Use the latest link.');
  });
- if(b.matches('[data-reset-logo]')){
-  const form=b.form;
-  $('[data-logo-file]',form).value='';
-  form.elements.siteLogo.value=defaultSiteLogo;
-  $('[data-logo-preview]',form).src=defaultSiteLogo;
+ if(b.matches('[data-reset-brand-image]')){
+  const form=b.form,{original}=brandingImageSettings[form.dataset.asset];
+  $('[data-brand-image-file]',form).value='';
+  form.elements.image.value=original;
+  $('[data-brand-image-preview]',form).src=original;
   const message=$('.form-message',form);
   message.classList.remove('error-copy');
-  message.textContent='Original logo selected. Save to publish it.';
+  message.textContent='Original image selected. Save to publish it.';
  }
  if(b.matches('[data-reset-branding]')){
   const form=b.closest('form'),defaults=JSON.parse(form.dataset.brandingDefaults);
@@ -1906,7 +1912,7 @@ document.addEventListener('click',e=>{
   ?showRequestStatus(b.dataset.refreshRequest):renderAccountPage(location.hash.slice(1)));
  if(b.matches('[data-cancel-attendance]')){
   const refundCents=Number(b.dataset.refundCents),requestId=b.dataset.cancelAttendance;
-  if(!window.confirm(`Cancel your attendance and release your spot? ${refundCents?`Southwest Shoot will review a refund request for ${formatPrice(refundCents)}.`:'There is no additional refund due.'}`))return;
+  if(!window.confirm(`Cancel your attendance and release your spot? ${refundCents?`${siteTitle()} will review a refund request for ${formatPrice(refundCents)}.`:'There is no additional refund due.'}`))return;
   accountAction(b,async()=>{
    await api('/api/requests/'+encodeURIComponent(requestId)+'/cancel-attendance','POST',{refundCents});
    await loadPublic();
@@ -1985,19 +1991,19 @@ function validateWebsiteImage(file){
 let profileUploadInProgress=false;
 document.addEventListener('change',async e=>{
  const input=e.target;
- if(input.matches('[data-logo-file]')&&input.files.length){
+ if(input.matches('[data-brand-image-file]')&&input.files.length){
   const file=input.files[0],form=input.form,message=$('.form-message',form);
   try{
    validateWebsiteImage(file);
    const preview=await imageDataUrl(file);
    if(input.files[0]!==file)return;
-   $('[data-logo-preview]',form).src=preview;
+   $('[data-brand-image-preview]',form).src=preview;
    message.classList.remove('error-copy');
-   message.textContent='Logo selected. Save to publish it.';
+   message.textContent='Image selected. Save to publish it.';
   }catch(error){
    if(input.files[0]!==file)return;
    input.value='';
-   $('[data-logo-preview]',form).src=form.elements.siteLogo.value;
+   $('[data-brand-image-preview]',form).src=form.elements.image.value;
    message.classList.add('error-copy');
    message.textContent=error.message;
   }

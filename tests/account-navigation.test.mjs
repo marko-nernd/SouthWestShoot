@@ -1,7 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {runInNewContext} from 'node:vm';
+import {runInNewContext as runScript} from 'node:vm';
+import {brandText} from '../lib/branding.mjs';
+const runInNewContext=(source,context)=>{
+ context.brandText??=brandText;
+ context.siteTitle??=()=> 'Southwest Shoot';
+ return runScript(source,context);
+};
 
 test('admin sign-in on the admin URL replaces the form with the password change screen', async ()=>{
  const listeners=new Map();

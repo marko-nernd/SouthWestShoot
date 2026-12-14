@@ -956,4 +956,53 @@ test('only a published website logo is served publicly and the stock logo can be
  assert.equal((await call(route,'PATCH',{siteLogo:settings.siteLogo},admin)).status,200);
  assert.equal((await fetch(base+logo.data.url)).status,404);
 });
+test('white-label settings brand page HTML, favicons, and custom email copy and logos',async()=>{
+ const route='/api/admin/settings',template='/api/admin/email-templates/membershipApproval';
+ const original=(await call('/api/public')).data.settings;
+ const title='Mesa & Lens';
+ const image='data:image/png;base64,'+(await sharp({create:{width:80,height:40,channels:3,background:'#e87324'}}).png().toBuffer()).toString('base64');
+ const favicon=await call('/api/uploads','POST',{data:image,purpose:'favicon'},admin);
+ const emailLogo=await call('/api/uploads','POST',{data:image,purpose:'email-logo'},admin);
+ assert.equal(favicon.status,201);
+ assert.equal(emailLogo.status,201);
+ assert.equal((await fetch(base+favicon.data.url)).status,404);
+ assert.equal((await call(route,'PATCH',{siteFavicon:emailLogo.data.url},admin)).status,400);
+ assert.equal((await call(route,'PATCH',{branding:{title},siteFavicon:favicon.data.url,emailLogo:emailLogo.data.url},admin)).status,200);
+ assert.equal((await fetch(base+'/favicon.ico',{redirect:'manual'})).headers.get('location'),favicon.data.url);
+ assert.equal((await fetch(base+favicon.data.url)).headers.get('content-type'),'image/png');
+ assert.equal((await fetch(base+emailLogo.data.url)).status,404);
+ for(const path of ['/','/shoots/turkey','/model/sample']){
+  const page=await (await fetch(base+path)).text();
+  assert.match(page,/<title>Mesa &amp; Lens/);
+  assert.match(page,/the <span data-site-title>Mesa &amp; Lens<\/span> team/);
+  assert.ok(page.includes('rel="icon" href="'+favicon.data.url+'"'));
+  assert.doesNotMatch(page,/Southwest Shoot/);
+ }
+ const copy={subject:'Welcome to {siteTitle}',heading:'Welcome to SOUTHWEST SHOOT',body:'Hi {name},\n\nThanks for joining Southwest Shoot.',action:'Open Southwest Shoot'};
+ assert.equal((await call(template,'PATCH',copy,admin)).status,200);
+ const email='white-label@example.test';
+ const uid=id();
+ await app.store.run("INSERT INTO users(id,email,name,role,password,created) VALUES(?,?,?,'model',?,?)",
+  uid,email,'Brand Fixture',await hashPassword(password),new Date().toISOString());
+ await app.store.run('INSERT INTO signup_verifications(user_id) VALUES(?)',uid);
+ const session=await login(email);
+ assert.equal((await call('/api/email-verification','POST',{},session)).status,200);
+ assert.equal((await call('/api/admin/users/'+uid,'PATCH',{status:'approved'},admin)).status,200);
+ const findApproval=()=>outgoing.find(message=>message.to.address===email&&message.subject==='Welcome to '+title);
+ for(let attempt=0;attempt<100&&!findApproval();attempt++)await new Promise(resolve=>setTimeout(resolve,5));
+ const registration=findApproval();
+ assert.ok(registration);
+ const received=outgoing.filter(message=>message.to.address===email);
+ assert.equal(registration.from.name,title);
+ assert.match(registration.text,/Thanks for joining Mesa & Lens/);
+ assert.match(registration.html,/alt="Mesa &amp; Lens"/);
+ assert.ok(registration.attachments[0].content.subarray(1,4).equals(Buffer.from('PNG')));
+ const verification=received.find(message=>message.subject.startsWith('New link: Verify your '+title+' email address'));
+ assert.ok(verification.attachments[0].content.equals(registration.attachments[0].content));
+ assert.match(verification.text,/Confirm this address so you can receive updates about your Mesa & Lens account/);
+ assert.doesNotMatch(registration.text,/Southwest Shoot/);
+ assert.equal((await call(template,'DELETE',{},admin)).status,200);
+ assert.equal((await call(route,'PATCH',original,admin)).status,200);
+ assert.equal((await call('/api/admin/members/'+uid,'DELETE',undefined,admin)).status,200);
+});
 test('admin website changes persist and logout invalidates its session',async()=>{const settings=(await call('/api/public')).data.settings;assert.equal((await call('/api/admin/settings','PATCH',{...settings,headline:'Updated test headline'},admin)).status,200);assert.equal((await call('/api/public')).data.settings.headline,'Updated test headline');assert.equal((await call('/api/logout','POST',{},admin)).status,200);assert.equal((await call('/api/admin/overview','GET',undefined,admin)).status,401);});

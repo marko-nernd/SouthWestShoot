@@ -90,7 +90,7 @@ function nameFields(user, requireLast=false) {
  return field('First name','firstName',profile.firstName??first,'text','required maxlength="50" autocomplete="given-name"')+
   field('Last name','lastName',profile.lastName??rest.join(' '),'text',`maxlength="50" autocomplete="family-name"${requireLast?' required':''}`);
 }
-const specialtyOptions=['Glamour','Bikini','Swimwear','Boudoir','Beauty','Fashion','Editorial','Portrait','Fitness','Lifestyle','Commercial','Runway','Cosplay','Alternative','Fine Art'];
+const specialtyOptions=['Glamour','Bikini','Swimwear','Boudoir','Beauty','Fashion','Editorial','Portrait','Fitness','Lifestyle','Commercial','Runway','Cosplay','Alternative','Fine Art','Explicit'];
 function specialtyFields(profile) {
  const checkedItems=new Set(profile.specialtyList??String(profile.specialties??'').split(',').map(item=>item.trim()).filter(Boolean));
  const choices=[...new Set([...specialtyOptions,...checkedItems])];
@@ -103,18 +103,41 @@ function numberSelect(label, name, value, min, max, unit) {
   return `<option value="${number}" ${value!==''&&String(value)===String(number)?'selected':''}>${number} ${unit}</option>`;
  }).join('')}</select></label>`;
 }
-function modelSizeFields(profile) {
+const cameraBrands=[
+ 'AGFA','AJA','Apple','ARRI','Bell & Howell','Blackmagic Design','Bolex','Bronica','Canon','Casio','Contax','DJI',
+ 'Epson','FLIR','Fujifilm','GE','GoPro','Hasselblad','Hewlett-Packard','Hitachi','Holga','Insta360','JVC','Kodak',
+ 'Konica','Konica Minolta','Kyocera','Leica','Linhof','Lomography','Mamiya','Minolta','Minox','Nikon','Olympus',
+ 'OM System','Panasonic','Pentax','Phase One','Polaroid','RED','Ricoh','Rollei','Samsung','Sanyo','Sigma','Sony',
+ 'Tachihara','Toyo','Vivitar','Wista','Xiaomi','Yashica','Zenit','Z CAM','Zeiss'
+].sort((a,b)=>a.localeCompare(b));
+function cameraEquipmentFields(profile,key){
+ const brand=profile.cameraBrand??'',optionsId='camera-brands-'+key;
+ return `<fieldset class="profile-fieldset"><legend>Camera / equipment</legend><div class="form-grid">
+  ${field('Camera brand','cameraBrand',brand,'text',`list="${esc(optionsId)}" maxlength="50" placeholder="Choose or enter a manufacturer"`)}
+  <datalist id="${esc(optionsId)}">${cameraBrands.map(name=>`<option value="${esc(name)}"></option>`).join('')}</datalist>
+  <div data-camera-model ${brand?'':'hidden'}>${field('Camera model (optional)','cameraModel',profile.cameraModel,'text',`maxlength="69" ${brand?'':'disabled'}`)}</div>
+ </div>${!brand&&profile.camera?`<small>Current equipment ${esc(profile.camera)}</small>`:''}</fieldset>`;
+}
+const bustCups='AAA AA A B C D DD DDD E EE F FF G GG H HH I J JJ K KK L M N O P'.split(' ');
+function modelSizeFields(profile,preselectBust=false) {
  const oldHeight=profile.height?.match(/^(\d)\s*(?:ft|['′])\s*(\d{1,2})\s*(?:in|["″])?$/i);
  const oldSizes=profile.measurements?.match(/^\s*(\d{2,3})\s*[-–/]\s*(\d{2,3})\s*[-–/]\s*(\d{2,3})(?:\s*in)?\s*$/i);
+ const useDefault=preselectBust&&profile.bustBand===undefined&&!profile.bustInches&&!profile.measurements;
+ const band=profile.bustBand??(useDefault?36:''),cup=profile.bustCup??(useDefault?'C':'');
+ const sizeOptions=(choices,value)=>choices.map(option=>`<option value="${option}" ${String(option)===String(value)?'selected':''}>${option}</option>`).join('');
  return `<fieldset class="profile-fieldset"><legend>Height</legend><div class="form-grid">
   ${numberSelect('Feet','heightFeet',profile.heightFeet??oldHeight?.[1]??'',3,8,'ft')}
   ${numberSelect('Inches','heightInches',profile.heightInches??oldHeight?.[2]??'',0,11,'in')}
  </div>${profile.height&&!oldHeight&&profile.heightFeet===undefined?`<small>Current height ${esc(profile.height)}</small>`:''}</fieldset>
  <fieldset class="profile-fieldset"><legend>Measurements (inches)</legend><div class="measurement-fields">
-  ${numberSelect('Bust','bustInches',profile.bustInches??oldSizes?.[1]??'',15,100,'in')}
+  ${numberSelect('Bust circumference','bustInches',profile.bustInches??oldSizes?.[1]??'',15,100,'in')}
   ${numberSelect('Waist','waistInches',profile.waistInches??oldSizes?.[2]??'',15,100,'in')}
   ${numberSelect('Hips','hipsInches',profile.hipsInches??oldSizes?.[3]??'',15,100,'in')}
- </div>${profile.measurements&&!oldSizes&&profile.bustInches===undefined?`<small>Current measurements ${esc(profile.measurements)}</small>`:''}</fieldset>`;
+ </div>${profile.measurements&&!oldSizes&&profile.bustInches===undefined?`<small>Current measurements ${esc(profile.measurements)}</small>`:''}</fieldset>
+ <fieldset class="profile-fieldset"><legend>Bra size</legend><div class="form-grid">
+  <label>Band (in)<select name="bustBand"><option value="">Select band</option>${sizeOptions(Array.from({length:24},(_,i)=>24+i*2),band)}</select></label>
+  <label>Cup<select name="bustCup"><option value="">Select cup</option>${sizeOptions(bustCups,cup)}</select></label>
+ </div>${useDefault?'<small>36C is preselected. Choose your size or leave both fields blank.</small>':''}</fieldset>`;
 }
 function socialFields(profile) {
  const instagram=profile.instagram?.match(/^https?:\/\/(?:www\.)?instagram\.com\/([a-z0-9._]+)\/?(?:[?#].*)?$/i)?.[1];
@@ -130,8 +153,8 @@ function profileForm() {
   <label class="upload-label">Change profile photo<input type="file" accept="image/jpeg,image/png,image/webp" data-upload="avatar"></label>
   <p class="form-message" id="upload-status" role="status"></p>
   <form class="platform-form" data-form="profile">
-   <div class="form-grid">${nameFields(currentUser)}${locationField(p.location,'profile')}${model?'':field('Camera / equipment','camera',p.camera,'text','maxlength="120"')}</div>
-   ${specialtyFields(p)}${area('About you','bio',p.bio,'maxlength="2500"')}${model?modelSizeFields(p):''}
+   <div class="form-grid">${nameFields(currentUser)}${locationField(p.location,'profile')}</div>
+   ${specialtyFields(p)}${area('About you','bio',p.bio,'maxlength="2500"')}${model?modelSizeFields(p,true):cameraEquipmentFields(p,'profile')}
    <div class="form-grid">${field('Website','website',p.website,'url','placeholder="https://…"')}${field('Portfolio website','portfolioUrl',p.portfolioUrl,'url','placeholder="https://…"')}${socialFields(p)}</div>
    <label class="check-label"><input type="checkbox" name="available" ${checked(p.available)}> Available for collaborations</label>
    <label class="check-label"><input type="checkbox" name="published" ${checked(p.published)}> Publish my profile after admin approval</label>
@@ -759,6 +782,7 @@ function memberProfileStats(u) {
  const p=u.profile;
  const stats=[['Location',p.location],['Availability',p.available?'Open to collaborate':''],['Height',u.role==='model'?p.height:'']];
  if(u.role==='model'){
+  if(p.bustBand&&p.bustCup)stats.push(['Bra size',`${p.bustBand} ${p.bustCup}`]);
   const measurements=[['Bust',p.bustInches],['Waist',p.waistInches],['Hips',p.hipsInches]].filter(([,value])=>Number(value)>0);
   stats.push(...(measurements.length?measurements.map(([label,value])=>[label,`${value} in`]):[['Measurements',p.measurements]]));
  }else stats.push(['Camera / equipment',p.camera]);
@@ -825,10 +849,9 @@ function memberEditForm(user) {
    ${nameFields(user)}
    ${field('Email address','email',user.email,'email','required maxlength="254"')}
    ${locationField(p.location,user.id)}
-   ${user.role==='model'?'':field('Camera / equipment','camera',p.camera,'text','maxlength="120"')}
    ${field('Website','website',p.website,'url')}${field('Portfolio website','portfolioUrl',p.portfolioUrl,'url')}${socialFields(p)}
   </div>
-  ${specialtyFields(p)}${user.role==='model'?modelSizeFields(p):''}
+  ${specialtyFields(p)}${user.role==='model'?modelSizeFields(p):cameraEquipmentFields(p,user.id)}
   ${area('Bio','bio',p.bio,'maxlength="2500"')}
   <small>If you change the email address, the member will sign in and verify it again.</small>
   ${formMessage}<button class="button" type="submit">Save member details ↗</button>
@@ -1165,8 +1188,8 @@ function adminBrandingImages(settings){
   <form class="platform-form website-logo-editor" data-form="branding-image" data-asset="${key}">
    <div class="website-logo-preview ${key==='siteFavicon'?'favicon-preview':''}"><img src="${esc(settings[key]||original)}" alt="${label} preview" data-brand-image-preview></div>
    <input name="image" type="hidden" value="${esc(settings[key]||original)}">
-   <label>Upload ${label.toLowerCase()}<input type="file" accept="image/jpeg,image/png,image/webp" data-brand-image-file></label>
-   <p class="help-copy">${help} JPEG, PNG, or WebP under 5 MB.</p>
+   <label>Upload ${label.toLowerCase()}<input type="file" accept="image/jpeg,image/png,image/webp,image/svg+xml,.svg" data-brand-image-file></label>
+   <p class="help-copy">${help} PNG, JPEG, or WebP under 5 MB. Self-contained SVG up to 512 KB.</p>
    ${formMessage}<div class="form-actions"><button class="button" type="submit">Save ${label.toLowerCase()}</button>
    <button class="quiet-button" type="button" data-reset-brand-image>Restore original</button></div>
   </form>
@@ -1660,8 +1683,8 @@ document.addEventListener('submit',e=>{const form=e.target;if(!form.matches('[da
   input.disabled=reset.disabled=true;
   try{
    if(file){
-    validateWebsiteImage(file);
-    const upload=await api('/api/uploads','POST',{purpose,data:await imageDataUrl(file)});
+    const image=brandingImageFile(file);
+    const upload=await api('/api/uploads','POST',{purpose,data:await imageDataUrl(image)});
     data.image=form.elements.image.value=upload.url;
     input.value='';
    }
@@ -1955,6 +1978,12 @@ document.addEventListener('keydown',e=>{
  e.preventDefault();
 });
 document.addEventListener('input',e=>{
+ if(e.target.matches('[name="cameraBrand"]')){
+  const model=$('[data-camera-model]',e.target.form);
+  model.hidden=!e.target.value.trim();
+  $('input',model).disabled=model.hidden;
+ }
+
  if(e.target.form?.matches('[data-form="branding"]'))updateBrandingPreview(e.target.form);
  if(e.target.form?.matches('[data-form="community"]')&&e.target.matches('input[type="text"],textarea')){
   updateCommunityPreview(e.target.form);
@@ -1984,6 +2013,14 @@ const imageDataUrl=blob=>new Promise((resolve,reject)=>{
  reader.onerror=()=>reject(new Error('Unable to read this image.'));
  reader.readAsDataURL(blob);
 });
+function brandingImageFile(file){
+ if(file.type==='image/svg+xml'||(!file.type&&/\.svg$/i.test(file.name))){
+  if(file.size>512*1024)throw new Error('Choose an SVG no larger than 512 KB.');
+  return file.type?file:new Blob([file],{type:'image/svg+xml'});
+ }
+ validateWebsiteImage(file);
+ return file;
+}
 function validateWebsiteImage(file){
  if(!['image/jpeg','image/png','image/webp'].includes(file.type))throw new Error('Choose a JPEG, PNG, or WebP image.');
  if(file.size>5*1024*1024)throw new Error('Choose an image smaller than 5 MB.');
@@ -1994,8 +2031,7 @@ document.addEventListener('change',async e=>{
  if(input.matches('[data-brand-image-file]')&&input.files.length){
   const file=input.files[0],form=input.form,message=$('.form-message',form);
   try{
-   validateWebsiteImage(file);
-   const preview=await imageDataUrl(file);
+   const preview=await imageDataUrl(brandingImageFile(file));
    if(input.files[0]!==file)return;
    $('[data-brand-image-preview]',form).src=preview;
    message.classList.remove('error-copy');

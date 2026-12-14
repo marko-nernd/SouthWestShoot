@@ -439,9 +439,11 @@ test('model profile fields store separate names, measurement choices, and canoni
  const route='/api/profile',session=signup.cookie;
  assert.equal((await call(route,'PATCH',{heightFeet:5,heightInches:12},session)).status,400);
  assert.equal((await call(route,'PATCH',{waistInches:101},session)).status,400);
+ assert.equal((await call(route,'PATCH',{bustBand:36},session)).status,400);
+ assert.equal((await call(route,'PATCH',{bustBand:35,bustCup:'DD'},session)).status,400);
  assert.equal((await call(route,'PATCH',{youtubeHandle:'https://youtube.com/@sample'},session)).status,400);
- const result=await call(route,'PATCH',{firstName:'Samantha',lastName:'Van Model',heightFeet:5,heightInches:0,bustInches:36,waistInches:28,hipsInches:38,
-  specialtyList:['Glamour','Bikini','Editorial','Bikini'],instagramHandle:'@sample.model',xHandle:'sample_model',youtubeHandle:'@sample-model',experience:12},session);
+ const result=await call(route,'PATCH',{firstName:'Samantha',lastName:'Van Model',heightFeet:5,heightInches:0,bustInches:36,bustBand:36,bustCup:'DD',waistInches:28,hipsInches:38,
+  specialtyList:['Glamour','Bikini','Editorial','Explicit','Bikini'],instagramHandle:'@sample.model',xHandle:'sample_model',youtubeHandle:'@sample-model',experience:12},session);
  assert.equal(result.status,200);
  assert.equal(result.data.user.name,'Samantha Van Model');
  const profile=result.data.user.profile;
@@ -449,7 +451,7 @@ test('model profile fields store separate names, measurement choices, and canoni
  assert.equal(profile.lastName,'Van Model');
  assert.equal(profile.height,'5 ft 0 in');
  assert.equal(profile.measurements,'Bust 36 in · Waist 28 in · Hips 38 in');
- assert.deepEqual(profile.specialtyList,['Glamour','Bikini','Editorial']);
+ assert.deepEqual(profile.specialtyList,['Glamour','Bikini','Editorial','Explicit']);
  assert.equal(profile.instagramHandle,'sample.model');
  assert.equal(profile.instagram,'https://www.instagram.com/sample.model');
  assert.equal(profile.x,'https://x.com/sample_model');
@@ -459,6 +461,8 @@ test('model profile fields store separate names, measurement choices, and canoni
  const edited=(await call('/api/me','GET',undefined,session)).data.user.profile;
  assert.equal(edited.height,'6 ft 1 in');
  assert.equal(edited.waistInches,28);
+ assert.equal(edited.bustBand,36);
+ assert.equal(edited.bustCup,'DD');
  assert.equal(edited.youtube,'https://www.youtube.com/@sample-model');
  assert.deepEqual(edited.specialtyList,['Glamour','Portrait']);
 });
@@ -477,6 +481,23 @@ test('existing profile names, measurements and social links survive the profile 
  assert.deepEqual(p.specialtyList,['Glamour','Creative Portraits']);
  assert.equal(p.instagramHandle,'old.model');
  assert.ok(!Object.hasOwn(p,'experience'));
+});
+test('photographer camera brands and optional models preserve legacy equipment and support admin editing',async()=>{
+ const uid=id(),email='camera-equipment@example.test';
+ await app.store.run("INSERT INTO users(id,email,name,role,password,status,profile,created) VALUES(?,?,?,'photographer',?,'approved',?,?)",
+  uid,email,'Equipment Fixture',await hashPassword(password),JSON.stringify({camera:'Legacy camera kit'}),new Date().toISOString());
+ const session=await login(email),route='/api/profile';
+ const legacy=await call(route,'PATCH',{cameraBrand:''},session);
+ assert.equal(legacy.data.user.profile.camera,'Legacy camera kit');
+ const equipment=await call(route,'PATCH',{cameraBrand:'Canon',cameraModel:'EOS R5'},session);
+ assert.equal(equipment.data.user.profile.camera,'Canon EOS R5');
+ assert.equal(equipment.data.user.profile.cameraBrand,'Canon');
+ const adminUpdate=await call('/api/admin/members/'+uid,'PATCH',{email,cameraBrand:'Mamiya',cameraModel:''},admin);
+ assert.equal(adminUpdate.status,200);
+ const profile=(await call('/api/me','GET',undefined,session)).data.user.profile;
+ assert.equal(profile.camera,'Mamiya');
+ assert.equal(profile.cameraModel,'');
+ assert.equal((await call('/api/admin/members/'+uid,'DELETE',undefined,admin)).status,200);
 });
 test('location suggestions rank large metros and validate member city selections',async()=>{
  const popular=(await call('/api/locations')).data.locations;
@@ -955,6 +976,21 @@ test('only a published website logo is served publicly and the stock logo can be
  assert.equal((await fetch(base+logo.data.url)).status,200);
  assert.equal((await call(route,'PATCH',{siteLogo:settings.siteLogo},admin)).status,200);
  assert.equal((await fetch(base+logo.data.url)).status,404);
+});
+test('branding accepts a standalone SVG and publishes it as a PNG',async()=>{
+ const route='/api/admin/settings',original=(await call('/api/public')).data.settings.siteLogo;
+ const svg=document=>'data:image/svg+xml;base64,'+Buffer.from(document).toString('base64');
+ const source=svg('<svg xmlns="http://www.w3.org/2000/svg" width="64" height="32"><rect width="64" height="32" fill="#ff8428"/></svg>');
+ assert.equal((await call('/api/uploads','POST',{data:source,purpose:'event'},admin)).status,400);
+ const invalid=svg('<svg xmlns="http://www.w3.org/2000/svg"><image href="https://example.test/image.png"/></svg>');
+ assert.equal((await call('/api/uploads','POST',{data:invalid,purpose:'logo'},admin)).status,400);
+ const upload=await call('/api/uploads','POST',{data:source,purpose:'logo'},admin);
+ assert.equal(upload.status,201);
+ assert.equal((await call(route,'PATCH',{siteLogo:upload.data.url},admin)).status,200);
+ const response=await fetch(base+upload.data.url);
+ assert.equal(response.headers.get('content-type'),'image/png');
+ assert.equal((await sharp(Buffer.from(await response.arrayBuffer())).metadata()).width,64);
+ assert.equal((await call(route,'PATCH',{siteLogo:original},admin)).status,200);
 });
 test('white-label settings brand page HTML, favicons, and custom email copy and logos',async()=>{
  const route='/api/admin/settings',template='/api/admin/email-templates/membershipApproval';

@@ -301,14 +301,18 @@ test('admin member and attendance information stays in a compact table row',()=>
 test('the shoot editor only enables travel fields for destinations',()=>{
  const source=readFileSync(new URL('../public/account.js',import.meta.url),'utf8');
  const {destinationTravelEditor}=runInNewContext(source+'\n({destinationTravelEditor})',{
-  document:{addEventListener(){}},escapeHTML:value=>String(value??'')
+  document:{addEventListener(){}},escapeHTML:value=>String(value??''),destinationIdLabels:{passport:'Passport'}
  });
  assert.match(destinationTravelEditor({category:'Studio'}),/data-destination-travel hidden disabled/);
  const destination=destinationTravelEditor({category:'Destination',destinationTravel:{meetingPoint:'Visitor center'}});
  assert.doesNotMatch(destination,/hidden disabled/);
- assert.match(destination,/name="travelMeetingPoint" type="text" value="Visitor center"/);
- assert.match(destination,/name="travelMapUrl"/);
- assert.match(destination,/name="travelTransportation"/);
+ assert.match(destination,/name="meetingPoint" type="text" value="Visitor center"/);
+ assert.match(destination,/name="mapUrl"/);
+ assert.match(destination,/name="transportation"/);
+ assert.match(destination,/name="flightInfo"/);
+ assert.match(destination,/name="hotelUrl"/);
+ assert.match(destination,/name="rideUrl"/);
+ assert.match(destination,/name="idRequirement"/);
 });
 
 

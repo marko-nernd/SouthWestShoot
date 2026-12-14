@@ -148,13 +148,15 @@ test('destination details and the admin payment and attendee summary have distin
  };
  const {shootPage,adminShootSummary}=runInNewContext(script+'\n({shootPage,adminShootSummary})',context);
  const event={category:'Destination',title:'Travel shoot',id:'travel',status:'published',startsAt:'2099-05-01',image:'/assets/hero.jpg',
-  destinationTravel:{meetingPoint:'Trailhead',mapUrl:'https://example.test/map',airport:'TUS',transportation:'Carpool',arrival:'9 AM check-in'}};
+  destinationTravel:{meetingPoint:'Trailhead',mapUrl:'https://example.test/map',airport:'TUS',transportation:'Carpool',arrival:'9 AM check-in',hotelName:'Desert Inn',idRequirement:'passport'}};
  const details=shootPage(event);
- assert.match(details,/<h2>Getting there<\/h2>/);
+ assert.match(details,/<h2>Destination travel<\/h2>/);
  assert.match(details,/Trailhead/);
  assert.match(details,/9 AM check-in/);
+ assert.match(details,/Desert Inn/);
+ assert.match(details,/Passport/);
  assert.match(details,/href="https:\/\/example.test\/map"/);
- assert.doesNotMatch(shootPage({...event,category:'House'}),/Getting there/);
+ assert.doesNotMatch(shootPage({...event,category:'House'}),/Destination travel/);
  const admin=adminShootSummary({model:[{id:'model',name:'Example Model'}],photographer:[]},0,5375);
  assert.match(admin,/<dt>Live payments<\/dt><dd>\$0.00/);
  assert.match(admin,/<dt>Stripe test payments<\/dt><dd>\$53.75/);
@@ -253,15 +255,30 @@ test('the community editor and public section use the same image, framing, and t
 });
 
 
-test('a portfolio photo button opens the existing full image viewer',()=>{
+test('portfolio photos open one viewer and advance by buttons or arrow keys',()=>{
  const nodes=new Map(['#main','#year','#inquiry-form','#media-content','#media-dialog'].map(key=>[key,{
-  innerHTML:'',open:false,addEventListener(){},showModal(){this.open=true;}
+  innerHTML:'',open:false,addEventListener(){},showModal(){assert.equal(this.open,false);this.open=true;}
  }]));
+ const photo={},title={},position={};
+ nodes.get('#media-content').querySelector=key=>({'img':photo,'#media-title':title,'[data-portfolio-position]':position})[key];
  const listeners=new Map();
  const context={document:{querySelector:key=>nodes.get(key),querySelectorAll:()=>[],addEventListener:(name,callback)=>listeners.set(name,callback)},window:{addEventListener(){}}};
  runInNewContext(script,context);
- const button={dataset:{viewPortfolio:'upload-id',photoTitle:'Portfolio photo'},matches:selector=>selector==='[data-view-portfolio]'};
- listeners.get('click')({target:{closest:selector=>selector==='button'?button:null}});
+ const gallery={querySelectorAll:()=>thumbnails};
+ const thumbnails=[1,2,3,4].map(n=>({
+  dataset:{viewPortfolio:'upload-'+n,photoTitle:'Portfolio photo '+n},closest:()=>gallery,matches:selector=>selector==='[data-view-portfolio]'
+ }));
+ const click=button=>listeners.get('click')({target:{closest:selector=>selector==='button'?button:null}});
+ click(thumbnails[0]);
  assert.equal(nodes.get('#media-dialog').open,true);
- assert.match(nodes.get('#media-content').innerHTML,/src="\/media\/upload-id"/);
+ assert.match(nodes.get('#media-content').innerHTML,/src="\/media\/upload-1"/);
+ assert.match(nodes.get('#media-content').innerHTML,/Next photo/);
+ click({dataset:{portfolioStep:'1'},matches:selector=>selector==='[data-portfolio-step]'});
+ assert.equal(photo.src,'/media/upload-2');
+ assert.equal(position.textContent,'2 / 4');
+ listeners.get('keydown')({key:'ArrowLeft',preventDefault(){}});
+ assert.equal(photo.src,'/media/upload-1');
+ listeners.get('keydown')({key:'ArrowLeft',preventDefault(){}});
+ assert.equal(photo.src,'/media/upload-4');
+ assert.equal(title.textContent,'Portfolio photo 4');
 });

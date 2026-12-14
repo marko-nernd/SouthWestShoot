@@ -457,3 +457,6 @@
 .portfolio-grid .portfolio-thumbnail { height: 100%; }
 .portfolio-thumbnail img { display: block; }
 .portfolio-thumbnail:focus-visible { outline: 2px solid var(--orange); outline-offset: 3px; }
+
+.destination-travel-group { display: grid; gap: 9px; min-width: 0; margin: 0; padding: 10px; border: 1px solid var(--line); }
+.destination-travel-group legend { color: var(--muted); }

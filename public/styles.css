@@ -261,3 +261,9 @@ label, legend, small, .eyebrow, .event-meta, .status, .tag { font-family: var(--
 }
 .shoot-page-head .shoot-schedule li span { font-size: .8rem; font-weight: 500; }
 .shoot-roster-notice { margin-bottom: 10px; }
+
+.portfolio-viewer-controls { display: flex; justify-content: center; align-items: center; gap: 14px; margin-top: 12px; }
+.portfolio-viewer-controls button { min-width: 44px; min-height: 44px; padding: 4px 10px; font-size: 21px; }
+.portfolio-viewer-controls span { color: var(--muted); font-variant-numeric: tabular-nums; }
+.shoot-travel-group + .shoot-travel-group { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
+.shoot-travel-group h3 { font-size: .95rem; margin: 0 0 8px; }

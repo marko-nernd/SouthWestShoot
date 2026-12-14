@@ -181,7 +181,7 @@ function portfolioPanel(){
    <label class="upload-label">Upload profile photo<input type="file" accept="image/jpeg,image/png,image/webp" data-upload="avatar"></label>
    ${p.avatar?'<button class="quiet-button" data-remove-avatar>Remove photo</button>':''}
   </div>
-  <div class="portfolio-grid">${photos.map((ref,index)=>`<div>
+  <div class="portfolio-grid" data-portfolio-gallery>${photos.map((ref,index)=>`<div>
    ${portfolioThumbnail(ref,currentUser.name,index)}
    <button type="button" data-remove-portfolio="${esc(ref)}" aria-label="Remove portfolio photo ${index+1}">×</button>
   </div>`).join('')}</div>
@@ -825,7 +825,7 @@ function memberProfileContent(u) {
   <p class="eyebrow">${roleLabel(u.role)}</p><p>${esc(p.bio||'This creative is still writing their introduction.')}</p>
   ${memberProfileStats(u)}
   ${socialLinks(p,true)}</div></div>
-  ${p.portfolio?.length?`<h2 class="portfolio-title">Selected work.</h2><div class="public-portfolio">${p.portfolio.map((ref,index)=>portfolioThumbnail(ref,u.name,index)).join('')}</div>`:''}`;
+  ${p.portfolio?.length?`<h2 class="portfolio-title">Selected work.</h2><div class="public-portfolio" data-portfolio-gallery>${p.portfolio.map((ref,index)=>portfolioThumbnail(ref,u.name,index)).join('')}</div>`:''}`;
 }
 function memberProfile(u) {
  return page(u.blurred?'Creative profile':esc(u.name),u.blurred?'SOUTHWEST SHOOT':'MEET THE CREATIVE',
@@ -1009,18 +1009,38 @@ function scheduleEditor(event) {
 const sortedShoots = events => [...events].sort((a,b)=>
  (Date.parse(b.startsAt||`${b.year||'1900'}-01-01`)||0)-(Date.parse(a.startsAt||`${a.year||'1900'}-01-01`)||0));
 function destinationTravelEditor(event) {
- const {meetingPoint,mapUrl,airport,transportation,arrival}=event.destinationTravel??{};
- const active=event.category==='Destination';
+ const travel=event.destinationTravel??{},active=event.category==='Destination';
+ const url=(label,name)=>field(label,name,travel[name],'url','maxlength="1000" placeholder="https://…"');
+ const notes=(label,name,placeholder)=>area(label,name,travel[name],`maxlength="1200" placeholder="${placeholder}"`);
  return `<fieldset class="destination-travel-editor" data-destination-travel ${active?'':'hidden disabled'}>
-  <legend>Getting there</legend>
-  <p class="help-copy">Give attendees a meeting point, a map pin, and enough notice to plan their trip. These details appear on the shoot page.</p>
-  <div class="form-grid">
-   ${field('Meeting point or address','travelMeetingPoint',meetingPoint,'text','maxlength="240" placeholder="Hotel lobby, trailhead, or street address"')}
-   ${field('Map link','travelMapUrl',mapUrl,'url','maxlength="1000" placeholder="https://…"')}
-   ${field('Nearest airport','travelAirport',airport,'text','maxlength="160" placeholder="Airport name or code, plus drive time"')}
-  </div>
-  ${area('Transportation and parking','travelTransportation',transportation,'maxlength="1200" placeholder="Shuttle or rideshare options, carpool point, parking fees, or road access"')}
-  ${area('Arrival and check-in','travelArrival',arrival,'maxlength="1200" placeholder="When to arrive, where to check in, and any lodging or access notes"')}
+  <legend>Destination travel</legend>
+  <p class="help-copy">Fill in the sections that apply. These details appear on the shoot page. Include general instructions and booking links.</p>
+  <fieldset class="destination-travel-group"><legend>Flights</legend>
+   <div class="form-grid">
+    ${field('Recommended airport','airport',travel.airport,'text','maxlength="160" placeholder="Airport name or code"')}
+    ${url('Flight information link','flightUrl')}
+   </div>
+   ${notes('Flight details','flightInfo','Recommended arrival and departure windows or suggested flights')}
+  </fieldset>
+  <fieldset class="destination-travel-group"><legend>Hotel</legend>
+   <div class="form-grid">
+    ${field('Hotel name','hotelName',travel.hotelName,'text','maxlength="160"')}
+    ${url('Hotel booking link','hotelUrl')}
+   </div>
+   ${notes('Hotel details','hotelInfo','Address, room block, booking deadline, or check-in time')}
+  </fieldset>
+  <fieldset class="destination-travel-group"><legend>Rides and parking</legend>
+   <div class="form-grid">${field('Meeting point or address','meetingPoint',travel.meetingPoint,'text','maxlength="240" placeholder="Hotel lobby, trailhead, or street address"')}
+    ${url('Map link','mapUrl')}${url('Ride or shuttle link','rideUrl')}</div>
+   ${notes('Ride details','transportation','Airport pickup, shuttle times, rideshare, or parking instructions')}
+  </fieldset>
+  <fieldset class="destination-travel-group"><legend>Check-in and ID</legend>
+   <label>Passport or ID required<select name="idRequirement"><option value="">Not specified</option>
+    ${Object.entries(destinationIdLabels).map(([value,label])=>`<option value="${value}" ${travel.idRequirement===value?'selected':''}>${label}</option>`).join('')}
+   </select></label>
+   ${notes('ID notes','idNotes','Documents guests should bring')}
+   ${notes('Arrival and check-in','arrival','Where to check in and what time to arrive')}
+  </fieldset>
  </fieldset>`;
 }
 function eventEditor(e={}){const categories=new Set(['Studio','House','Outside','Destination','Seasonal','Editorial','Lifestyle',e.category].filter(Boolean));const images=[['/assets/flyer-turkey.jpg','Turkey Thong original flyer'],['/assets/flyer-spring.jpg','Spring original flyer'],['/assets/flyer-frosty.jpg','Frosty original flyer'],['/assets/hero.jpg','South Mountain'],['/assets/pool.jpg','Poolside'],['/assets/studio.jpg','Studio']];if(e.image?.startsWith('/media/'))images.push([e.image,'Uploaded event flyer']);return `<section class="work-panel"><h2>${e.id?'Edit shoot.':'Create a shoot.'}</h2><form data-form="event" data-id="${esc(e.id||'')}" class="platform-form"><div class="form-grid">${field('Shoot title','title',e.title,'text','required maxlength="160"')}<label>Category<select name="category">${[...categories].map(s=>`<option ${s===e.category?'selected':''}>${esc(s)}</option>`).join('')}</select></label><div class="shoot-location">${field('Location','location',e.location,'text','maxlength="200"')}</div>${shootRoleFields(e,'model')}${shootRoleFields(e,'photographer')}<p class="capacity-total">Total capacity <output data-capacity-total>${e.capacity??20}</output></p><label>Publication status<select name="status">${['draft','published','archived'].map(s=>`<option value="${s}" ${s===(e.status||'draft')?'selected':''}>${s==='draft'?'Draft — private':s==='published'?'Published — requests open':'Archived — past event'}</option>`).join('')}</select></label>${field('Archive year (for past events)','year',e.year||new Date().getFullYear(),'number','min="2000" max="2100"')}<label>Flyer / cover image<select name="image" id="event-image">${images.map(([url,label])=>`<option value="${url}" ${url===(e.image||'/assets/hero.jpg')?'selected':''}>${label}</option>`).join('')}</select></label></div>${scheduleEditor(e)}${destinationTravelEditor(e)}<label class="upload-label">Upload a new flyer<input type="file" accept="image/jpeg,image/png,image/webp" data-upload="event"></label><p class="form-message" id="event-upload-status" role="status"></p>${area('Description / shoot brief','description',e.description,'maxlength="5000"')}${e.id&&e.modelSpots===undefined?`<p class="help-copy">This shoot currently has ${e.capacity} shared spots. Enter both limits to split capacity by role.</p>`:''}<p class="help-copy">Publishing requires a future date and location. Set either price to zero for free admission for that role. Approved members can pay from their workspace.</p>${formMessage}<div class="form-actions"><button class="button" type="submit">${e.id?'Save changes':'Create shoot'} ↗</button><button type="button" class="quiet-button" data-cancel-event>Cancel</button></div></form></section>`;}
@@ -1753,17 +1773,16 @@ document.addEventListener('submit',e=>{const form=e.target;if(!form.matches('[da
  }
  if(kind==='settings'){await api('/api/admin/settings','PATCH',data);await loadPublic();notify('Website content saved.');$('.form-message',form).textContent='Your changes are saved.';}
  if(kind==='event'){
-  const {modelSpots,photographerSpots,shootDate,startTime,endTime,
-   travelMeetingPoint,travelMapUrl,travelAirport,travelTransportation,travelArrival,...fields}=data;
+  const travelFields=$$('input[name],select[name],textarea[name]',$('[data-destination-travel]',form));
+  const destinationTravel=data.category==='Destination'?Object.fromEntries(travelFields.map(control=>[control.name,data[control.name]])):undefined;
+  for(const control of travelFields)delete data[control.name];
+  const {modelSpots,photographerSpots,shootDate,startTime,endTime,...fields}=data;
   const days=$$('[data-shoot-day]',form).map(row=>({date:$('[name=shootDate]',row).value,startTime:$('[name=startTime]',row).value,endTime:$('[name=endTime]',row).value})).filter(day=>day.date||day.startTime||day.endTime);
   const previous=adminData?.events.find(event=>event.id===form.dataset.id);
   const legacy=previous&&$('[data-legacy-day]',form)&&legacyScheduleDay(previous);
   const keepLegacy=legacy&&days.length===1&&days[0].date===legacy.date&&days[0].startTime===legacy.startTime&&!days[0].endTime;
   if((modelSpots==='')!==(photographerSpots===''))throw new Error('Enter both limits to split spots by role.');
   const spots=modelSpots===''?{}:{modelSpots:Number(modelSpots),photographerSpots:Number(photographerSpots)};
-  const destinationTravel=fields.category==='Destination'?{
-   meetingPoint:travelMeetingPoint,mapUrl:travelMapUrl,airport:travelAirport,transportation:travelTransportation,arrival:travelArrival
-  }:undefined;
   const payload={...fields,...spots,destinationTravel,photographerPriceCents:Math.round(Number(data.photographerPrice)*100),modelPriceCents:Math.round(Number(data.modelPrice)*100),...(keepLegacy?{}:{schedule:days})};await api('/api/admin/events'+(form.dataset.id?'/'+form.dataset.id:''),form.dataset.id?'PATCH':'POST',payload);await loadPublic();await renderAccountPage(location.hash.slice(1));notify('Shoot saved.');}
  });});
 async function accountAction(button,fn){if(button.disabled)return;button.disabled=true;try{await fn();}catch(e){notify(e.message,'danger');}finally{button.disabled=false;}}

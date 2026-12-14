@@ -372,17 +372,28 @@ function adminShootSummary(attendees,liveNetCents,testNetCents) {
  </dl>
  ${shootRosters(attendees,true)}`;
 }
+const destinationIdLabels={
+ none:'No ID required by the organizer', 'photo-id':'Government-issued photo ID',
+ passport:'Passport', 'passport-or-id':'Passport or government-issued photo ID'
+};
 function destinationTravelSection(shoot) {
  if(shoot.category!=='Destination'||!shoot.destinationTravel)return '';
- const {meetingPoint,mapUrl,airport,transportation,arrival}=shoot.destinationTravel;
- const rows=[['Meeting point',meetingPoint],['Nearest airport',airport],['Transportation and parking',transportation],['Arrival and check-in',arrival]]
-  .filter(([,value])=>value);
- if(!rows.length&&!mapUrl)return '';
- return `<section class="shoot-travel">
-  <h2>Getting there</h2>
-  ${rows.length?`<dl>${rows.map(([label,value])=>`<div><dt>${label}</dt><dd>${escapeHTML(value)}</dd></div>`).join('')}</dl>`:''}
-  ${mapUrl?`<a class="text-button" href="${escapeHTML(mapUrl)}" rel="noopener noreferrer" target="_blank">Open map ${arrow}</a>`:''}
- </section>`;
+ const travel=shoot.destinationTravel;
+ const groups=[
+  ['Flights',[['Recommended airport',travel.airport],['Flight details',travel.flightInfo]],[['Flight information',travel.flightUrl]]],
+  ['Hotel',[['Hotel',travel.hotelName],['Hotel details',travel.hotelInfo]],[['Book hotel',travel.hotelUrl]]],
+  ['Rides and parking',[['Meeting point',travel.meetingPoint],['Ride details',travel.transportation]],[['Open map',travel.mapUrl],['Ride or shuttle information',travel.rideUrl]]],
+  ['Check-in and ID',[['ID requirement',destinationIdLabels[travel.idRequirement]],['ID notes',travel.idNotes],['Arrival and check-in',travel.arrival]],[]]
+ ].map(([heading,entries,links])=>{
+  const rows=entries.filter(([,value])=>value);
+  const actions=links.filter(([,url])=>url);
+  if(!rows.length&&!actions.length)return '';
+  return `<section class="shoot-travel-group"><h3>${heading}</h3>
+   ${rows.length?`<dl>${rows.map(([label,value])=>`<div><dt>${label}</dt><dd>${brandHtml(value)}</dd></div>`).join('')}</dl>`:''}
+   ${actions.map(([label,url])=>`<a class="text-button" href="${escapeHTML(url)}" rel="noopener noreferrer" target="_blank">${label} ${arrow}</a>`).join('')}
+  </section>`;
+ }).join('');
+ return groups?`<section class="shoot-travel"><h2>Destination travel</h2>${groups}</section>`:'';
 }
 async function loadAdminShootAttendees(eventId,holder) {
  try{
@@ -449,17 +460,43 @@ function shootPage(shoot) {
   </div>
  </section>`;
 }
-function openMedia(item) {
+let portfolioViewer=null;
+function openMedia(item,gallery=null) {
  if(!item)return;
+ portfolioViewer=gallery;
  const holder=$('#media-content');
  const image=escapeHTML(asset(item.image));
  const mediaMarkup=item.video
   ? `<video src="${escapeHTML(asset(item.video))}" poster="${image}" controls playsinline preload="metadata"></video>`
   : `<img src="${image}" alt="${brandHtml(item.title)}">`;
- holder.innerHTML=`${mediaMarkup}<h2 id="media-title">${brandHtml(item.title)}</h2><p>${brandHtml(item.caption)}</p>`;
+ holder.innerHTML=`${mediaMarkup}<h2 id="media-title">${brandHtml(item.title)}</h2>
+  ${gallery?.photos.length>1?`<nav class="portfolio-viewer-controls" aria-label="Portfolio photos">
+   <button type="button" class="quiet-button" data-portfolio-step="-1" aria-label="Previous photo">←</button>
+   <span data-portfolio-position aria-live="polite">${gallery.index+1} / ${gallery.photos.length}</span>
+   <button type="button" class="quiet-button" data-portfolio-step="1" aria-label="Next photo">→</button>
+  </nav>`:''}
+  ${item.caption?`<p>${brandHtml(item.caption)}</p>`:''}`;
  $('#media-dialog').showModal();
  if(item.video)$('video',holder).play().catch(()=>{});
  $('video.hero-media')?.pause();
+}
+function openPortfolioPhoto(button) {
+ const collection=button.closest('[data-portfolio-gallery]');
+ const thumbnails=collection?$$('[data-view-portfolio]',collection):[button];
+ const photos=thumbnails.map(photo=>({image:'/media/'+encodeURIComponent(photo.dataset.viewPortfolio),title:photo.dataset.photoTitle}));
+ const index=thumbnails.indexOf(button);
+ if(index>=0)openMedia(photos[index],{photos,index});
+}
+function stepPortfolioPhoto(direction) {
+ const gallery=portfolioViewer;
+ if(!gallery||gallery.photos.length<2||!$('#media-dialog').open)return;
+ gallery.index=(gallery.index+direction+gallery.photos.length)%gallery.photos.length;
+ const {image,title}=gallery.photos[gallery.index],holder=$('#media-content');
+ const photo=$('img',holder);
+ photo.alt=title;
+ photo.src=image;
+ $('#media-title',holder).textContent=title;
+ $('[data-portfolio-position]',holder).textContent=`${gallery.index+1} / ${gallery.photos.length}`;
 }
 function showSlide(index) {
  const slide=siteSlides?.[index];
@@ -500,10 +537,8 @@ document.addEventListener('click',e=>{
  if(b.matches('[data-inquire]')){inquiry();return;}
  if(b.matches('[data-close]')){b.closest('dialog').close();return;}
  if(b.matches('[data-save]')){const id=b.dataset.save;saved.has(id)?saved.delete(id):saved.add(id);let persisted=true;try{localStorage.setItem('sw-saved',JSON.stringify([...saved]));}catch{persisted=false;}updateCount();if(route==='saved')renderEvents();else $$(`[data-save="${id}"]`).forEach(el=>{el.textContent=saved.has(id)?'♥':'♡';el.setAttribute('aria-pressed',String(saved.has(id)));el.setAttribute('aria-label',`${saved.has(id)?'Unsave':'Save'} ${brandText(events.find(x=>x.id===id).title)}`);});notify(persisted?(saved.has(id)?'Added to your saved shoots':'Removed from saved shoots'):'Browser storage is unavailable. This change applies only to this visit.',persisted?'success':'warning');}
- if(b.matches('[data-view-portfolio]')){
-  openMedia({image:'/media/'+encodeURIComponent(b.dataset.viewPortfolio),title:b.dataset.photoTitle});
-  return;
- }
+ if(b.matches('[data-view-portfolio]')){openPortfolioPhoto(b);return;}
+ if(b.matches('[data-portfolio-step]')){stepPortfolioPhoto(Number(b.dataset.portfolioStep));return;}
  if(b.matches('[data-media]'))openMedia(media.find(x=>x.id===b.dataset.media));
  if(b.matches('[data-hero-film]')){
   const slide=siteSlides?.[heroSlideIndex];
@@ -543,9 +578,14 @@ document.addEventListener('click',e=>{
  }
  if(b.matches('.menu-toggle')){const open=$('#mobile-nav').hidden;$('#mobile-nav').hidden=!open;b.setAttribute('aria-expanded',String(open));}
 });
+document.addEventListener('keydown',e=>{
+ if(!portfolioViewer||!$('#media-dialog').open||!['ArrowLeft','ArrowRight'].includes(e.key))return;
+ e.preventDefault();
+ stepPortfolioPhoto(e.key==='ArrowLeft'?-1:1);
+});
 document.addEventListener('input',e=>{if(e.target.id==='event-search'){archivePage=1;search=e.target.value;renderEvents();}});
 $('#inquiry-form').addEventListener('submit',e=>{e.preventDefault();const data=new FormData(e.target);const body=`Name: ${data.get('name')}\nRole: ${data.get('role')}\n\n${data.get('message')}`;location.href=`mailto:${siteSettings.contactEmail}?subject=${encodeURIComponent(siteTitle()+' — '+data.get('role')+' inquiry')}&body=${encodeURIComponent(body)}`;notify('Continue in your email app to send your inquiry.','warning');});
-$$('dialog').forEach(d=>{d.addEventListener('click',e=>{if(e.target===d){const r=d.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)d.close();}});d.addEventListener('close',()=>{if(d.id==='media-dialog'){$('video',d)?.pause();$('#media-content').innerHTML='';}});});
+$$('dialog').forEach(d=>{d.addEventListener('click',e=>{if(e.target===d){const r=d.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)d.close();}});d.addEventListener('close',()=>{if(d.id==='media-dialog'){portfolioViewer=null;$('video',d)?.pause();$('#media-content').innerHTML='';}});});
 window.addEventListener('hashchange',()=>{render();window.scrollTo(0,0);main.focus({preventScroll:true});});
 document.addEventListener('visibilitychange',()=>{if(document.hidden)$$('video').forEach(v=>v.pause());});
 $('#year').textContent=new Date().getFullYear();

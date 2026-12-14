@@ -690,9 +690,10 @@ function notificationConversation({thread,replies},admin){
  </section>`;
 }
 function adminNotifications(data,recipient){
- return `<section class="work-panel"><h2>Send a direct message</h2>
+ return `<section class="work-panel"><h2>Send a notification</h2>
   ${data.recipients.length?`<form class="platform-form notification-compose" data-form="send-notification">
    <label>Recipient<select name="recipient" required><option value="">Choose a member</option>
+    <option value="all-members">All members (${data.recipients.length})</option>
     ${data.recipients.map(user=>`<option value="${esc(user.id)}" ${user.id===recipient?'selected':''}>${esc(user.name)} · ${esc(user.email)}</option>`).join('')}
    </select></label>
    ${field('Subject','subject','','text','required maxlength="120"')}
@@ -711,7 +712,7 @@ const adminPageIntro={
  shoots:'Create and publish shoots, set prices and capacity, and manage past events.',
  requests:'See who is attending each shoot and review older manual requests. Paid reservations confirm automatically after Stripe verifies payment. Pending checkouts hold a spot until they expire or are cancelled.',
  payments:'Review event transactions, check Stripe status, and cancel or refund eligible payments.',
- notifications:'Send private messages, review member replies, and respond in the same conversation.',
+ notifications:'Notify a single member or all active members, and respond to replies in private conversations.',
  website:'Edit the community section, homepage slides, contact details, and partner carousel.',
  media:'Browse uploaded member photos, event flyers, and partner icons.',
  settings:'Set the website style, manage checkout fees and discount codes, control maintenance mode, and edit email templates.',
@@ -743,7 +744,13 @@ function blurredProfile(u) {
 }
 function memberCard(u) {
  if(u.blurred)return `<article class="creative-card guest-profile"><a href="${profileHref(u)}" aria-label="Preview ${roleLabel(u.role).toLowerCase()} profile">${blurredProfile(u)}<p class="eyebrow">${roleLabel(u.role)}</p></a>${socialLinks(u.profile)}</article>`;
- return `<a href="${profileHref(u)}" class="creative-card"><div class="creative-image">${u.profile.avatar?`<img src="/media/${esc(u.profile.avatar)}" alt="${esc(u.name)}" loading="lazy">`:`<span class="creative-initials">${esc(u.name.slice(0,1))}</span>`}${u.profile.available?'<span class="tag">Open to collaborate</span>':''}</div><p class="eyebrow">${roleLabel(u.role)} / ${esc(u.profile.location||'Southwest community')}</p><h3>${esc(u.name)} <span>↗</span></h3>${u.profile.specialties?`<p class="eyebrow specialty-line">${esc(u.profile.specialties)}</p>`:''}</a>`;
+ return `<a href="${profileHref(u)}" class="creative-card creative-card-member" aria-label="View profile of ${esc(u.name)}, ${roleLabel(u.role)}">
+  <div class="creative-image">
+   ${u.profile.avatar?`<img src="/media/${esc(u.profile.avatar)}" alt="" loading="lazy">`:`<span class="creative-initials" aria-hidden="true">${esc(u.name.slice(0,1))}</span>`}
+   <div class="creative-card-identity"><h3>${esc(u.name)}</h3><p>${roleLabel(u.role)}</p></div>
+   <span class="creative-card-action" aria-hidden="true">View profile ↗</span>
+  </div>
+ </a>`;
 }
 function directory(members){return page('Find your <em>people.</em>','MODELS & PHOTOGRAPHERS',`<section class="section light directory-section"><div class="toolbar"><div class="filters" aria-label="Filter members"><button class="chip active" data-member-role="all" aria-pressed="true">Everyone</button><button class="chip" data-member-role="model" aria-pressed="false">Models</button><button class="chip" data-member-role="photographer" aria-pressed="false">Photographers</button></div>${currentUser?'<label><span class="visually-hidden">Search creatives</span><input class="search" id="member-search" type="search" placeholder="Search name or location…"></label>':'<a class="text-button" href="#login">Sign in to view profiles ↗</a>'}</div><div class="creative-grid" id="member-results">${members.length?members.map(memberCard).join(''):'<div class="empty"><h2>Make the first introduction.</h2><p>Approved members appear here when they choose to publish their profiles.</p><a href="#signup" class="button">Join the community ↗</a></div>'}</div></section>`,`Meet the models and photographers behind the work. Find your next creative connection.`);}
 let directoryMembers=[],directoryRole='all';
@@ -1513,12 +1520,17 @@ document.addEventListener('submit',e=>{const form=e.target;if(!form.matches('[da
   return;
  }
  if(kind==='send-notification'){
-  await api('/api/admin/notifications','POST',data);
+  const broadcast=data.recipient==='all-members';
+  if(broadcast&&!window.confirm('Send this notification to all active members? Each member will get a private conversation.')){
+   $('.form-message',form).textContent='';
+   return;
+  }
+  const result=await api('/api/admin/notifications','POST',data);
   if(form.isConnected){
    const hash=location.hash.slice(1);
    if(/^admin\/notifications\/\d+$/.test(hash))location.hash='admin/notifications';
    else await renderAccountPage(hash);
-   notify('Notification sent.');
+   notify(broadcast?`Notification sent to ${result.sent} member${result.sent===1?'':'s'}.`:'Notification sent.');
   }
   return;
  }

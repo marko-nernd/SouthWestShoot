@@ -85,28 +85,28 @@ test('shoot cards link to shareable full pages with guest pricing and registrati
 });
 
 
-test('homepage slides rotate every four seconds and users can pause rotation',()=>{
+test('homepage slides rotate every four seconds with the video button on the first slide',()=>{
  let advance,interval;
  const button=()=>({dataset:{},classList:{toggle(){}},setAttribute(){},addEventListener(){}});
- const nodes=new Map(['#main','#year','#inquiry-form','[data-pause-hero]','[data-hero-film]','[data-hero-media]','#hero-title','#hero-eyebrow','#hero-kicker','#hero-caption','#video-toggle'].map(selector=>[selector,button()]));
+ const nodes=new Map(['#main','#year','#inquiry-form','[data-hero-film]','[data-hero-media]','#hero-title','#hero-eyebrow','#hero-kicker','#hero-caption','#video-toggle'].map(selector=>[selector,button()]));
  const context={
   document:{hidden:false,querySelector:selector=>nodes.get(selector),querySelectorAll:()=>[],addEventListener(){}},
   window:{addEventListener(){}},matchMedia:()=>({matches:false}),clearInterval(){},
   setInterval(callback,ms){advance=callback;interval=ms;}
  };
  runInNewContext(script+`
-siteSlides=[{headline:'First',image:'/assets/hero.jpg'},{headline:'Second',image:'/assets/pool.jpg'}];startHeroCarousel();`,context);
+siteSlides=[{headline:'First',image:'/assets/hero.jpg',video:'/assets/hero.mp4'},{headline:'Second',image:'/assets/pool.jpg',video:'/assets/pool.mp4'}];startHeroCarousel();showSlide(0);`,context);
  assert.equal(interval,4000);
- advance();
- assert.equal(nodes.get('#hero-title').innerHTML,'Second');
- nodes.get('[data-pause-hero]').dataset.paused='true';
- advance();
- assert.equal(nodes.get('#hero-title').innerHTML,'Second');
- nodes.get('[data-pause-hero]').dataset.paused='false';
- advance();
- assert.equal(nodes.get('#hero-title').innerHTML,'First');
+ assert.equal(nodes.get('#video-toggle').hidden,false);
+ assert.doesNotMatch(runInNewContext('home()',context),/Pause slides/);
+ advance();assert.equal(nodes.get('#hero-title').innerHTML,'Second');
+ assert.equal(nodes.get('#video-toggle').hidden,true);
+ runInNewContext('heroPaused=true',context);
+ advance();assert.equal(nodes.get('#hero-title').innerHTML,'Second');
+ runInNewContext('heroPaused=false',context);
+ advance();assert.equal(nodes.get('#hero-title').innerHTML,'First');
+ assert.equal(nodes.get('#video-toggle').hidden,false);
 });
-
 
 test('shoot cards place the short Arizona date and time on the flyer',()=>{
  const node={addEventListener(){}};

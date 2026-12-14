@@ -16,7 +16,7 @@ const media = [
 let saved;
 try {saved = new Set(JSON.parse(localStorage.getItem('sw-saved') || '[]').filter(id => typeof id === 'string'));} catch {saved = new Set();}
 let route = '', category = 'All shoots', search = '', toastTimer;
-let siteSlides,heroSlideIndex=0,heroTimer;
+let siteSlides,heroSlideIndex=0,heroTimer,heroPaused=false;
 const arrow = '<span aria-hidden="true">↗</span>';
 let sitePartners=[],partnerTimer,partnerResize;
 function partners() {
@@ -242,7 +242,6 @@ function home(){
  <span class="hero-side">MODELS + PHOTOGRAPHERS + COMMUNITY</span>
  <div class="hero-bottom"><span class="hero-caption" id="hero-caption">${escapeHTML(slide.caption)}</span>
   <div class="hero-controls">${slides.length>1?slides.map((item,index)=>`<button class="slide-dot ${index===0?'active':''}" data-slide="${index}" aria-label="Show ${escapeHTML(item.headline)}" aria-pressed="${index===0}">${String(index+1).padStart(2,'0')}</button>`).join(''):''}
-   ${slides.length>1?'<button type="button" class="quiet-button" data-pause-hero>Pause slides</button>':''}
    <button id="video-toggle" ${slide.video?'':'hidden'} aria-label="Play background video">▶</button></div>
  </div></section><div class="ticker"><span>MADE IN THE SOUTHWEST</span><b aria-hidden="true">✳</b><span>BUILT FOR THE CREATIVE COMMUNITY</span><b aria-hidden="true">✳</b><span>MAKE YOUR NEXT CONNECTION</span></div><section class="section light"><div class="section-head"><div><p class="eyebrow">GOOD LIGHT. GOOD COMPANY.</p><h2>Every shoot has a story.</h2></div><p>A look back at the shoots that brought us together. Find your inspiration for the next one.</p></div><div class="event-grid">${[...events].sort((a,b)=>Number(isOpen(b))-Number(isOpen(a))).slice(0,3).map(card).join('')}</div></section>${community()}${cta()}`;}
 const archivePageSize=6;
@@ -317,7 +316,16 @@ $('#mobile-nav').hidden=true;$('.menu-toggle').setAttribute('aria-expanded','fal
 startPartnerCarousel();
 startHeroCarousel();
 if(route==='home'&&!matchMedia('(prefers-reduced-motion: reduce)').matches)playHero();}
-function playHero(){const v=$('video.hero-media');if(!v)return;v.play().then(()=>{$('#video-toggle')?.setAttribute('aria-label','Pause background video');if($('#video-toggle'))$('#video-toggle').textContent='Ⅱ';}).catch(()=>{});}
+function playHero(){
+ const video=$('video.hero-media');
+ if(!video)return;
+ video.play().then(()=>{
+  if(video!==$('video.hero-media')||heroSlideIndex!==0)return;
+  const toggle=$('#video-toggle');
+  toggle?.setAttribute('aria-label','Pause background video');
+  if(toggle)toggle.textContent='Ⅱ';
+ }).catch(()=>{});
+}
 const toastTypes={
  success:{label:'Success',icon:'✓'},
  warning:{label:'Warning',icon:'!'},
@@ -456,7 +464,7 @@ function showSlide(index) {
   button.setAttribute('aria-pressed',String(selected));
  });
  const toggle=$('#video-toggle');
- toggle.hidden=!slide.video;
+ toggle.hidden=index!==0||!slide.video;
  toggle.textContent='▶';
  toggle.setAttribute('aria-label','Play background video');
  if(slide.video&&!matchMedia('(prefers-reduced-motion: reduce)').matches)playHero();
@@ -464,13 +472,10 @@ function showSlide(index) {
 function startHeroCarousel() {
  clearInterval(heroTimer);
  heroSlideIndex=0;
- const pause=$('[data-pause-hero]');
- if(!pause)return;
- const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
- pause.dataset.paused=String(reduced);
- pause.textContent=reduced?'Play slides':'Pause slides';
+ heroPaused=false;
+ if(!$('#video-toggle')||(siteSlides?.length??0)<2||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
  heroTimer=setInterval(()=>{
-  if(!document.hidden&&pause.dataset.paused!=='true'&&!$('dialog[open]')){
+  if(!document.hidden&&!heroPaused&&!$('dialog[open]')){
    showSlide((heroSlideIndex+1)%siteSlides.length);
   }
  },4000);
@@ -487,11 +492,6 @@ document.addEventListener('click',e=>{
   const slide=siteSlides?.[heroSlideIndex];
   if(slide?.video)openMedia({...slide,title:slide.headline});
  }
- if(b.matches('[data-pause-hero]')){
-  b.dataset.paused=String(b.dataset.paused!=='true');
-  b.textContent=b.dataset.paused==='true'?'Play slides':'Pause slides';
- }
-
  if(b.matches('[data-partner-slide]'))movePartnerCarousel($('[data-partner-track]',b.closest('.partner-carousel')),Number(b.dataset.partnerSlide));
  if(b.matches('[data-partner-pause]')){
   b.dataset.paused=String(b.dataset.paused!=='true');
@@ -509,8 +509,21 @@ document.addEventListener('click',e=>{
   $('#shoot-archive-title').focus();
  }
  if(b.matches('[data-category]')){archivePage=1;category=b.dataset.category;$$('[data-category]').forEach(el=>{el.classList.toggle('active',el===b);el.setAttribute('aria-pressed',String(el===b));});renderEvents();}
- if(b.matches('[data-slide]'))showSlide(Number(b.dataset.slide));
- if(b.id==='video-toggle'){const v=$('video.hero-media');if(!v)return;if(v.paused)playHero();else{v.pause();b.textContent='▶';b.setAttribute('aria-label','Play background video');}}
+ if(b.matches('[data-slide]')){
+  heroPaused=false;
+  showSlide(Number(b.dataset.slide));
+ }
+ if(b.id==='video-toggle'){
+  const video=$('video.hero-media');
+  if(!video)return;
+  heroPaused=!video.paused;
+  if(!heroPaused)playHero();
+  else{
+   video.pause();
+   b.textContent='▶';
+   b.setAttribute('aria-label','Play background video');
+  }
+ }
  if(b.matches('.menu-toggle')){const open=$('#mobile-nav').hidden;$('#mobile-nav').hidden=!open;b.setAttribute('aria-expanded',String(open));}
 });
 document.addEventListener('input',e=>{if(e.target.id==='event-search'){archivePage=1;search=e.target.value;renderEvents();}});

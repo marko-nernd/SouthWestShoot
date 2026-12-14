@@ -419,3 +419,26 @@
 }
 .website-logo-preview img { width: auto; max-width: min(280px, 100%); max-height: 110px; object-fit: contain; }
 .brand img[data-custom-logo] { inset: 0; width: 100%; height: 100%; object-fit: contain; clip-path: none; }
+
+.creative-card-member .creative-card-identity {
+ position: absolute;
+ inset: auto 0 0;
+ padding: 28px 10px 10px;
+ color: #fff;
+ background: linear-gradient(transparent, #101416eb 62%);
+}
+.creative-card-member .creative-card-identity h3 { font-size: clamp(1rem, 1.55vw, 1.4rem); }
+.creative-card-identity p { margin: 3px 0 0; font: 600 .7rem/1.3 var(--font-labels); text-transform: uppercase; letter-spacing: .07em; }
+.creative-card-action {
+ position: absolute;
+ top: 8px;
+ right: 8px;
+ padding: 5px 8px;
+ background: var(--orange);
+ color: var(--text-on-accent);
+ font: 700 .75rem/1.3 var(--font-labels);
+ opacity: 0;
+ pointer-events: none;
+}
+.creative-card-member:hover .creative-card-action,
+.creative-card-member:focus-visible .creative-card-action { opacity: 1; }

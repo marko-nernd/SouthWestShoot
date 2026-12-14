@@ -320,6 +320,24 @@ test('only destination shoots can choose a reusable travel set',()=>{
 });
 
 
+test('duplicating a travel set prefills a new entry without reusing its ID',()=>{
+ const source=readFileSync(new URL('../public/account.js',import.meta.url),'utf8');
+ const {destinationTravelDraft,adminDestinationTravel}=runInNewContext(source+'\n({destinationTravelDraft,adminDestinationTravel})',{
+  document:{addEventListener(){}},escapeHTML:value=>String(value??''),destinationIdLabels:{passport:'Passport'}
+ });
+ const original={id:'abc123',name:'Punta Cana',travel:{airport:'PUJ',hotelName:'Example Hotel',idRequirement:'passport'}};
+ const draft=destinationTravelDraft(original);
+ assert.equal(draft.id,undefined);
+ assert.equal(draft.name,'Punta Cana (copy)');
+ assert.deepEqual(draft.travel,original.travel);
+ assert.equal(destinationTravelDraft({...original,name:'X'.repeat(120)}).name.length,120);
+ const page=adminDestinationTravel({sets:[original],editor:draft});
+ assert.match(page,/#admin\/destination-travel\/duplicate\/abc123/);
+ assert.match(page,/data-form="destination-travel-set" data-id=""/);
+ assert.match(page,/value="Punta Cana \(copy\)"/);
+ assert.match(page,/value="PUJ"/);
+});
+
 test('a shoot avatar opens the member’s profile in a popup without navigating',async()=>{
  const source=readFileSync(new URL('../public/account.js',import.meta.url),'utf8');
  const title={},content={firstElementChild:{isConnected:true}},dialog={open:false,showModal(){this.open=true;}};

@@ -1039,10 +1039,16 @@ function destinationTravelFields(travel) {
    ${notes('Arrival and check-in','arrival','Where to check in and what time to arrive')}
   </fieldset>`;
 }
+function destinationTravelDraft(set) {
+ return {name:set.name.slice(0,113)+' (copy)',travel:set.travel};
+}
 function adminDestinationTravel({sets,editor,fromShoot}) {
  const editing=editor?.id;
  const list=sets.map(set=>`<tr><td><strong>${esc(set.name)}</strong></td><td>${esc(set.travel.airport||'—')}</td><td>${esc(set.travel.hotelName||'—')}</td>
-  <td><a class="quiet-button" href="#admin/destination-travel/edit/${encodeURIComponent(set.id)}">Edit<span class="sr-only"> ${esc(set.name)}</span></a></td></tr>`).join('');
+  <td><div class="ledger-actions">
+   <a class="quiet-button" href="#admin/destination-travel/edit/${encodeURIComponent(set.id)}">Edit<span class="sr-only"> ${esc(set.name)}</span></a>
+   <a class="quiet-button" href="#admin/destination-travel/duplicate/${encodeURIComponent(set.id)}">Duplicate<span class="sr-only"> ${esc(set.name)}</span></a>
+  </div></td></tr>`).join('');
  return `<div class="panel-heading"><h2>Destination travel</h2><a class="button small" href="#admin/destination-travel/new">+ New travel set</a></div>
  ${editor?`<section class="work-panel"><h2>${editing?'Edit travel set':'New travel set'}</h2>
   <form class="platform-form" data-form="destination-travel-set" data-id="${esc(editing||'')}">
@@ -1528,7 +1534,11 @@ async function renderAccountPage(hash){const version=++accountPageVersion;const 
   if(sub==='destination-travel'){
    const fromShoot=tabPage==='from'&&tabUser;
    const {sets,draft}=await api('/api/admin/destination-travel'+(fromShoot?'?fromShoot='+encodeURIComponent(fromShoot):''));
-   const editor=tabPage==='edit'?sets.find(set=>set.id===tabUser):tabPage==='new'?{}:fromShoot?(draft??{}):null;
+   const selected=sets.find(set=>set.id===tabUser);
+   let editor=null;
+   if(tabPage==='edit')editor=selected;
+   if(tabPage==='duplicate'&&selected)editor=destinationTravelDraft(selected);
+   if(tabPage==='new'||fromShoot)editor=draft??{};
    show(page('Behind the <em>scenes.</em>','SOUTHWEST SHOOT ADMIN',workspaceShell(sub,adminDestinationTravel({sets,editor,fromShoot}),true)));
    return;
   }

@@ -562,3 +562,21 @@ test('Manage shoots uses short Arizona dates for single-day, multi-day, and arch
  assert.equal(adminShootDate({status:'archived',year:'2024'}),'2024');
  assert.equal(adminShootDate({status:'draft',year:'2027'}),'Unscheduled');
 });
+
+test('new model measurement forms suggest waist and hips without replacing stored values',()=>{
+ const source=readFileSync(new URL('../public/account.js',import.meta.url),'utf8');
+ const {modelSizeFields}=runInNewContext(source+'\n({modelSizeFields})',{
+  document:{addEventListener(){}},escapeHTML:String
+ });
+ const selected=(html,name)=>html.match(new RegExp('<select name="'+name+'">([^]*?)</select>'))[1].match(/value="(\d+)" selected/)?.[1];
+ const fresh=modelSizeFields({},true);
+ assert.equal(selected(fresh,'waistInches'),'39');
+ assert.equal(selected(fresh,'hipsInches'),'43');
+ assert.equal(selected(fresh,'bustInches'),undefined);
+ const saved=modelSizeFields({waistInches:27,hipsInches:37},true);
+ assert.equal(selected(saved,'waistInches'),'27');
+ assert.equal(selected(saved,'hipsInches'),'37');
+ assert.equal(selected(modelSizeFields({waistInches:'',hipsInches:''},true),'waistInches'),undefined);
+ assert.equal(selected(modelSizeFields({measurements:'35-26-37'},true),'waistInches'),'26');
+ assert.equal(selected(modelSizeFields({}),'waistInches'),undefined);
+});

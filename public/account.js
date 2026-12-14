@@ -119,11 +119,13 @@ function cameraEquipmentFields(profile,key){
  </div>${!brand&&profile.camera?`<small>Current equipment ${esc(profile.camera)}</small>`:''}</fieldset>`;
 }
 const bustCups='AAA AA A B C D DD DDD E EE F FF G GG H HH I J JJ K KK L M N O P'.split(' ');
-function modelSizeFields(profile,preselectBust=false) {
+function modelSizeFields(profile,preselectDefaults=false) {
  const oldHeight=profile.height?.match(/^(\d)\s*(?:ft|['′])\s*(\d{1,2})\s*(?:in|["″])?$/i);
  const oldSizes=profile.measurements?.match(/^\s*(\d{2,3})\s*[-–/]\s*(\d{2,3})\s*[-–/]\s*(\d{2,3})(?:\s*in)?\s*$/i);
- const useDefault=preselectBust&&profile.bustBand===undefined&&!profile.bustInches&&!profile.measurements;
- const band=profile.bustBand??(useDefault?36:''),cup=profile.bustCup??(useDefault?'C':'');
+ const preselectMeasurements=preselectDefaults&&!profile.measurements&&
+  ['bustInches','waistInches','hipsInches'].every(key=>profile[key]===undefined);
+ const preselectBra=preselectDefaults&&profile.bustBand===undefined&&!profile.bustInches&&!profile.measurements;
+ const band=profile.bustBand??(preselectBra?36:''),cup=profile.bustCup??(preselectBra?'C':'');
  const sizeOptions=(choices,value)=>choices.map(option=>`<option value="${option}" ${String(option)===String(value)?'selected':''}>${option}</option>`).join('');
  return `<fieldset class="profile-fieldset"><legend>Height</legend><div class="form-grid">
   ${numberSelect('Feet','heightFeet',profile.heightFeet??oldHeight?.[1]??'',3,8,'ft')}
@@ -131,13 +133,14 @@ function modelSizeFields(profile,preselectBust=false) {
  </div>${profile.height&&!oldHeight&&profile.heightFeet===undefined?`<small>Current height ${esc(profile.height)}</small>`:''}</fieldset>
  <fieldset class="profile-fieldset"><legend>Measurements (inches)</legend><div class="measurement-fields">
   ${numberSelect('Bust circumference','bustInches',profile.bustInches??oldSizes?.[1]??'',15,100,'in')}
-  ${numberSelect('Waist','waistInches',profile.waistInches??oldSizes?.[2]??'',15,100,'in')}
-  ${numberSelect('Hips','hipsInches',profile.hipsInches??oldSizes?.[3]??'',15,100,'in')}
- </div>${profile.measurements&&!oldSizes&&profile.bustInches===undefined?`<small>Current measurements ${esc(profile.measurements)}</small>`:''}</fieldset>
+  ${numberSelect('Waist','waistInches',profile.waistInches??oldSizes?.[2]??(preselectMeasurements?39:''),15,100,'in')}
+  ${numberSelect('Hips','hipsInches',profile.hipsInches??oldSizes?.[3]??(preselectMeasurements?43:''),15,100,'in')}
+ </div><small>Measure bust circumference around the fullest part of your chest.${preselectMeasurements?' Waist and hips start at 39 in and 43 in. Change them to your measurements or leave them blank.':''}</small>
+ ${profile.measurements&&!oldSizes&&profile.bustInches===undefined?`<small>Current measurements ${esc(profile.measurements)}</small>`:''}</fieldset>
  <fieldset class="profile-fieldset"><legend>Bra size</legend><div class="form-grid">
   <label>Band (in)<select name="bustBand"><option value="">Select band</option>${sizeOptions(Array.from({length:24},(_,i)=>24+i*2),band)}</select></label>
   <label>Cup<select name="bustCup"><option value="">Select cup</option>${sizeOptions(bustCups,cup)}</select></label>
- </div>${useDefault?'<small>36C is preselected. Choose your size or leave both fields blank.</small>':''}</fieldset>`;
+ </div><small>Enter the band and cup shown on your bra label.${preselectBra?' 36C is preselected. Choose your size or leave both fields blank.':''}</small></fieldset>`;
 }
 function socialFields(profile) {
  const instagram=profile.instagram?.match(/^https?:\/\/(?:www\.)?instagram\.com\/([a-z0-9._]+)\/?(?:[?#].*)?$/i)?.[1];
@@ -783,7 +786,7 @@ function memberProfileStats(u) {
  const stats=[['Location',p.location],['Availability',p.available?'Open to collaborate':''],['Height',u.role==='model'?p.height:'']];
  if(u.role==='model'){
   if(p.bustBand&&p.bustCup)stats.push(['Bra size',`${p.bustBand} ${p.bustCup}`]);
-  const measurements=[['Bust',p.bustInches],['Waist',p.waistInches],['Hips',p.hipsInches]].filter(([,value])=>Number(value)>0);
+  const measurements=[['Bust circumference',p.bustInches],['Waist',p.waistInches],['Hips',p.hipsInches]].filter(([,value])=>Number(value)>0);
   stats.push(...(measurements.length?measurements.map(([label,value])=>[label,`${value} in`]):[['Measurements',p.measurements]]));
  }else stats.push(['Camera / equipment',[p.cameraBrand,p.cameraModel].filter(Boolean).join(' ')||p.camera]);
  const facts=stats.filter(([,value])=>value);

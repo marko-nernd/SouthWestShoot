@@ -2,7 +2,7 @@ let currentUser=null,accountPageVersion=0,adminData=null;
 async function api(url,method='GET',data){const response=await fetch(url,{method,credentials:'same-origin',headers:method==='GET'?{}:{'Content-Type':'application/json','X-SW-Request':'1'},...(data===undefined?{}:{body:JSON.stringify(data)})});const result=await response.json();if(!response.ok)throw Object.assign(new Error(result.error||'Request failed.'),{status:response.status});return result;}
 async function loadSession(){currentUser=(await api('/api/me')).user;}
 let notificationBadge={userId:null,count:0},notificationRequest=0;
-const canReadNotifications=user=>user&&user.role!=='admin'&&!user.requiresEmailVerification&&!user.mustChangePassword;
+const canReadNotifications=user=>user&&!user.requiresEmailVerification&&!user.mustChangePassword;
 function unreadBadge(user) {
  const count=notificationBadge.userId===user.id?notificationBadge.count:0;
  return `<span class="notification-count" data-unread-count ${count?'':'hidden'} aria-label="${count} unread notifications">${count>99?'99+':count}</span>`;
@@ -24,13 +24,13 @@ async function refreshNotificationBadge(){
 }
 function accountMenu(user) {
  const links=user.requiresEmailVerification?[['#verify-email','Verify email']]:user.role==='admin'
-  ? [['#admin','Admin dashboard'],['#admin/notifications','Notifications'],['#admin/security','My password']]
+  ? [['#admin','Admin dashboard'],['#admin/security','My password']]
   : [['#dashboard','Dashboard'],['#dashboard/profile','My profile'],['#dashboard/requests','My shoot requests'],['#dashboard/payments','My payments']];
  const showInbox=canReadNotifications(user);
  return `<details class="account-menu" data-account-menu>
   <summary>${avatar(user)}<span>Account</span>${showInbox?unreadBadge(user):''}<span class="account-menu-caret" aria-hidden="true">⌄</span></summary>
   <nav class="account-menu-panel" aria-label="Account">
-   ${showInbox?`<a href="#dashboard/notifications" class="account-notification-link">Notifications${unreadBadge(user)}</a>`:''}
+   ${showInbox?`<a href="#${user.role==='admin'?'admin':'dashboard'}/notifications" class="account-notification-link">Notifications${unreadBadge(user)}</a>`:''}
    ${links.map(([href,label])=>`<a href="${href}">${label}</a>`).join('')}
    <button type="button" data-logout>Sign out</button>
   </nav>
@@ -576,7 +576,7 @@ function adminPagination(label,page,pages,pageLink) {
  </nav>`:'';
 }
 const mediaPageLink=(page,owner)=>`#admin/media/${page}${owner?'/'+encodeURIComponent(owner):''}`;
-const mediaPurposeLabels={profile:'Member photo',event:'Shoot flyer',partner:'Partner logo',community:'Community section image',slide:'Homepage slide','slide-video':'Homepage slide video'};
+const mediaPurposeLabels={profile:'Member photo',event:'Shoot flyer',partner:'Partner logo',logo:'Website logo',community:'Community section image',slide:'Homepage slide','slide-video':'Homepage slide video'};
 function adminMedia({media,owners,ownerId,page,pages,total}) {
  return `<section class="work-panel admin-media"><h2>Media library</h2>
   <div class="admin-media-toolbar">
@@ -661,17 +661,32 @@ function adminPayments(data) {
  </section>`;
 }
 function notificationList(data,admin=false){
- const pageLink=n=>`#${admin?'admin':'dashboard'}/notifications/${n}`;
- return `<section class="work-panel"><h2>${admin?'Sent messages':'Notifications'}</h2>
-  ${data.messages.length?`<div class="notification-list">${data.messages.map(item=>`
-   <details class="notification-message" ${!admin&&!item.read_at?`data-unread-message="${esc(item.id)}"`:''}>
-    <summary><span class="notification-title"><strong>${esc(item.subject)}</strong>
-     <span class="notification-state">${admin?(item.read_at?'Read':'Unread'):item.read_at?'':'New'}</span></span>
-     <span class="notification-meta">${admin?esc(item.recipient):'Southwest Shoot'} · ${transactionTime(item.created)}</span>
-    </summary>
-    <div class="notification-body">${admin?`<p class="muted">To ${adminUserLink(item.recipient_id,item.role,item.recipient)}</p>`:''}<p>${esc(item.message)}</p></div>
-   </details>`).join('')}</div>`:`<p class="panel-intro">${admin?'Messages you send will appear here.':'No notifications yet.'}</p>`}
-  ${adminPagination('Notification pages',data.page,data.pages,pageLink)}
+ const base=`#${admin?'admin':'dashboard'}/notifications`;
+ return `<section class="work-panel"><h2>${admin?'Conversations':'Notifications'}</h2>
+  ${data.messages.length?`<div class="notification-list">${data.messages.map(item=>{
+   const unread=Number(item.unread_replies)||(!admin&&!item.read_at);
+   return `<a class="notification-message notification-thread-link" href="${base}/thread/${encodeURIComponent(item.id)}">
+    <span class="notification-title"><strong>${esc(item.subject)}</strong>
+     <span class="notification-state">${unread?(admin?'New reply':'New'):''}</span></span>
+    <span class="notification-meta">${admin?esc(item.recipient):'Southwest Shoot'} · ${transactionTime(item.latest||item.created)}</span>
+   </a>`;
+  }).join('')}</div>`:`<p class="panel-intro">${admin?'Messages you send will appear here.':'No notifications yet.'}</p>`}
+  ${adminPagination('Notification pages',data.page,data.pages,n=>base+'/'+n)}
+ </section>`;
+}
+function notificationConversation({thread,replies},admin){
+ const base=`#${admin?'admin':'dashboard'}/notifications`;
+ const messages=[{author_role:'admin',message:thread.message,created:thread.created},...replies];
+ return `<section class="work-panel"><a class="text-button" href="${base}">← All notifications</a>
+  <h2>${esc(thread.subject)}</h2>
+  ${admin?`<p class="panel-intro">With ${adminUserLink(thread.recipient_id,thread.role,thread.recipient)}</p>`:''}
+  <ol class="notification-conversation">${messages.map(message=>`<li class="notification-body">
+   <div class="notification-meta"><strong>${message.author_role==='admin'?'Southwest Shoot':esc(admin?thread.recipient:'You')}</strong> · ${transactionTime(message.created)}</div>
+   <p>${esc(message.message)}</p></li>`).join('')}</ol>
+  ${['approved','pending'].includes(thread.status)?`<form class="platform-form notification-compose" data-form="notification-reply" data-id="${esc(thread.id)}">
+   ${area('Reply','message','','required maxlength="4000"')}${formMessage}
+   <div class="form-actions"><button type="submit" class="button">Send reply</button><button type="button" class="quiet-button" data-refresh-notification>Refresh conversation</button></div>
+  </form>`:'<p class="panel-intro">This member account is inactive.</p>'}
  </section>`;
 }
 function adminNotifications(data,recipient){
@@ -696,7 +711,7 @@ const adminPageIntro={
  shoots:'Create and publish shoots, set prices and capacity, and manage past events.',
  requests:'See who is attending each shoot and review older manual requests. Paid reservations confirm automatically after Stripe verifies payment. Pending checkouts hold a spot until they expire or are cancelled.',
  payments:'Review event transactions, check Stripe status, and cancel or refund eligible payments.',
- notifications:'Send private messages to individual members and see when they are read. Messages appear in the member’s account.',
+ notifications:'Send private messages, review member replies, and respond in the same conversation.',
  website:'Edit the community section, homepage slides, contact details, and partner carousel.',
  media:'Browse uploaded member photos, event flyers, and partner icons.',
  settings:'Set the website style, manage checkout fees and discount codes, control maintenance mode, and edit email templates.',
@@ -1108,6 +1123,18 @@ function checkoutSettings(fees,discounts) {
   </details>`).join('')}
  </section>`;
 }
+function adminLogo(settings){
+ return `<section class="work-panel"><h2>Website logo</h2>
+  <form class="platform-form website-logo-editor" data-form="site-logo">
+   <div class="website-logo-preview"><img src="${esc(settings.siteLogo||defaultSiteLogo)}" alt="Website logo preview" data-logo-preview></div>
+   <input name="siteLogo" type="hidden" value="${esc(settings.siteLogo||defaultSiteLogo)}">
+   <label>Upload logo<input type="file" accept="image/jpeg,image/png,image/webp" data-logo-file></label>
+   <p class="help-copy">JPEG, PNG, or WebP under 5 MB. A transparent PNG or WebP works well on the dark header.</p>
+   ${formMessage}<div class="form-actions"><button class="button" type="submit">Save logo</button>
+   <button class="quiet-button" type="button" data-reset-logo>Restore original logo</button></div>
+  </form>
+ </section>`;
+}
 function adminBranding(branding,defaults=branding) {
  const colors=[['background','Dark page background'],['surface','Dark cards and panels'],['paper','Light sections'],['accent','Accent and primary buttons']];
  const fonts=[['headings','Headings and titles'],['body','Body copy'],['navigation','Navigation and buttons'],['labels','Form labels and small text']];
@@ -1331,6 +1358,16 @@ async function renderAccountPage(hash){const version=++accountPageVersion;const 
   const {request}=await api('/api/my-requests/'+encodeURIComponent(sub||''));
   show(requestStatusPage(request));return;
  }
+ if(sub==='notifications'&&tabPage==='thread'&&tabUser&&
+    ((view==='admin'&&currentUser.role==='admin')||(view==='dashboard'&&currentUser.role!=='admin'))){
+  const admin=currentUser.role==='admin',path='/api/notifications/'+encodeURIComponent(tabUser);
+  const data=await api(path);
+  show(page('Notifications','SOUTHWEST SHOOT',workspaceShell(sub,notificationConversation(data,admin),admin)));
+  if(version===accountPageVersion){
+   api(path,'PATCH',{through:data.replies.at(-1)?.id}).then(refreshNotificationBadge).catch(()=>{});
+  }
+  return;
+ }
  if(view==='dashboard'){
   if(currentUser.role==='admin'){show(page('Your admin <em>workspace.</em>','WELCOME BACK',`<section class="section"><a class="button" href="#admin">Open admin workspace ↗</a></section>`));return;}
   const active=['profile','portfolio','requests','payments','notifications','security'].includes(sub)?sub:'overview';
@@ -1371,7 +1408,7 @@ async function renderAccountPage(hash){const version=++accountPageVersion;const 
     api('/api/admin/email-templates'),api('/api/admin/maintenance'),api('/api/admin/branding'),
     api('/api/admin/checkout-fees'),api('/api/admin/discounts')
    ]);
-   show(page('Settings','SOUTHWEST SHOOT ADMIN',workspaceShell('settings',adminBranding(siteSettings.branding,defaults)+checkoutSettings(fees,discounts)+adminMaintenance(enabled)+emailSettings(templates),true)));
+   show(page('Settings','SOUTHWEST SHOOT ADMIN',workspaceShell('settings',adminBranding(siteSettings.branding,defaults)+adminLogo(siteSettings)+checkoutSettings(fees,discounts)+adminMaintenance(enabled)+emailSettings(templates),true)));
    if(version===accountPageVersion&&location.hash.slice(1)===hash)updateBrandingPreview($('[data-form="branding"]',main));
    return;
   }
@@ -1466,6 +1503,14 @@ document.addEventListener('submit',e=>{const form=e.target;if(!form.matches('[da
    location.hash=workspace;
   }
   notify(kind==='signup'?'Account created. Your application is awaiting review.':'Welcome back.');
+ }
+ if(kind==='notification-reply'){
+  await api('/api/notifications/'+encodeURIComponent(form.dataset.id),'POST',{message:data.message});
+  if(form.isConnected){
+   await renderAccountPage(location.hash.slice(1));
+   notify('Reply sent.');
+  }
+  return;
  }
  if(kind==='send-notification'){
   await api('/api/admin/notifications','POST',data);
@@ -1565,6 +1610,27 @@ document.addEventListener('submit',e=>{const form=e.target;if(!form.matches('[da
   await renderAccountPage(location.hash.slice(1));
   notify('Discount code saved.');
  }
+ if(kind==='site-logo'){
+  const input=$('[data-logo-file]',form),reset=$('[data-reset-logo]',form),file=input.files[0];
+  const message=$('.form-message',form);
+  message.classList.remove('error-copy');
+  input.disabled=reset.disabled=true;
+  try{
+   if(file){
+    validateWebsiteImage(file);
+    const upload=await api('/api/uploads','POST',{purpose:'logo',data:await imageDataUrl(file)});
+    data.siteLogo=form.elements.siteLogo.value=upload.url;
+    input.value='';
+   }
+   const result=await api('/api/admin/settings','PATCH',{siteLogo:data.siteLogo});
+   siteSettings=result.settings;
+   applySiteAppearance();
+   $('[data-logo-preview]',form).src=siteSettings.siteLogo;
+   message.textContent='Website logo saved.';
+   notify('Website logo saved.');
+  }finally{input.disabled=reset.disabled=false;}
+  return;
+ }
  if(kind==='branding'){
   await api('/api/admin/settings','PATCH',{branding:brandingFormData(form)});
   await loadPublic();
@@ -1578,7 +1644,7 @@ document.addEventListener('submit',e=>{const form=e.target;if(!form.matches('[da
   message.classList.remove('error-copy');
   try{
    if(file){
-    validateCommunityFile(file);
+    validateWebsiteImage(file);
     const upload=await api('/api/uploads','POST',{data:await imageDataUrl(file),purpose:'community'});
     form.elements.communityImage.add(new Option('Uploaded image',upload.url,true,true));
     data.communityImage=upload.url;
@@ -1637,6 +1703,15 @@ document.addEventListener('click',e=>{
   }
   notify(result.verified?'Your email address is already verified.':'New verification email sent. Use the latest link.');
  });
+ if(b.matches('[data-reset-logo]')){
+  const form=b.form;
+  $('[data-logo-file]',form).value='';
+  form.elements.siteLogo.value=defaultSiteLogo;
+  $('[data-logo-preview]',form).src=defaultSiteLogo;
+  const message=$('.form-message',form);
+  message.classList.remove('error-copy');
+  message.textContent='Original logo selected. Save to publish it.';
+ }
  if(b.matches('[data-reset-branding]')){
   const form=b.closest('form'),defaults=JSON.parse(form.dataset.brandingDefaults);
   for(const [name,value] of Object.entries({...defaults.colors,...defaults.fonts}))form.elements.namedItem(name).value=value;
@@ -1648,6 +1723,7 @@ document.addEventListener('click',e=>{
   await api('/api/logout','POST',{});
   await leaveAccount('Signed out.');
  });
+ if(b.matches('[data-refresh-notification]'))void renderAccountPage(location.hash.slice(1));
  if(b.matches('[data-open-delete-account]'))$('#delete-account-dialog').showModal();
  if(b.matches('[data-view-receipt]')){
   const row=document.getElementById(b.getAttribute('aria-controls'));
@@ -1823,20 +1899,8 @@ document.addEventListener('click',e=>{
   accountAction(b,()=>bookShoot(b.dataset.apply));
  }
 });
-document.addEventListener('toggle',async e=>{
- const details=e.target;
- if(!details.open)return;
- if(details.matches('[data-account-menu]'))void refreshNotificationBadge();
- const id=details.dataset.unreadMessage;
- if(!id||details.dataset.reading)return;
- details.dataset.reading='true';
- try{
-  await api('/api/notifications/'+encodeURIComponent(id),'PATCH',{});
-  delete details.dataset.unreadMessage;
-  $('.notification-state',details).textContent='';
-  void refreshNotificationBadge();
- }catch(error){notify(error.message,'warning');}
- finally{delete details.dataset.reading;}
+document.addEventListener('toggle',e=>{
+ if(e.target.open&&e.target.matches('[data-account-menu]'))void refreshNotificationBadge();
 },true);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)void refreshNotificationBadge();});
 document.addEventListener('keydown',e=>{
@@ -1877,19 +1941,37 @@ const imageDataUrl=blob=>new Promise((resolve,reject)=>{
  reader.onerror=()=>reject(new Error('Unable to read this image.'));
  reader.readAsDataURL(blob);
 });
-function validateCommunityFile(file){
+function validateWebsiteImage(file){
  if(!['image/jpeg','image/png','image/webp'].includes(file.type))throw new Error('Choose a JPEG, PNG, or WebP image.');
  if(file.size>5*1024*1024)throw new Error('Choose an image smaller than 5 MB.');
 }
 let profileUploadInProgress=false;
 document.addEventListener('change',async e=>{
  const input=e.target;
+ if(input.matches('[data-logo-file]')&&input.files.length){
+  const file=input.files[0],form=input.form,message=$('.form-message',form);
+  try{
+   validateWebsiteImage(file);
+   const preview=await imageDataUrl(file);
+   if(input.files[0]!==file)return;
+   $('[data-logo-preview]',form).src=preview;
+   message.classList.remove('error-copy');
+   message.textContent='Logo selected. Save to publish it.';
+  }catch(error){
+   if(input.files[0]!==file)return;
+   input.value='';
+   $('[data-logo-preview]',form).src=form.elements.siteLogo.value;
+   message.classList.add('error-copy');
+   message.textContent=error.message;
+  }
+  return;
+ }
  if(input.form?.matches('[data-form="community"]')){
   const form=input.form,status=$('[data-community-file-status]',form),select=form.elements.communityImage;
   if(input.matches('[data-community-file]')&&input.files.length){
    const file=input.files[0];
    try{
-    validateCommunityFile(file);
+    validateWebsiteImage(file);
     const preview=await imageDataUrl(file);
     if(file!==input.files[0])return;
     updateCommunityPreview(form,preview);

@@ -80,6 +80,7 @@ function applyBrandingTokens(style,branding) {
  }
  for(const [type,font] of Object.entries(branding.fonts))style.setProperty('--font-'+type,siteFontFamilies[font]);
 }
+const defaultSiteLogo='/assets/logo.png';
 function applySiteAppearance() {
  const branding=siteSettings.branding;
  if(!branding)return;
@@ -87,7 +88,13 @@ function applySiteAppearance() {
  $('meta[name="theme-color"]')?.setAttribute('content',branding.colors.background);
  const title=siteTitle(),brand=$('.brand'),footer=$('.footer-brand'),copyright=$('[data-site-title]');
  brand?.setAttribute('aria-label',title+' home');
- $('.brand img')?.setAttribute('alt',title);
+ const logo=$('.brand img'),logoUrl=siteSettings.siteLogo||defaultSiteLogo;
+ if(logo){
+  logo.setAttribute('alt',title);
+  logo.setAttribute('src',logoUrl);
+  if(logoUrl!==defaultSiteLogo)logo.setAttribute('data-custom-logo','');
+  else logo.removeAttribute?.('data-custom-logo');
+ }
  if(footer&&title!=='Southwest Shoot'){
   const words=title.split(/\s+/),last=words.pop();
   footer.innerHTML=escapeHTML(words.join(' '))+(words.length?' ':'')+`<span>${escapeHTML(last)}</span>`;

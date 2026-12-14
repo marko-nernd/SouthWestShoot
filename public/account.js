@@ -1085,7 +1085,7 @@ function adminShootDate(event) {
  const date=(value,label)=>`<time datetime="${esc(value)}">${label}</time>`;
  return date(event.startsAt,startLabel)+(startLabel===endLabel?'':`–${date(event.endsAt,endLabel)}`);
 }
-function adminShoots({events}) {
+function adminShoots({events,removedDrafts=[]}) {
  const rows=sortedShoots(events).map(event=>`<tr>
   <td>${adminShootDate(event)}</td>
   <td><div class="admin-shoot-title"><img src="${esc(asset(event.image))}" alt="" loading="lazy" width="24" height="32"><strong>${esc(brandText(event.title))}</strong></div></td>
@@ -1094,12 +1094,18 @@ function adminShoots({events}) {
   <td>Models ${admissionLabel(admissionPrice(event,'model'))} · Photographers ${admissionLabel(admissionPrice(event,'photographer'))}</td>
   <td>${badge(event.status)}</td>
   <td><div class="ledger-actions"><button type="button" data-edit-event="${esc(event.id)}" aria-label="Edit ${esc(brandText(event.title))}">Edit ↗</button>
-   ${event.status==='draft'?`<a class="quiet-button" href="#admin/shoot-preview/${encodeURIComponent(event.id)}" aria-label="Preview ${esc(brandText(event.title))}">Preview ↗</a>`:''}
+   ${event.status==='draft'?`<a class="quiet-button" href="#admin/shoot-preview/${encodeURIComponent(event.id)}" aria-label="Preview ${esc(brandText(event.title))}">Preview ↗</a>
+   <button type="button" data-remove-draft="${esc(event.id)}" aria-label="Remove ${esc(brandText(event.title))}">Remove</button>`:''}
   </div></td>
  </tr>`).join('');
+ const removed=removedDrafts.slice().sort((a,b)=>b.removedDraftAt.localeCompare(a.removedDraftAt)).map(draft=>`<tr>
+  <td>${esc(brandText(draft.title))}</td><td><div class="ledger-actions"><button type="button" data-restore-draft="${esc(draft.id)}"
+   aria-label="Restore ${esc(brandText(draft.title))}">Restore</button></div></td></tr>`).join('');
  return `<div class="panel-heading"><h2>Manage shoots</h2><button class="button small" type="button" data-new-event>+ New shoot</button></div>
   <div id="event-editor"></div>
-  <div class="admin-shoot-list">${rows?ledgerTable('Manage shoots',['Date','Shoot','Location','Spots left','Admission','Status','Actions'],rows):'<p>No shoots yet.</p>'}</div>`;
+  <div class="admin-shoot-list">${rows?ledgerTable('Manage shoots',['Date','Shoot','Location','Spots left','Admission','Status','Actions'],rows):'<p>No shoots yet.</p>'}</div>
+  ${removed?`<details class="work-panel"><summary>Removed drafts (${removedDrafts.length})</summary>
+   ${ledgerTable('Removed drafts',['Shoot','Actions'],removed)}</details>`:''}`;
 }
 function attendanceAction(request) {
  const {status,automatic,payment_status,amount_cents,refunded_cents}=request;
@@ -1588,10 +1594,11 @@ async function renderAccountPage(hash){const version=++accountPageVersion;const 
    show(page('Behind the <em>scenes.</em>','SOUTHWEST SHOOT ADMIN',workspaceShell('payments',adminPayments(data),true)));
    return;
   }
-  const [d,travel]=await Promise.all([
-   api('/api/admin/overview'),sub==='shoots'?api('/api/admin/destination-travel'):null
+  const [d,travel,removed]=await Promise.all([
+   api('/api/admin/overview'),sub==='shoots'?api('/api/admin/destination-travel'):null,
+   sub==='shoots'?api('/api/admin/removed-drafts'):null
   ]);
-  adminData={...d,travelSets:travel?.sets??[]};const active=['overview','shoots','requests'].includes(sub)?sub:'overview';const content={overview:()=>adminOverview(d),shoots:()=>adminShoots(d),requests:()=>adminRequests(d)}[active]();show(page('Behind the <em>scenes.</em>','SOUTHWEST SHOOT ADMIN',workspaceShell(active,content,true)));return;
+  adminData={...d,travelSets:travel?.sets??[]};const active=['overview','shoots','requests'].includes(sub)?sub:'overview';const content={overview:()=>adminOverview(d),shoots:()=>adminShoots({...d,removedDrafts:removed?.drafts}),requests:()=>adminRequests(d)}[active]();show(page('Behind the <em>scenes.</em>','SOUTHWEST SHOOT ADMIN',workspaceShell(active,content,true)));return;
  }
  }catch(e){show(page('Let’s try <em>that again.</em>','SOUTHWEST SHOOT',`<section class="section"><p class="error-copy">${esc(e.message)}</p><a href="#login" class="button">Sign in ↗</a></section>`));}}
 function profilePayload() {
@@ -2047,6 +2054,14 @@ document.addEventListener('click',e=>{
    await renderAccountPage(location.hash.slice(1));
    if($('#request-status-dialog').open)await showRequestStatus(requestId);
    notify('Attendance cancelled.');
+  });
+ }
+ if(b.matches('[data-remove-draft],[data-restore-draft]')){
+  const eventId=b.dataset.removeDraft||b.dataset.restoreDraft,removed=b.hasAttribute('data-remove-draft');
+  accountAction(b,async()=>{
+   await api('/api/admin/events/'+encodeURIComponent(eventId)+'/draft-disposition','POST',{removed});
+   await renderAccountPage(location.hash.slice(1));
+   notify(removed?'Draft removed. You can restore it under Removed drafts.':'Draft restored.');
   });
  }
  if(b.matches('[data-new-event],[data-edit-event]')){const e=b.dataset.editEvent?adminData.events.find(e=>e.id===b.dataset.editEvent):{};$('#event-editor').innerHTML=eventEditor(e,adminData.travelSets);$('#event-editor').scrollIntoView({behavior:'smooth',block:'start'});$('[name=title]',$('#event-editor')).focus({preventScroll:true});}

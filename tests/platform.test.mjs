@@ -794,6 +794,17 @@ test('destination shoots publish their travel details and reject unsafe map URLs
  assert.deepEqual(preview.data.event.destinationTravel,destinationTravel);
  assert.ok(!(await call('/api/public','GET',undefined,admin)).data.events.some(event=>event.id===draft.data.event.id));
  assert.equal((await call(eventEndpoint+'/preview','GET',undefined,admin)).status,404);
+ const removeRoute=endpoint+'/'+draft.data.event.id+'/draft-disposition';
+ assert.equal((await call(removeRoute,'POST',{removed:true},await login('other-model@example.test'))).status,403);
+ assert.equal((await call(eventEndpoint+'/draft-disposition','POST',{removed:true},admin)).status,404);
+ assert.equal((await call(removeRoute,'POST',{removed:true},admin)).status,200);
+ assert.equal((await call(previewRoute,'GET',undefined,admin)).status,404);
+ assert.ok(!(await call('/api/admin/overview','GET',undefined,admin)).data.events.some(event=>event.id===draft.data.event.id));
+ const removed=await call('/api/admin/removed-drafts','GET',undefined,admin);
+ assert.ok(removed.data.drafts.some(event=>event.id===draft.data.event.id));
+ assert.equal((await call(removeRoute,'POST',{removed:false},admin)).status,200);
+ const restored=await call(previewRoute,'GET',undefined,admin);
+ assert.deepEqual(restored.data.event.destinationTravel,destinationTravel);
  const updated={...destinationTravel,hotelName:'New lodge',idRequirement:'photo-id'};
  assert.equal((await call(setEndpoint+'/'+setId,'PATCH',{name:'Desert travel',travel:updated},admin)).status,200);
  const published=(await call('/api/public')).data.events;

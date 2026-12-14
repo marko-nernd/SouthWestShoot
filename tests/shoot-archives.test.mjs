@@ -121,6 +121,12 @@ test('shoot cards place the short Arizona date and time on the flyer',()=>{
  assert.match(shootDateBadge({startsAt:'2099-05-01'}),/May 1/);
  assert.doesNotMatch(shootDateBadge({startsAt:'2099-05-01'}),/ AM | PM /);
  assert.match(shootDateBadge({year:'2024'}),/2024/);
+ const individual=shootDateBadge({...event,schedule:[
+  {date:'2099-05-01',startTime:'09:00',endTime:'12:00'},
+  {date:'2099-05-03',startTime:'13:30',endTime:'17:00'}
+ ]});
+ assert.match(individual,/<strong>May 1<\/strong>\s*<span>9 AM AZ<\/span>/);
+ assert.match(individual,/<strong>May 3<\/strong>\s*<span>1:30 PM AZ<\/span>/);
 });
 
 test('homepage shoot cards reuse the flyer date badge and show title, location and type on one metadata row',()=>{

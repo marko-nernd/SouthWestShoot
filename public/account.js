@@ -785,7 +785,7 @@ function memberProfileStats(u) {
   if(p.bustBand&&p.bustCup)stats.push(['Bra size',`${p.bustBand} ${p.bustCup}`]);
   const measurements=[['Bust',p.bustInches],['Waist',p.waistInches],['Hips',p.hipsInches]].filter(([,value])=>Number(value)>0);
   stats.push(...(measurements.length?measurements.map(([label,value])=>[label,`${value} in`]):[['Measurements',p.measurements]]));
- }else stats.push(['Camera / equipment',p.camera]);
+ }else stats.push(['Camera / equipment',[p.cameraBrand,p.cameraModel].filter(Boolean).join(' ')||p.camera]);
  const facts=stats.filter(([,value])=>value);
  const specialties=p.specialtyList??String(p.specialties??'').split(',').map(item=>item.trim()).filter(Boolean);
  return `${facts.length?`<dl class="creative-stats">${facts.map(([label,value])=>`<div><dt>${label}</dt><dd>${esc(value)}</dd></div>`).join('')}</dl>`:''}

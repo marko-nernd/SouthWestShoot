@@ -245,3 +245,19 @@ label, legend, small, .eyebrow, .event-meta, .status, .tag { font-family: var(--
 
 .community-image[data-position="top"] img { object-position: center top; }
 .community-image[data-position="bottom"] img { object-position: center bottom; }
+
+.event-date-badge-days time { display: grid; gap: 2px; }
+.event-date-badge-days time + time { border-top: 1px solid #ffffff48; margin-top: 3px; padding-top: 4px; }
+.shoot-page-head .shoot-schedule { display: flex; flex-wrap: wrap; gap: 6px; }
+.shoot-page-head .shoot-schedule li {
+ display: grid;
+ gap: 2px;
+ padding: 6px 9px;
+ border: 1px solid #ffffff48;
+ border-left: 2px solid var(--orange);
+ background: var(--panel);
+ color: var(--text-on-page);
+ font-size: .9rem;
+}
+.shoot-page-head .shoot-schedule li span { font-size: .8rem; font-weight: 500; }
+.shoot-roster-notice { margin-bottom: 10px; }

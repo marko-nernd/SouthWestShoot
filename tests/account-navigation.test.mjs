@@ -315,13 +315,16 @@ test('the shoot editor only enables travel fields for destinations',()=>{
 test('a shoot avatar opens the member’s profile in a popup without navigating',async()=>{
  const source=readFileSync(new URL('../public/account.js',import.meta.url),'utf8');
  const title={},content={firstElementChild:{isConnected:true}},dialog={open:false,showModal(){this.open=true;}};
- const context={
+ const model={id:'model-id',role:'model',name:'Example Model',profileUrl:'/model/example-model',
+  profile:{avatar:'portrait',bio:'My profile bio',height:'5 ft 8 in',location:'Phoenix, AZ',bustBand:36,bustCup:'DD',instagram:'https://www.instagram.com/example'}};
+ const photographer={id:'photo-id',role:'photographer',name:'Example Photographer',profileUrl:'/photographer/example-photographer',
+  profile:{cameraBrand:'Canon',cameraModel:'EOS R5'}};
+ const context={model,photographer,
   $:selector=>({'#shoot-profile-dialog':dialog,'#shoot-profile-title':title,'[data-shoot-profile-content]':content})[selector],
   document:{addEventListener(){}},escapeHTML:String,profileHref:person=>person.profileUrl,location:{pathname:'/shoots/destination'},
   fetch:async url=>{
-   assert.equal(url,'/api/members/model-id');
-   return {ok:true,json:async()=>({member:{id:'model-id',role:'model',name:'Example Model',profileUrl:'/model/example-model',
-    profile:{avatar:'portrait',bio:'My profile bio',height:'5 ft 8 in',location:'Phoenix, AZ',instagram:'https://www.instagram.com/example'}}})};
+   assert.ok(['/api/members/model-id','/api/members/photo-id'].includes(url));
+   return {ok:true,json:async()=>({member:url.endsWith('model-id')?model:photographer})};
   }
  };
  await runInNewContext(source+'\nopenShootProfile("model-id")',context);
@@ -332,8 +335,13 @@ test('a shoot avatar opens the member’s profile in a popup without navigating'
  assert.doesNotMatch(content.innerHTML,/My profile bio/);
  assert.match(content.innerHTML,/Phoenix, AZ/);
  assert.match(content.innerHTML,/5 ft 8 in/);
+ assert.match(content.innerHTML,/<dd>36 DD<\/dd>/);
+ assert.match(runInNewContext('memberProfile(model)',context),/<dd>36 DD<\/dd>/);
  assert.match(content.innerHTML,/www.instagram.com\/example/);
  assert.match(content.innerHTML,/href="\/model\/example-model"/);
+ await runInNewContext('openShootProfile("photo-id")',context);
+ assert.match(content.innerHTML,/<dd>Canon EOS R5<\/dd>/);
+ assert.match(runInNewContext('memberProfile(photographer)',context),/<dd>Canon EOS R5<\/dd>/);
 });
 
 test('member sign-in opens the dashboard and the header menu offers sign out',async()=>{

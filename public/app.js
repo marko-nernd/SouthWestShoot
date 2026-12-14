@@ -148,6 +148,14 @@ function eventScheduleMarkup(event) {
 }
 const shootBadgeDate=new Intl.DateTimeFormat('en-US',{month:'short',day:'numeric',timeZone:'America/Phoenix'});
 function shootDateBadge(event) {
+ if(event.schedule?.length>1){
+  const shown=event.schedule.slice(0,3),remaining=event.schedule.length-shown.length;
+  return `<div class="event-date-badge event-date-badge-days">${shown.map(day=>{
+   const start=new Date(`${day.date}T${day.startTime}:00-07:00`);
+   return `<time datetime="${start.toISOString()}"><strong>${shootBadgeDate.format(start)}</strong>
+    <span>${scheduleTime.format(start).replace(':00','')} AZ</span></time>`;
+  }).join('')}${remaining?`<span>+${remaining} ${remaining===1?'date':'dates'}</span>`:''}</div>`;
+ }
  const startValue=event.startsAt;
  const dateOnly=/^\d{4}-\d{2}-\d{2}$/.test(startValue);
  const start=new Date(dateOnly?`${startValue}T12:00:00-07:00`:startValue);
@@ -387,14 +395,14 @@ function shootRosterAvatars(members,admin=false) {
  if(!members.length)return '<p class="shoot-roster-message">None confirmed</p>';
  return `<ul class="shoot-roster-avatars">${members.map(member=>`<li>
   <a href="${admin?'/#admin/members/'+encodeURIComponent(member.id):profileHref(member)}" data-shoot-profile="${escapeHTML(member.id)}"
-   ${admin?'data-admin-preview':''} aria-haspopup="dialog" aria-label="View ${escapeHTML(member.name)}’s profile">
+   ${admin?'data-admin-preview':''} aria-haspopup="dialog" aria-label="View ${escapeHTML(member.name)}’s profile${member.testPayment?' (test booking)':''}">
    ${avatar({name:member.name,profile:{avatar:member.avatar}})}
-   <span class="shoot-roster-name" aria-hidden="true">${escapeHTML(member.name)}</span>
+   <span class="shoot-roster-name" aria-hidden="true">${escapeHTML(member.name)}${member.testPayment?' · Test booking':''}</span>
   </a>
  </li>`).join('')}</ul>`;
 }
 function shootRosters(attendees,admin=false) {
- return `<div class="shoot-rosters">${[['model','Confirmed models'],['photographer','Confirmed photographers']].map(([role,label])=>{
+ return `${Object.values(attendees).some(members=>members.some(member=>member.testPayment))?'<p class="notice shoot-roster-notice">Includes Stripe test bookings. No money was collected for those bookings.</p>':''}<div class="shoot-rosters">${[['model','Confirmed models'],['photographer','Confirmed photographers']].map(([role,label])=>{
   const members=attendees[role];
   return `<section class="shoot-roster-group">
    <h3>${label} <span>${members.length}</span></h3>

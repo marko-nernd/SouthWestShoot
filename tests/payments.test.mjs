@@ -342,6 +342,15 @@ test('a secret key alone can verify checkout without trusting the browser return
  assert.equal(confirmed.payment.status,'paid');
  assert.equal((await show()).status,'approved');
  assert.equal((await store.all("SELECT 1 FROM audit WHERE action='attendance.payment-confirmed' AND detail=?",booking.requestId)).length,1);
+ await store.run('UPDATE users SET profile=? WHERE id=?',JSON.stringify({published:true}),'owner');
+ const rosterResponse=await fetch(base+'/api/events/checkout-test/attendees',{headers:{Cookie:alternate}});
+ assert.equal(rosterResponse.status,200);
+ const roster=(await rosterResponse.json()).attendees;
+ assert.deepEqual(roster.model,[{id:'owner',name:'owner',testPayment:true,profileUrl:'/model/owner'}]);
+ const guestEvent=(await (await fetch(base+'/api/public')).json()).events.find(event=>event.id==='checkout-test');
+ assert.deepEqual(guestEvent.attendingModels,[]);
+ const liveRoster=createPayments(store,{origin,stripeKey:'sk_live_fixture',stripe});
+ assert.deepEqual(await liveRoster.attendingMembers('checkout-test','model',2500),[]);
  const other=await (await post('/api/requests',{eventId:'checkout-test'},alternate)).json();
  assert.ok(other.clientSecret);
  const provider=createPayments(store,{origin,stripeKey,stripe});

@@ -804,15 +804,26 @@ test('global appearance settings validate and persist independently from website
  assert.deepEqual((await call('/api/public')).data.settings.branding,branding);
 });
 test('community images preview privately and publish with the saved description and framing',async()=>{
- const route='/api/admin/settings';
+ const route='/api/admin/settings',library='/api/admin/media?kind=website-images';
  const original=(await call('/api/public')).data.settings;
  assert.equal(original.communityImage,'/assets/studio.jpg');
  const image='data:image/png;base64,'+(await sharp({create:{width:30,height:30,channels:3,background:'#e87324'}}).png().toBuffer()).toString('base64');
  assert.equal((await call('/api/uploads','POST',{purpose:'community',data:image},await login('other-model@example.test'))).status,403);
+ const member=await login('other-model@example.test');
+ const profileUpload=await call('/api/uploads','POST',{purpose:'profile',data:image},member);
+ assert.equal(profileUpload.status,201);
+ assert.equal((await call(library,'GET',undefined,member)).status,403);
+ assert.equal((await call(route,'PATCH',{communityImage:profileUpload.data.url},admin)).status,400);
  const upload=await call('/api/uploads','POST',{purpose:'community',data:image},admin);
  assert.equal(upload.status,201);
  const {filename}=await app.store.one('SELECT filename FROM uploads WHERE id=?',upload.data.id);
  const url=upload.data.url;
+ const slideUpload=await call('/api/uploads','POST',{purpose:'slide',data:image},admin);
+ assert.equal(slideUpload.status,201);
+ const {media}= (await call(library,'GET',undefined,admin)).data;
+ assert.ok(media.some(file=>file.id===upload.data.id));
+ assert.ok(media.some(file=>file.id===slideUpload.data.id));
+ assert.ok(media.every(file=>file.purpose!=='profile'&&file.mime!=='video/mp4'));
  assert.equal((await fetch(base+url)).status,404);
  assert.equal((await fetch(base+url,{headers:{Cookie:admin}})).status,200);
  assert.equal((await call(route,'PATCH',{communityImage:'https://example.com/remote.jpg'},admin)).status,400);
@@ -826,7 +837,18 @@ test('community images preview privately and publish with the saved description 
  assert.equal((await call(route,'PATCH',{intro:original.intro},admin)).data.settings.communityImage,url);
  assert.equal((await call(route,'PATCH',original,admin)).status,200);
  assert.equal((await fetch(base+url)).status,404);
- await assert.rejects(access(path.join(dir,'uploads',filename)),{code:'ENOENT'});
+ await access(path.join(dir,'uploads',filename));
+ assert.ok((await call(library,'GET',undefined,admin)).data.media.some(file=>file.id===upload.data.id));
+ const slidesRoute='/api/admin/slides';
+ const {slides}= (await call(slidesRoute,'GET',undefined,admin)).data;
+ const slide={headline:'Library fixture',image:slideUpload.data.url};
+ assert.equal((await call(slidesRoute,'PATCH',{slides:[...slides,slide]},admin)).status,200);
+ assert.equal((await call(route,'PATCH',{communityImage:slide.image},admin)).status,200);
+ assert.equal((await call(slidesRoute,'PATCH',{slides},admin)).status,200);
+ assert.equal((await fetch(base+slide.image)).status,200);
+ assert.equal((await call(route,'PATCH',original,admin)).status,200);
+ assert.equal((await fetch(base+slide.image)).status,404);
+ assert.ok((await call(library,'GET',undefined,admin)).data.media.some(file=>file.id===slideUpload.data.id));
 });
 test('signed-in members can send categorized support requests with their real account details',async()=>{
  const endpoint='/api/support',session=await login('other-model@example.test');

@@ -337,3 +337,31 @@
 @media (max-width: 520px) {
  .community-editor-canvas .community { grid-template-columns: 1fr; gap: 16px; }
 }
+
+.community-library {
+ width: min(760px, calc(100% - 24px));
+ max-height: 85dvh;
+ overflow: auto;
+}
+.community-library h2 { padding-right: 34px; }
+.community-library-grid {
+ display: grid;
+ grid-template-columns: repeat(auto-fill, minmax(min(135px, 100%), 1fr));
+ gap: 12px;
+}
+.community-library-image {
+ display: grid;
+ align-content: start;
+ gap: 4px;
+ min-width: 0;
+ padding: 6px;
+ text-align: left;
+ color: var(--text-on-page);
+ background: var(--ink);
+ border: 1px solid var(--line);
+}
+.community-library-image:hover, .community-library-image:focus-visible { border-color: var(--orange); }
+.community-library-image img { width: 100%; height: auto; aspect-ratio: 4 / 3; object-fit: cover; }
+.community-library-image strong, .community-library-image small { padding-inline: 4px; }
+.community-library-image strong { font-size: .85rem; }
+.community-library-image small { color: var(--muted); font-size: .75rem; }

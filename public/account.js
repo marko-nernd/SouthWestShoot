@@ -551,8 +551,8 @@ function adminPagination(label,page,pages,pageLink) {
  </nav>`:'';
 }
 const mediaPageLink=(page,owner)=>`#admin/media/${page}${owner?'/'+encodeURIComponent(owner):''}`;
+const mediaPurposeLabels={profile:'Member photo',event:'Shoot flyer',partner:'Partner logo',community:'Community section image',slide:'Homepage slide','slide-video':'Homepage slide video'};
 function adminMedia({media,owners,ownerId,page,pages,total}) {
- const purposes={profile:'Member photo',event:'Shoot flyer',partner:'Partner logo',community:'Community section image',slide:'Homepage slide','slide-video':'Homepage slide video'};
  return `<section class="work-panel admin-media"><h2>Media library</h2>
   <div class="admin-media-toolbar">
    <label>Uploaded by <select data-media-owner><option value="">All users</option>
@@ -566,8 +566,8 @@ function adminMedia({media,owners,ownerId,page,pages,total}) {
    const fileSize=size>=1024*1024?(size/(1024*1024)).toFixed(1)+' MB':Math.max(1,Math.round(size/1024))+' KB';
    const date=new Date(file.created).toLocaleDateString('en-US',{timeZone:'America/Phoenix'});
    return `<article class="admin-media-item">
-    <a href="${url}" target="_blank" rel="noopener noreferrer" aria-label="Open ${esc(purposes[file.purpose]||'upload')} by ${esc(file.owner||'unknown uploader')}">${file.mime==='video/mp4'?'<span class="admin-media-video">MP4 video ↗</span>':`<img src="${url}" alt="" loading="lazy" width="240" height="180">`}</a>
-    <strong>${esc(purposes[file.purpose]||'Upload')}</strong><span>${adminUserLink(file.owner_id,file.owner_role,file.owner||'Unknown uploader')}</span>
+    <a href="${url}" target="_blank" rel="noopener noreferrer" aria-label="Open ${esc(mediaPurposeLabels[file.purpose]||'upload')} by ${esc(file.owner||'unknown uploader')}">${file.mime==='video/mp4'?'<span class="admin-media-video">MP4 video ↗</span>':`<img src="${url}" alt="" loading="lazy" width="240" height="180">`}</a>
+    <strong>${esc(mediaPurposeLabels[file.purpose]||'Upload')}</strong><span>${adminUserLink(file.owner_id,file.owner_role,file.owner||'Unknown uploader')}</span>
     <small>${esc(fileSize)} · ${esc(date)} · ${esc(file.mime.replace('image/','').toUpperCase())}</small>
    </article>`;
   }).join('')}</div>`:`<p>${ownerId?'No uploads by this user.':'Uploaded member photos, shoot flyers, and partner logos will appear here.'}</p>`}
@@ -1110,6 +1110,7 @@ function adminCommunity(settings,images){
    <fieldset class="community-editor-layout">
     <div class="community-editor-controls">
      <label>Section image<select name="communityImage">${slideOptionList(choices,selected)}</select></label>
+     <button type="button" class="quiet-button" data-open-community-library>Choose from Media Library</button>
      <input type="file" accept="image/jpeg,image/png,image/webp" data-community-file hidden>
      <p class="help-copy" data-community-file-status role="status">JPEG, PNG, or WebP under 5 MB.</p>
      ${field('Image description','communityImageAlt',settings.communityImageAlt??defaultCommunityPhotoAlt,'text','maxlength="200"')}
@@ -1125,6 +1126,12 @@ function adminCommunity(settings,images){
     </div>
    </fieldset>
    ${formMessage}<div class="form-actions"><button class="button" type="submit">Publish community section</button></div>
+   <dialog class="community-library" aria-labelledby="community-library-title">
+    <button type="button" class="close" data-close aria-label="Close Media Library">×</button>
+    <h2 id="community-library-title" tabindex="-1">Choose a website image</h2>
+    <p class="panel-intro">Select a photo to preview it. Publishing makes the selected photo visible on the website.</p>
+    <div data-community-library-results></div>
+   </dialog>
   </form>
  </section>`;
 }
@@ -1135,6 +1142,31 @@ function updateCommunityPreview(form,photo){
  frame.dataset.position=controls.communityImagePosition.value;
  image.alt=controls.communityImageAlt.value;
  if(photo)image.src=photo;
+}
+async function loadCommunityLibrary(dialog,page=1){
+ const results=$('[data-community-library-results]',dialog);
+ results.innerHTML='<p role="status">Loading images…</p>';
+ const loading=results.firstElementChild;
+ try{
+  const library=await api('/api/admin/media?kind=website-images&page='+page);
+  if(!dialog.open||results.firstElementChild!==loading)return;
+  const cards=library.media.map(file=>{
+   const label=mediaPurposeLabels[file.purpose]||'Website image';
+   const date=transactionTime(file.created);
+   const url='/media/'+encodeURIComponent(file.id);
+   return `<button type="button" class="community-library-image" data-community-library-image="${esc(url)}"
+    aria-label="Use ${esc(label)} uploaded ${esc(date)}">
+    <img src="${esc(url)}" alt="" loading="lazy" width="240" height="180">
+    <strong>${esc(label)}</strong><small>${esc(date)}</small>
+   </button>`;
+  }).join('');
+  results.innerHTML=cards?`<div class="community-library-grid">${cards}</div>`:'<p>No website images in the Media Library yet. Upload one using Replace image.</p>';
+  if(library.pages>1)results.insertAdjacentHTML('beforeend',`<nav class="archive-pagination" aria-label="Media Library pages">
+   <button type="button" class="quiet-button" data-community-library-page="${library.page-1}" ${library.page===1?'disabled':''}>Previous</button>
+   <span>Page ${library.page} of ${library.pages}</span>
+   <button type="button" class="quiet-button" data-community-library-page="${library.page+1}" ${library.page===library.pages?'disabled':''}>Next</button>
+  </nav>`);
+ }catch(error){if(results.firstElementChild===loading)results.textContent=error.message;}
 }
 function adminWebsite(s){return `<section class="work-panel"><h2>Website content</h2><form class="platform-form" data-form="settings">${area('Home introduction','intro',s.intro,'maxlength="500"')}${field('Public contact email','contactEmail',s.contactEmail,'email','required')}${formMessage}<button class="button" type="submit">Save website content ↗</button></form></section>`;}
 function adminActivity({activity,page,pages}) {
@@ -1611,6 +1643,28 @@ document.addEventListener('click',e=>{
     notify('Member and uploads deleted.');
    });
   }
+ }
+ if(b.matches('[data-open-community-library]')){
+  const dialog=$('.community-library',b.form);
+  dialog.showModal();
+  $('[tabindex="-1"]',dialog).focus();
+  loadCommunityLibrary(dialog);
+ }
+ if(b.matches('[data-community-library-page]')){
+  const dialog=b.closest('dialog');
+  $('[tabindex="-1"]',dialog).focus();
+  loadCommunityLibrary(dialog,Number(b.dataset.communityLibraryPage));
+ }
+ if(b.matches('[data-community-library-image]')){
+  const form=b.form,select=form.elements.communityImage,url=b.dataset.communityLibraryImage;
+  if(!Array.from(select.options).some(option=>option.value===url)){
+   select.add(new Option('Media Library image',url));
+  }
+  select.value=url;
+  $('[data-community-file]',form).value='';
+  $('[data-community-file-status]',form).textContent='Media Library image selected. Publish to apply it.';
+  updateCommunityPreview(form,url);
+  b.closest('dialog').close();
  }
  if(b.matches('[data-select-community-file]'))$('[data-community-file]',b.form).click();
  if(b.matches('[data-reset-community-image]')){

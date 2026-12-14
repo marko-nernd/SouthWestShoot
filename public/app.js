@@ -427,8 +427,8 @@ async function loadMemberShootAttendees(eventId,holder) {
   if(holder.isConnected)holder.innerHTML=shootRosters(attendees);
  }catch(error){if(holder.isConnected)holder.textContent=error.message;}
 }
-function shootPage(shoot) {
- const back='<a class="shoot-back" href="/#shoots">← All shoots</a>';
+function shootPage(shoot,{preview=false}={}) {
+ const back=preview?'<a class="shoot-back" href="/#admin/shoots">← Manage shoots</a>':'<a class="shoot-back" href="/#shoots">← All shoots</a>';
  if(!shoot)return `<section class="section shoot-page">${back}<h1>Shoot unavailable</h1><p>This shoot may have been moved or removed.</p></section>`;
  const open=isOpen(shoot),role=currentUser?.role,admin=role==='admin';
  const canSeeRosters=['model','photographer'].includes(role)&&!currentUser.requiresEmailVerification;
@@ -443,17 +443,18 @@ function shootPage(shoot) {
    : `<button class="button" data-apply="${escapeHTML(shoot.id)}" ${full||roleFull?'disabled':''}>${full?'Shoot is full':roleFull?`${roleLabel(role)} spots are full`:`Request a Spot ${arrow}`}</button>${shootAdmission(shoot)}`;
  return `<section class="section shoot-page">
   ${back}
+  ${preview?'<p class="notice">Private draft preview. This shoot has not been published.</p>':''}
   <header class="shoot-page-head"><h1>${brandHtml(shoot.title)}</h1>
-   <div class="shoot-date">${eventScheduleMarkup(shoot)}</div>
+   <div class="shoot-date">${preview&&!shoot.startsAt?'Dates to be announced':eventScheduleMarkup(shoot)}</div>
    ${shoot.location?`<p>${brandHtml(shoot.location)}</p>`:''}
   </header>
   <div class="shoot-page-details">
    <div class="shoot-page-flyer"><img src="${escapeHTML(asset(shoot.image))}" alt="${brandHtml(shoot.title)} flyer"></div>
    <div class="shoot-page-booking">
-    ${action}
+    ${preview?'':action}
     ${shoot.description?`<p class="shoot-description">${brandHtml(shoot.description)}</p>`:''}
     ${destinationTravelSection(shoot)}
-    ${admin?`<section class="shoot-admin-details"><h2>Admin event details</h2><div data-shoot-admin-roster aria-live="polite">Loading attendees and payments…</div></section>`
+    ${preview?'':admin?`<section class="shoot-admin-details"><h2>Admin event details</h2><div data-shoot-admin-roster aria-live="polite">Loading attendees and payments…</div></section>`
      :`${open&&!shoot.alreadyAttending?shootAvailability(shoot):''}
       ${canSeeRosters?`<section class="shoot-member-roster"><h2 class="visually-hidden">Confirmed attendees</h2><div data-shoot-member-roster aria-live="polite">Loading confirmed attendees…</div></section>`:confirmedModelCircles(shoot)}`}
    </div>

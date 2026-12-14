@@ -157,6 +157,11 @@ test('destination details and the admin payment and attendee summary have distin
  assert.match(details,/Passport/);
  assert.match(details,/href="https:\/\/example.test\/map"/);
  assert.doesNotMatch(shootPage({...event,category:'House'}),/Destination travel/);
+ const preview=shootPage({...event,status:'draft',startsAt:'',schedule:[]},{preview:true});
+ assert.match(preview,/Private draft preview/);
+ assert.match(preview,/Dates to be announced/);
+ assert.match(preview,/Desert Inn/);
+ assert.doesNotMatch(preview,/Request a Spot|Admin event details|Register to Get a Spot/);
  const admin=adminShootSummary({model:[{id:'model',name:'Example Model'}],photographer:[]},0,5375);
  assert.match(admin,/<dt>Live payments<\/dt><dd>\$0.00/);
  assert.match(admin,/<dt>Stripe test payments<\/dt><dd>\$53.75/);

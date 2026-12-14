@@ -332,7 +332,8 @@ test('duplicating a travel set prefills a new entry without reusing its ID',()=>
  assert.deepEqual(draft.travel,original.travel);
  assert.equal(destinationTravelDraft({...original,name:'X'.repeat(120)}).name.length,120);
  const page=adminDestinationTravel({sets:[original],editor:draft});
- assert.match(page,/#admin\/destination-travel\/duplicate\/abc123/);
+ assert.match(page,/#admin\/destination-travel\/duplicate\/abc123">Duplicate<\/a>/);
+ assert.match(page,/#admin\/destination-travel\/edit\/abc123">Edit<\/a>/);
  assert.match(page,/data-form="destination-travel-set" data-id=""/);
  assert.match(page,/value="Punta Cana \(copy\)"/);
  assert.match(page,/value="PUJ"/);

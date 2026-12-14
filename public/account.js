@@ -1046,8 +1046,8 @@ function adminDestinationTravel({sets,editor,fromShoot}) {
  const editing=editor?.id;
  const list=sets.map(set=>`<tr><td><strong>${esc(set.name)}</strong></td><td>${esc(set.travel.airport||'—')}</td><td>${esc(set.travel.hotelName||'—')}</td>
   <td><div class="ledger-actions">
-   <a class="quiet-button" href="#admin/destination-travel/edit/${encodeURIComponent(set.id)}">Edit<span class="sr-only"> ${esc(set.name)}</span></a>
-   <a class="quiet-button" href="#admin/destination-travel/duplicate/${encodeURIComponent(set.id)}">Duplicate<span class="sr-only"> ${esc(set.name)}</span></a>
+   <a class="quiet-button" href="#admin/destination-travel/edit/${encodeURIComponent(set.id)}">Edit</a>
+   <a class="quiet-button" href="#admin/destination-travel/duplicate/${encodeURIComponent(set.id)}">Duplicate</a>
   </div></td></tr>`).join('');
  return `<div class="panel-heading"><h2>Destination travel</h2><a class="button small" href="#admin/destination-travel/new">+ New travel set</a></div>
  ${editor?`<section class="work-panel"><h2>${editing?'Edit travel set':'New travel set'}</h2>
@@ -1093,7 +1093,9 @@ function adminShoots({events}) {
   <td>${adminSpotSummary(event)}</td>
   <td>Models ${admissionLabel(admissionPrice(event,'model'))} · Photographers ${admissionLabel(admissionPrice(event,'photographer'))}</td>
   <td>${badge(event.status)}</td>
-  <td><div class="ledger-actions"><button type="button" data-edit-event="${esc(event.id)}" aria-label="Edit ${esc(brandText(event.title))}">Edit ↗</button></div></td>
+  <td><div class="ledger-actions"><button type="button" data-edit-event="${esc(event.id)}" aria-label="Edit ${esc(brandText(event.title))}">Edit ↗</button>
+   ${event.status==='draft'?`<a class="quiet-button" href="#admin/shoot-preview/${encodeURIComponent(event.id)}" aria-label="Preview ${esc(brandText(event.title))}">Preview ↗</a>`:''}
+  </div></td>
  </tr>`).join('');
  return `<div class="panel-heading"><h2>Manage shoots</h2><button class="button small" type="button" data-new-event>+ New shoot</button></div>
   <div id="event-editor"></div>
@@ -1524,6 +1526,11 @@ async function renderAccountPage(hash){const version=++accountPageVersion;const 
  }
  if(view==='admin'){
   if(currentUser.role!=='admin'){show(page('Admin access <em>only.</em>','WORKSPACE ACCESS',`<section class="section"><p>Your member account cannot manage the website.</p><a class="button" href="#dashboard">Open my workspace ↗</a></section>`));return;}
+  if(sub==='shoot-preview'){
+   const {event}=await api('/api/admin/events/'+encodeURIComponent(tabPage||'')+'/preview');
+   show(shootPage(event,{preview:true}));
+   return;
+  }
   if(sub==='security'){show(page('Behind the <em>scenes.</em>','SOUTHWEST SHOOT ADMIN',workspaceShell('security',passwordForm()+await verificationPanel()+changeEmailPanel(),true)));return;}
   if(sub==='notifications'){
    const recipient=tabPage==='to'?tabUser:'';

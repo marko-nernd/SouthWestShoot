@@ -784,6 +784,16 @@ test('destination shoots publish their travel details and reject unsafe map URLs
  assert.equal(second.status,201);
  assert.deepEqual((await publicShoot()).destinationTravel,destinationTravel);
  assert.equal((await publicShoot()).destinationTravelSetId,undefined);
+ const draft=await call(endpoint,'POST',{...payload,title:'Private travel preview',status:'draft',schedule:[],destinationTravelSetId:setId},admin);
+ assert.equal(draft.status,201);
+ const previewRoute=endpoint+'/'+draft.data.event.id+'/preview';
+ assert.equal((await call(previewRoute)).status,401);
+ assert.equal((await call(previewRoute,'GET',undefined,await login('other-model@example.test'))).status,403);
+ const preview=await call(previewRoute,'GET',undefined,admin);
+ assert.equal(preview.status,200);
+ assert.deepEqual(preview.data.event.destinationTravel,destinationTravel);
+ assert.ok(!(await call('/api/public','GET',undefined,admin)).data.events.some(event=>event.id===draft.data.event.id));
+ assert.equal((await call(eventEndpoint+'/preview','GET',undefined,admin)).status,404);
  const updated={...destinationTravel,hotelName:'New lodge',idRequirement:'photo-id'};
  assert.equal((await call(setEndpoint+'/'+setId,'PATCH',{name:'Desert travel',travel:updated},admin)).status,200);
  const published=(await call('/api/public')).data.events;

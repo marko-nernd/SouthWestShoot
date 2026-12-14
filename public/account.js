@@ -164,7 +164,31 @@ function profileForm() {
    ${formMessage}<button class="button" type="submit">Save my profile ↗</button>
   </form></section>`;
 }
-function portfolioPanel(){const p=currentUser.profile||{};return `<section class="work-panel"><p class="eyebrow">THE WORK SPEAKS</p><h2>Your portfolio.</h2><p class="panel-intro">One profile photo and up to six portfolio images. Crop JPEG, PNG, or WebP photos up to 30 MB before upload. Your saved images are resized and compressed. They appear publicly when your profile is approved and published.</p><div class="avatar-editor">${avatar(currentUser)}<label class="upload-label">Upload profile photo<input type="file" accept="image/jpeg,image/png,image/webp" data-upload="avatar"></label>${p.avatar?'<button class="quiet-button" data-remove-avatar>Remove photo</button>':''}</div><div class="portfolio-grid">${(p.portfolio||[]).map(ref=>`<div><img src="/media/${esc(ref)}" alt="Your portfolio work"><button data-remove-portfolio="${esc(ref)}" aria-label="Remove portfolio image">×</button></div>`).join('')}</div>${(p.portfolio||[]).length<6?'<label class="upload-label">+ Add portfolio image<input type="file" accept="image/jpeg,image/png,image/webp" data-upload="portfolio"></label>':'<p class="help-copy">Your six portfolio slots are filled. Remove an image to add another.</p>'}<p class="form-message" id="upload-status" role="status"></p></section>`;}
+const portfolioPhotoLimit=4;
+function portfolioThumbnail(ref,name,index){
+ const title=`Portfolio photo ${index+1} by ${name}`;
+ return `<button type="button" class="portfolio-thumbnail" data-view-portfolio="${esc(ref)}" data-photo-title="${esc(title)}"
+  aria-label="View ${esc(title)} at full size" aria-haspopup="dialog">
+  <img src="/media/${encodeURIComponent(ref)}" alt="" loading="lazy">
+ </button>`;
+}
+function portfolioPanel(){
+ const p=currentUser.profile||{},photos=p.portfolio??[];
+ return `<section class="work-panel">
+  <h2>Selected work</h2>
+  <p class="panel-intro">Add up to four portfolio photos, plus a separate profile photo. You can crop JPEG, PNG, or WebP images up to 30 MB before uploading.</p>
+  <div class="avatar-editor">${avatar(currentUser)}
+   <label class="upload-label">Upload profile photo<input type="file" accept="image/jpeg,image/png,image/webp" data-upload="avatar"></label>
+   ${p.avatar?'<button class="quiet-button" data-remove-avatar>Remove photo</button>':''}
+  </div>
+  <div class="portfolio-grid">${photos.map((ref,index)=>`<div>
+   ${portfolioThumbnail(ref,currentUser.name,index)}
+   <button type="button" data-remove-portfolio="${esc(ref)}" aria-label="Remove portfolio photo ${index+1}">×</button>
+  </div>`).join('')}</div>
+  ${photos.length<portfolioPhotoLimit?'<label class="upload-label">+ Add portfolio photo<input type="file" accept="image/jpeg,image/png,image/webp" data-upload="portfolio"></label>':'<p class="help-copy">Remove a photo to add another. Selected work has four upload slots.</p>'}
+  <p class="form-message" id="upload-status" role="status"></p>
+ </section>`;
+}
 function paymentLabel(payment) {
  if (payment.status === 'paid') {
   if (payment.refunded_cents === payment.amount_cents) return 'Refunded';
@@ -801,7 +825,7 @@ function memberProfileContent(u) {
   <p class="eyebrow">${roleLabel(u.role)}</p><p>${esc(p.bio||'This creative is still writing their introduction.')}</p>
   ${memberProfileStats(u)}
   ${socialLinks(p,true)}</div></div>
-  ${p.portfolio?.length?`<h2 class="portfolio-title">Selected work.</h2><div class="public-portfolio">${p.portfolio.map(ref=>`<img src="/media/${esc(ref)}" alt="Portfolio work by ${esc(u.name)}" loading="lazy">`).join('')}</div>`:''}`;
+  ${p.portfolio?.length?`<h2 class="portfolio-title">Selected work.</h2><div class="public-portfolio">${p.portfolio.map((ref,index)=>portfolioThumbnail(ref,u.name,index)).join('')}</div>`:''}`;
 }
 function memberProfile(u) {
  return page(u.blurred?'Creative profile':esc(u.name),u.blurred?'SOUTHWEST SHOOT':'MEET THE CREATIVE',
@@ -2127,6 +2151,11 @@ document.addEventListener('change',async e=>{
  if(!input.matches('[data-upload]')||!input.files?.length)return;
  const purpose=input.dataset.upload,eventFlyer=purpose==='event',partner=purpose==='partner',slide=purpose==='slide';
  const profileUpload=!eventFlyer&&!partner&&!slide,slideItem=slide?input.closest('[data-slide-row]'):null,partnerItem=partner?input.closest('[data-partner-row]'):null;
+ if(purpose==='portfolio'&&(currentUser.profile?.portfolio?.length??0)>=portfolioPhotoLimit){
+  input.value='';
+  notify('Remove a portfolio photo before adding another.','warning');
+  return;
+ }
  if(profileUpload&&profileUploadInProgress){input.value='';notify('Finish the current photo first.','warning');return;}
  const status=slide?$('[data-slide-upload-status]',slideItem):partner?$('[data-partner-upload-status]',partnerItem):$(eventFlyer?'#event-upload-status':'#upload-status');
  input.disabled=true;
@@ -2139,7 +2168,7 @@ document.addEventListener('change',async e=>{
   if(!image)return;
   if(status)status.textContent='Uploading image…';
   const data=await imageDataUrl(image);
-  const upload=await api('/api/uploads','POST',{data,purpose:profileUpload?'profile':purpose});
+  const upload=await api('/api/uploads','POST',{data,purpose:purpose==='avatar'?'profile':purpose});
   if(eventFlyer){
    const option=new Option('Uploaded event flyer',upload.url,true,true);
    $('#event-image').add(option);
@@ -2159,10 +2188,7 @@ document.addEventListener('change',async e=>{
    if(status)status.textContent='Icon uploaded. Save partner icons to publish it.';
    return;
   }
-  const profile=profilePayload();
-  if(purpose==='avatar')profile.avatar=upload.id;
-  else profile.portfolio=[...profile.portfolio,upload.id].slice(0,6);
-  currentUser=(await api('/api/profile','PATCH',profile)).user;
+  currentUser=purpose==='portfolio'?upload.user:(await api('/api/profile','PATCH',{avatar:upload.id})).user;
   const avatarHolder=$('[data-profile-avatar]');
   if(avatarHolder&&purpose==='avatar')avatarHolder.innerHTML=avatar(currentUser);
   else await renderAccountPage(location.hash.slice(1));

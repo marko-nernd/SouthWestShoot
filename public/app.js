@@ -500,6 +500,10 @@ document.addEventListener('click',e=>{
  if(b.matches('[data-inquire]')){inquiry();return;}
  if(b.matches('[data-close]')){b.closest('dialog').close();return;}
  if(b.matches('[data-save]')){const id=b.dataset.save;saved.has(id)?saved.delete(id):saved.add(id);let persisted=true;try{localStorage.setItem('sw-saved',JSON.stringify([...saved]));}catch{persisted=false;}updateCount();if(route==='saved')renderEvents();else $$(`[data-save="${id}"]`).forEach(el=>{el.textContent=saved.has(id)?'♥':'♡';el.setAttribute('aria-pressed',String(saved.has(id)));el.setAttribute('aria-label',`${saved.has(id)?'Unsave':'Save'} ${brandText(events.find(x=>x.id===id).title)}`);});notify(persisted?(saved.has(id)?'Added to your saved shoots':'Removed from saved shoots'):'Browser storage is unavailable. This change applies only to this visit.',persisted?'success':'warning');}
+ if(b.matches('[data-view-portfolio]')){
+  openMedia({image:'/media/'+encodeURIComponent(b.dataset.viewPortfolio),title:b.dataset.photoTitle});
+  return;
+ }
  if(b.matches('[data-media]'))openMedia(media.find(x=>x.id===b.dataset.media));
  if(b.matches('[data-hero-film]')){
   const slide=siteSlides?.[heroSlideIndex];

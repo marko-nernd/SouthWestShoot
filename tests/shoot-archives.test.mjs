@@ -251,3 +251,17 @@ test('the community editor and public section use the same image, framing, and t
   assert.equal(html.includes('data-select-community-file'),editing);
  }
 });
+
+
+test('a portfolio photo button opens the existing full image viewer',()=>{
+ const nodes=new Map(['#main','#year','#inquiry-form','#media-content','#media-dialog'].map(key=>[key,{
+  innerHTML:'',open:false,addEventListener(){},showModal(){this.open=true;}
+ }]));
+ const listeners=new Map();
+ const context={document:{querySelector:key=>nodes.get(key),querySelectorAll:()=>[],addEventListener:(name,callback)=>listeners.set(name,callback)},window:{addEventListener(){}}};
+ runInNewContext(script,context);
+ const button={dataset:{viewPortfolio:'upload-id',photoTitle:'Portfolio photo'},matches:selector=>selector==='[data-view-portfolio]'};
+ listeners.get('click')({target:{closest:selector=>selector==='button'?button:null}});
+ assert.equal(nodes.get('#media-dialog').open,true);
+ assert.match(nodes.get('#media-content').innerHTML,/src="\/media\/upload-id"/);
+});

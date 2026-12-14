@@ -1152,7 +1152,7 @@ async function loadCommunityLibrary(dialog,page=1){
   if(!dialog.open||results.firstElementChild!==loading)return;
   const cards=library.media.map(file=>{
    const label=mediaPurposeLabels[file.purpose]||'Website image';
-   const date=transactionTime(file.created);
+   const date=transactionDate.format(new Date(file.created))+' AZ';
    const url='/media/'+encodeURIComponent(file.id);
    return `<button type="button" class="community-library-image" data-community-library-image="${esc(url)}"
     aria-label="Use ${esc(label)} uploaded ${esc(date)}">
@@ -1660,6 +1660,7 @@ document.addEventListener('click',e=>{
   if(!Array.from(select.options).some(option=>option.value===url)){
    select.add(new Option('Media Library image',url));
   }
+  if(select.value!==url&&form.elements.communityImageAlt.value===defaultCommunityPhotoAlt)form.elements.communityImageAlt.value='';
   select.value=url;
   $('[data-community-file]',form).value='';
   $('[data-community-file-status]',form).textContent='Media Library image selected. Publish to apply it.';

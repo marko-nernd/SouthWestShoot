@@ -267,3 +267,12 @@ label, legend, small, .eyebrow, .event-meta, .status, .tag { font-family: var(--
 .portfolio-viewer-controls span { color: var(--muted); font-variant-numeric: tabular-nums; }
 .shoot-travel-group + .shoot-travel-group { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
 .shoot-travel-group h3 { font-size: .95rem; margin: 0 0 8px; }
+
+.breadcrumbs { padding: 10px max(6%, calc((100vw - 1440px) / 2)); border-bottom: 1px solid var(--line); font-family: var(--font-nav); font-size: .875rem; }
+.breadcrumbs:empty { display: none; }
+.breadcrumbs ol { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem .65rem; list-style: none; margin: 0; padding: 0; }
+.breadcrumbs li { display: inline-flex; align-items: baseline; gap: .65rem; max-width: 100%; overflow-wrap: anywhere; }
+.breadcrumbs li + li::before { content: "›" / ""; color: var(--muted); }
+.breadcrumbs a { color: var(--muted); text-decoration: underline; text-underline-offset: .2em; }
+.breadcrumbs a:hover, .breadcrumbs a:focus-visible { color: var(--orange); }
+.breadcrumbs [aria-current="page"] { color: var(--text-on-page); font-weight: 600; }

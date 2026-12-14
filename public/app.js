@@ -308,12 +308,62 @@ function renderEvents() {
  if(route==='shoots')renderArchiveResults();
 }
 function updateCount(){$$('.saved-count').forEach(e=>e.textContent=saved.size);}
+const breadcrumbPages={
+ shoots:'The shoots', members:'Creatives', about:'Our community', saved:'Saved shoots',
+ login:'Sign in', signup:'Join the community', support:'Support', 'verify-email':'Verify email',
+ 'forgot-password':'Forgot password', reset:'Reset password', invoice:'Shoot request', checkout:'Checkout'
+};
+const workspaceBreadcrumbs={
+ admin:{members:'Members & approvals',shoots:'Manage shoots',requests:'Attendance requests',payments:'Payments',
+  notifications:'Notifications',website:'Website content',media:'Media',settings:'Settings',activity:'Activity log',security:'My password'},
+ dashboard:{profile:'My profile',portfolio:'Portfolio',requests:'My shoot requests',payments:'Payments',
+  notifications:'Notifications',security:'Account security'}
+};
+function breadcrumbTrail(hash,title=''){
+ const [view,sub,detail]=hash.split('/');
+ const crumbs=[['Home','/#home']];
+ if(view==='shoot'||view==='member'){
+  const parent=view==='shoot'?'shoots':'members';
+  crumbs.push([breadcrumbPages[parent],'/#'+parent],[title||(view==='shoot'?'Shoot details':'Creative profile')]);
+ }else if(view==='admin'||view==='dashboard'){
+  const pages=workspaceBreadcrumbs[view],base='/#'+view;
+  crumbs.push([view==='admin'?'Admin':'Dashboard',base]);
+  if(view==='admin'&&['destination-travel','shoot-preview'].includes(sub)){
+   crumbs.push([pages.shoots,base+'/shoots']);
+   if(sub==='shoot-preview')crumbs.push([title||'Draft preview']);
+   else{
+    crumbs.push(['Destination travel',base+'/destination-travel']);
+    const travelActions={new:'New travel set',edit:'Edit travel set',duplicate:'Duplicate travel set',from:'Copy shoot travel'};
+    if(Object.hasOwn(travelActions,detail))crumbs.push([travelActions[detail]]);
+   }
+  }else if(Object.hasOwn(pages,sub)){
+   crumbs.push([pages[sub],base+'/'+sub]);
+   if(sub==='notifications'&&detail==='thread')crumbs.push(['Conversation']);
+   if(view==='admin'&&sub==='members'&&detail)crumbs.push(['Edit member']);
+  }
+ }else if(Object.hasOwn(breadcrumbPages,view)){
+  if(view==='forgot-password'||view==='reset')crumbs.push([breadcrumbPages.login,'/#login']);
+  if(view==='invoice'||view==='checkout')crumbs.push(['My shoot requests','/#dashboard/requests']);
+  crumbs.push([breadcrumbPages[view]]);
+ }
+ return crumbs;
+}
+function renderBreadcrumbs(hash,title){
+ const nav=$('#breadcrumbs');
+ if(!nav)return;
+ const crumbs=breadcrumbTrail(hash,title);
+ nav.innerHTML='<ol role="list">'+crumbs.map(([label,href],index)=>{
+  const text=escapeHTML(label);
+  return '<li>'+(index===crumbs.length-1?'<span aria-current="page">'+text+'</span>':'<a href="'+href+'">'+text+'</a>')+'</li>';
+ }).join('')+'</ol>';
+}
 function render(){stopStripeCheckout();
 const profilePath=location.pathname?.match(/^\/(model|photographer)\/([^/]+)\/?$/);
 const shootPath=location.pathname?.match(/^\/shoots\/([A-Za-z0-9_-]+)\/?$/);
 const shoot=shootPath?events.find(event=>event.id===shootPath[1]):null;
 const hash=location.hash.slice(1)||(profilePath?'member':shootPath?'shoot':'home'),next=hash.split('/')[0];route=['home','shoot','shoots','about','saved','login','signup','dashboard','admin','members','member','reset','forgot-password','verify-email','invoice','checkout','support'].includes(next)?next:'home';
 updateAccountHeader();
+renderBreadcrumbs(route===next?hash:route,shoot?.title?brandText(shoot.title):'');
 if(route==='member'&&profilePath&&!location.hash)void renderNamedProfile(profilePath[1],profilePath[2]);
 else if(['login','signup','dashboard','admin','members','member','reset','forgot-password','verify-email','invoice','checkout','support'].includes(route)){renderAccountPage(hash);}
 else {main.innerHTML=route==='shoot'?shootPage(shoot):route==='home'?home():route==='shoots'||route==='saved'?shoots(route==='saved'):`<section class="page-heading"><p class="eyebrow"><span class="dot"></span> ROOTED IN THE SOUTHWEST</p><h1>Make work.<br><em>Make connections.</em></h1><p>A creative community for people who would rather be out making something.</p></section>${community()}${cta()}`;

@@ -5,6 +5,26 @@ import {runInNewContext} from 'node:vm';
 
 const script=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
 
+test('breadcrumbs link to parent pages and display the current page as text',()=>{
+ const nav={innerHTML:''};
+ const node={addEventListener(){}};
+ const {renderBreadcrumbs}=runInNewContext(script+'\n({renderBreadcrumbs})',{
+  document:{querySelector:id=>id==='#breadcrumbs'?nav:node,querySelectorAll:()=>[],addEventListener(){}},
+  window:{addEventListener(){}}
+ });
+ renderBreadcrumbs('admin/destination-travel/edit/id');
+ assert.match(nav.innerHTML,/<a href="\/#admin\/shoots">Manage shoots<\/a>/);
+ assert.match(nav.innerHTML,/<a href="\/#admin\/destination-travel">Destination travel<\/a>/);
+ assert.match(nav.innerHTML,/<span aria-current="page">Edit travel set<\/span>/);
+ renderBreadcrumbs('admin/shoot-preview/id','A < & B');
+ assert.match(nav.innerHTML,/<span aria-current="page">A &lt; &amp; B<\/span>/);
+ renderBreadcrumbs('dashboard/payments');
+ assert.match(nav.innerHTML,/<a href="\/#dashboard">Dashboard<\/a>/);
+ assert.match(nav.innerHTML,/<span aria-current="page">Payments<\/span>/);
+ renderBreadcrumbs('home');
+ assert.equal(nav.innerHTML,'<ol role="list"><li><span aria-current="page">Home</span></li></ol>');
+});
+
 test('The Shoots archive expands eligible events and pages them newest first',()=>{
  const fixed='2026-12-11T12:00:00-07:00';
  class FixedDate extends Date {

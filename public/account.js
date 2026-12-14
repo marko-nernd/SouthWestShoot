@@ -770,7 +770,7 @@ const adminPageIntro={
  activity:'Review recent changes to members, shoots, payments, and site settings.',
  security:'Change your admin password and manage verification for your email address.'
 };
-function workspaceShell(active,body,admin=false){const tabs=admin?[['overview','Overview'],['members','Members & approvals'],['shoots','Manage shoots'],['destination-travel','Destination travel'],['requests','Attendance requests'],['payments','Payments'],['notifications','Notifications'],['website','Website content'],['media','Media'],['settings','Settings'],['activity','Activity log'],['security','My password']]:[['overview','Dashboard'],['profile','My profile'],['portfolio','Portfolio'],['requests','My shoot requests'],['payments','Payments'],['notifications','Notifications'],['security','Account security']];return `<section class="workspace"><aside class="workspace-nav"><div class="workspace-person">${avatar(currentUser)}<strong>${esc(currentUser.name)}</strong><span>${roleLabel(currentUser.role)}</span>${admin?'':badge(currentUser.status)}</div><nav aria-label="${admin?'Admin':'Member'} workspace">${tabs.map(([id,label])=>`<a href="#${admin?'admin/'+id:id==='overview'?'dashboard':'dashboard/'+id}" ${active===id?'aria-current="page"':''}>${label}<span>↗</span></a>`).join('')}</nav><button data-logout class="quiet-button">Sign out</button></aside><div class="workspace-main">${admin?`<p class="admin-page-intro">${adminPageIntro[active]}</p>`:''}${currentUser.status==='pending'?'<div class="notice">Your account is awaiting admin review. You can prepare your profile and portfolio while you wait.</div>':''}${body}</div></section>`;}
+function workspaceShell(active,body,admin=false){const tabs=admin?[['overview','Overview'],['members','Members & approvals'],['shoots','Manage shoots'],['requests','Attendance requests'],['payments','Payments'],['notifications','Notifications'],['website','Website content'],['media','Media'],['settings','Settings'],['activity','Activity log'],['security','My password']]:[['overview','Dashboard'],['profile','My profile'],['portfolio','Portfolio'],['requests','My shoot requests'],['payments','Payments'],['notifications','Notifications'],['security','Account security']];return `<section class="workspace"><aside class="workspace-nav"><div class="workspace-person">${avatar(currentUser)}<strong>${esc(currentUser.name)}</strong><span>${roleLabel(currentUser.role)}</span>${admin?'':badge(currentUser.status)}</div><nav aria-label="${admin?'Admin':'Member'} workspace">${tabs.map(([id,label])=>`<a href="#${admin?'admin/'+id:id==='overview'?'dashboard':'dashboard/'+id}" ${active===id?'aria-current="page"':id==='shoots'&&active==='destination-travel'?'aria-current="location"':''}>${label}<span>↗</span></a>`).join('')}</nav><button data-logout class="quiet-button">Sign out</button></aside><div class="workspace-main">${admin?`<p class="admin-page-intro">${adminPageIntro[active]}</p>`:''}${currentUser.status==='pending'?'<div class="notice">Your account is awaiting admin review. You can prepare your profile and portfolio while you wait.</div>':''}${body}</div></section>`;}
 const socialIcons={
  instagram:'<rect x="3" y="3" width="18" height="18" rx="5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor"/>',
  x:'<path fill="currentColor" d="M18.9 2H22l-6.8 7.8L23.2 22h-6.3l-4.9-7.5L5.4 22H2.2l7.3-8.5L1.8 2h6.5l4.5 6.9L18.9 2ZM17.8 20h1.7L7.4 3.9H5.6L17.8 20Z"/>',
@@ -841,6 +841,7 @@ async function renderNamedProfile(role,segment) {
   if(!isCurrent())return;
   if(member.profileUrl!==path)history.replaceState(null,'',member.profileUrl+location.search);
   main.innerHTML=memberProfile(member);
+  renderBreadcrumbs('member',member.blurred?'Creative profile':member.name);
   document.title=(member.blurred?'Creative profile':member.name)+' — '+siteTitle();
  }catch(error){
   if(isCurrent())main.innerHTML=page('Profile unavailable','SOUTHWEST SHOOT',`<section class="section"><p>${esc(error.message)}</p><a class="text-button" href="/#members">Browse creatives ↗</a></section>`);
@@ -1101,7 +1102,10 @@ function adminShoots({events,removedDrafts=[]}) {
  const removed=removedDrafts.slice().sort((a,b)=>b.removedDraftAt.localeCompare(a.removedDraftAt)).map(draft=>`<tr>
   <td>${esc(brandText(draft.title))}</td><td><div class="ledger-actions"><button type="button" data-restore-draft="${esc(draft.id)}"
    aria-label="Restore ${esc(brandText(draft.title))}">Restore</button></div></td></tr>`).join('');
- return `<div class="panel-heading"><h2>Manage shoots</h2><button class="button small" type="button" data-new-event>+ New shoot</button></div>
+ return `<div class="panel-heading"><h2>Manage shoots</h2><div class="form-actions">
+  <a class="quiet-button" href="#admin/destination-travel">Destination Travel</a>
+  <button class="button small" type="button" data-new-event>+ New shoot</button>
+ </div></div>
   <div id="event-editor"></div>
   <div class="admin-shoot-list">${rows?ledgerTable('Manage shoots',['Date','Shoot','Location','Spots left','Admission','Status','Actions'],rows):'<p>No shoots yet.</p>'}</div>
   ${removed?`<details class="work-panel"><summary>Removed drafts (${removedDrafts.length})</summary>
@@ -1445,7 +1449,7 @@ function verifyEmailLink(token) {
  }
  return emailVerificationAttempt.promise;
 }
-async function renderAccountPage(hash){const version=++accountPageVersion;const [view,sub,tabPage,tabUser]=hash.split('/');main.innerHTML='<section class="section"><p class="eyebrow" role="status">LOADING YOUR WORKSPACE…</p></section>';const show=html=>{if(version===accountPageVersion&&location.hash.slice(1)===hash)main.innerHTML=html;};try{
+async function renderAccountPage(hash){const version=++accountPageVersion;const [view,sub,tabPage,tabUser]=hash.split('/');main.innerHTML='<section class="section"><p class="eyebrow" role="status">LOADING YOUR WORKSPACE…</p></section>';const show=(html,crumb)=>{if(version===accountPageVersion&&location.hash.slice(1)===hash){main.innerHTML=html;if(crumb)renderBreadcrumbs(hash,crumb);}};try{
  if(view==='login'||view==='signup'){show(currentUser?page('You’re signed in.','WELCOME BACK',`<section class="section"><a class="button" href="#${currentUser.role==='admin'?'admin':'dashboard'}">Open my workspace ↗</a><button class="quiet-button" data-logout>Sign out</button></section>`):authPage(view));return;}
  if(view==='forgot-password'){
   show(page('Reset your <em>password.</em>','ACCOUNT RECOVERY',`<section class="account-narrow work-panel">
@@ -1482,7 +1486,7 @@ async function renderAccountPage(hash){const version=++accountPageVersion;const 
  }
  if(view==='reset'){show(page('A fresh <em>start.</em>','ACCOUNT RECOVERY',resetPasswordForm(sub)));return;}
  if(view==='members'){const d=await api('/api/members');directoryMembers=d.members;directoryRole='all';show(directory(d.members));return;}
- if(view==='member'){const d=await api('/api/members/'+encodeURIComponent(sub));show(memberProfile(d.member));return;}
+ if(view==='member'){const d=await api('/api/members/'+encodeURIComponent(sub));show(memberProfile(d.member),d.member.blurred?'Creative profile':d.member.name);return;}
  if(!currentUser){show(authPage('login'));return;}
  if(currentUser.requiresEmailVerification){show(verificationRequiredPage());return;}
  if(currentUser.mustChangePassword){show(page('Make this account <em>yours.</em>','FIRST SIGN-IN',`<div class="account-narrow">${passwordForm(true)}<button class="quiet-button" data-logout>Sign out</button></div>`));return;}
@@ -1534,7 +1538,7 @@ async function renderAccountPage(hash){const version=++accountPageVersion;const 
   if(currentUser.role!=='admin'){show(page('Admin access <em>only.</em>','WORKSPACE ACCESS',`<section class="section"><p>Your member account cannot manage the website.</p><a class="button" href="#dashboard">Open my workspace ↗</a></section>`));return;}
   if(sub==='shoot-preview'){
    const {event}=await api('/api/admin/events/'+encodeURIComponent(tabPage||'')+'/preview');
-   show(shootPage(event,{preview:true}));
+   show(shootPage(event,{preview:true}),brandText(event.title));
    return;
   }
   if(sub==='security'){show(page('Behind the <em>scenes.</em>','SOUTHWEST SHOOT ADMIN',workspaceShell('security',passwordForm()+await verificationPanel()+changeEmailPanel(),true)));return;}

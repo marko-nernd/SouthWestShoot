@@ -230,3 +230,18 @@ test('success, warning, and danger notifications display for four seconds',()=>{
  assert.equal(toast.hidden,true);
  assert.equal(pending.has(latestTimer),false);
 });
+
+
+test('the community editor and public section use the same image, framing, and text',()=>{
+ const node={addEventListener(){}};
+ const context={document:{querySelector:()=>node,querySelectorAll:()=>[],addEventListener(){}},window:{addEventListener(){}}};
+ const {communityBlock}=runInNewContext(script+'\n({communityBlock})',context);
+ const settings={communityImage:'/media/testphoto',communityImageAlt:'Studio "portrait"',communityImagePosition:'top',communityTitle:'Make connections',communityAccent:'Together',communityCopy:'An introduction'};
+ for(const editing of [false,true]){
+  const html=communityBlock(settings,editing);
+  assert.match(html,/data-position="top"/);
+  assert.match(html,/src="\/media\/testphoto" alt="Studio &quot;portrait&quot;"/);
+  assert.match(html,/Make connections/);
+  assert.equal(html.includes('data-select-community-file'),editing);
+ }
+});

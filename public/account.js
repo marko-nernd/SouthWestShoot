@@ -552,7 +552,7 @@ function adminPagination(label,page,pages,pageLink) {
 }
 const mediaPageLink=(page,owner)=>`#admin/media/${page}${owner?'/'+encodeURIComponent(owner):''}`;
 function adminMedia({media,owners,ownerId,page,pages,total}) {
- const purposes={profile:'Member photo',event:'Shoot flyer',partner:'Partner logo',slide:'Homepage slide','slide-video':'Homepage slide video'};
+ const purposes={profile:'Member photo',event:'Shoot flyer',partner:'Partner logo',community:'Community section image',slide:'Homepage slide','slide-video':'Homepage slide video'};
  return `<section class="work-panel admin-media"><h2>Media library</h2>
   <div class="admin-media-toolbar">
    <label>Uploaded by <select data-media-owner><option value="">All users</option>
@@ -645,7 +645,7 @@ const adminPageIntro={
  shoots:'Create and publish shoots, set prices and capacity, and manage past events.',
  requests:'See who is attending each shoot and review older manual requests. Paid reservations confirm automatically after Stripe verifies payment. Pending checkouts hold a spot until they expire or are cancelled.',
  payments:'Review event transactions, check Stripe status, and cancel or refund eligible payments.',
- website:'Manage homepage slides, site copy, contact details, and the partner carousel.',
+ website:'Edit the community section, homepage slides, contact details, and partner carousel.',
  media:'Browse uploaded member photos, event flyers, and partner icons.',
  settings:'Set the website style, manage checkout fees and discount codes, control maintenance mode, and edit email templates.',
  activity:'Review recent changes to members, shoots, payments, and site settings.',
@@ -1099,7 +1099,44 @@ function updateBrandingPreview(form) {
  applyBrandingTokens(preview.style,branding);
  $('[data-preview-title]',preview).textContent=branding.title||'Website title';
 }
-function adminWebsite(s){return `<section class="work-panel"><p class="eyebrow">MAKE IT YOURS</p><h2>Website content.</h2><p class="panel-intro">Edit the homepage introduction, community section, and public contact email.</p><form class="platform-form" data-form="settings">${area('Home introduction','intro',s.intro,'maxlength="500"')}<div class="form-grid">${field('Community heading','communityTitle',s.communityTitle,'text','maxlength="80" required')}${field('Community accent line','communityAccent',s.communityAccent,'text','maxlength="80"')}</div>${area('Community introduction','communityCopy',s.communityCopy,'maxlength="2000"')}${field('Public contact email','contactEmail',s.contactEmail,'email','required')}${formMessage}<button class="button" type="submit">Save website content ↗</button></form></section>`;}
+function adminCommunity(settings,images){
+ const selected=settings.communityImage||defaultCommunityPhoto;
+ const choices={...images};
+ if(selected.startsWith('/media/'))choices[selected]='Current uploaded image';
+ return `<section class="work-panel community-editor">
+  <h2>Community section</h2>
+  <p class="panel-intro">Replace the photo or edit the text on the homepage and Our community page. The preview updates as you edit.</p>
+  <form class="platform-form" data-form="community">
+   <fieldset class="community-editor-layout">
+    <div class="community-editor-controls">
+     <label>Section image<select name="communityImage">${slideOptionList(choices,selected)}</select></label>
+     <input type="file" accept="image/jpeg,image/png,image/webp" data-community-file hidden>
+     <p class="help-copy" data-community-file-status role="status">JPEG, PNG, or WebP under 5 MB.</p>
+     ${field('Image description','communityImageAlt',settings.communityImageAlt??defaultCommunityPhotoAlt,'text','maxlength="200"')}
+     <label>Image focus<select name="communityImagePosition">${slideOptionList({top:'Top',center:'Center',bottom:'Bottom'},settings.communityImagePosition||'center')}</select></label>
+     <button type="button" class="quiet-button" data-reset-community-image>Restore original photo</button>
+     ${field('Heading','communityTitle',settings.communityTitle,'text','maxlength="80" required')}
+     ${field('Accent line','communityAccent',settings.communityAccent,'text','maxlength="80"')}
+     ${area('Introduction','communityCopy',settings.communityCopy,'maxlength="2000"')}
+    </div>
+    <div class="community-editor-canvas">
+     <p class="eyebrow">Live preview</p>
+     ${communityBlock(settings,true)}
+    </div>
+   </fieldset>
+   ${formMessage}<div class="form-actions"><button class="button" type="submit">Publish community section</button></div>
+  </form>
+ </section>`;
+}
+function updateCommunityPreview(form,photo){
+ const preview=$('.community-editor-canvas',form),controls=form.elements;
+ for(const node of $$('[data-preview-community]',preview))node.textContent=controls[node.dataset.previewCommunity].value;
+ const frame=$('.community-image',preview),image=$('img',frame);
+ frame.dataset.position=controls.communityImagePosition.value;
+ image.alt=controls.communityImageAlt.value;
+ if(photo)image.src=photo;
+}
+function adminWebsite(s){return `<section class="work-panel"><h2>Website content</h2><form class="platform-form" data-form="settings">${area('Home introduction','intro',s.intro,'maxlength="500"')}${field('Public contact email','contactEmail',s.contactEmail,'email','required')}${formMessage}<button class="button" type="submit">Save website content ↗</button></form></section>`;}
 function adminActivity({activity,page,pages}) {
  const rows=activity.map(entry=>`<tr>
   <td>${transactionTime(entry.created)}</td>
@@ -1228,7 +1265,7 @@ async function renderAccountPage(hash){const version=++accountPageVersion;const 
   if(sub==='security'){show(page('Behind the <em>scenes.</em>','SOUTHWEST SHOOT ADMIN',workspaceShell('security',passwordForm()+await verificationPanel()+changeEmailPanel(),true)));return;}
   if(sub==='website'){
    const [{partners,columns},slides]=await Promise.all([api('/api/admin/partners'),api('/api/admin/slides')]);
-   show(page('Behind the <em>scenes.</em>','SOUTHWEST SHOOT ADMIN',workspaceShell('website',adminSlides(slides)+adminWebsite(siteSettings)+adminPartners(partners,columns),true)));
+   show(page('Behind the <em>scenes.</em>','SOUTHWEST SHOOT ADMIN',workspaceShell('website',adminCommunity(siteSettings,slides.images)+adminSlides(slides)+adminWebsite(siteSettings)+adminPartners(partners,columns),true)));
    return;
   }
   if(sub==='members'){
@@ -1432,6 +1469,27 @@ document.addEventListener('submit',e=>{const form=e.target;if(!form.matches('[da
   render();
   notify('Global appearance saved.');
  }
+ if(kind==='community'){
+  const layout=$('.community-editor-layout',form),fileInput=$('[data-community-file]',form);
+  const file=fileInput.files[0],message=$('.form-message',form);
+  layout.disabled=true;
+  message.classList.remove('error-copy');
+  try{
+   if(file){
+    validateCommunityFile(file);
+    const upload=await api('/api/uploads','POST',{data:await imageDataUrl(file),purpose:'community'});
+    form.elements.communityImage.add(new Option('Uploaded image',upload.url,true,true));
+    data.communityImage=upload.url;
+    fileInput.value='';
+   }
+   const result=await api('/api/admin/settings','PATCH',data);
+   siteSettings=result.settings;
+   $('[data-community-file-status]',form).textContent='JPEG, PNG, or WebP under 5 MB.';
+   updateCommunityPreview(form,asset(result.settings.communityImage));
+   message.textContent='Community section published.';
+   notify('Community section published.');
+  }finally{layout.disabled=false;}
+ }
  if(kind==='settings'){await api('/api/admin/settings','PATCH',data);await loadPublic();notify('Website content saved.');$('.form-message',form).textContent='Your changes are saved.';}
  if(kind==='event'){
   const {modelSpots,photographerSpots,shootDate,startTime,endTime,
@@ -1554,6 +1612,16 @@ document.addEventListener('click',e=>{
    });
   }
  }
+ if(b.matches('[data-select-community-file]'))$('[data-community-file]',b.form).click();
+ if(b.matches('[data-reset-community-image]')){
+  const form=b.form,controls=form.elements;
+  controls.communityImage.value=defaultCommunityPhoto;
+  controls.communityImageAlt.value=defaultCommunityPhotoAlt;
+  controls.communityImagePosition.value='center';
+  $('[data-community-file]',form).value='';
+  $('[data-community-file-status]',form).textContent='Original photo selected. Publish to apply it.';
+  updateCommunityPreview(form,defaultCommunityPhoto);
+ }
  if(b.matches('[data-add-slide]')){
   const rows=$('[data-slide-rows]',b.closest('form'));
   if(rows.children.length>=12){notify('You can add up to 12 homepage slides.','warning');return;}
@@ -1640,6 +1708,9 @@ document.addEventListener('keydown',e=>{
 });
 document.addEventListener('input',e=>{
  if(e.target.form?.matches('[data-form="branding"]'))updateBrandingPreview(e.target.form);
+ if(e.target.form?.matches('[data-form="community"]')&&e.target.matches('input[type="text"],textarea')){
+  updateCommunityPreview(e.target.form);
+ }
  if(e.target.matches('[data-form="reset"] [name="password"], [data-form="password"] [name="password"]')){
   const meter=$('[data-password-strength]',e.target.form);
   const score=passwordStrength(e.target.value),label=passwordStrengthLabels[score];
@@ -1665,9 +1736,36 @@ const imageDataUrl=blob=>new Promise((resolve,reject)=>{
  reader.onerror=()=>reject(new Error('Unable to read this image.'));
  reader.readAsDataURL(blob);
 });
+function validateCommunityFile(file){
+ if(!['image/jpeg','image/png','image/webp'].includes(file.type))throw new Error('Choose a JPEG, PNG, or WebP image.');
+ if(file.size>5*1024*1024)throw new Error('Choose an image smaller than 5 MB.');
+}
 let profileUploadInProgress=false;
 document.addEventListener('change',async e=>{
  const input=e.target;
+ if(input.form?.matches('[data-form="community"]')){
+  const form=input.form,status=$('[data-community-file-status]',form),select=form.elements.communityImage;
+  if(input.matches('[data-community-file]')&&input.files.length){
+   const file=input.files[0];
+   try{
+    validateCommunityFile(file);
+    const preview=await imageDataUrl(file);
+    if(file!==input.files[0])return;
+    updateCommunityPreview(form,preview);
+    status.textContent=file.name+' selected. Publish to use this image.';
+   }catch(error){
+    if(file!==input.files[0])return;
+    input.value='';
+    updateCommunityPreview(form,asset(select.value));
+    status.textContent=error.message;
+   }
+  }else if(input===select){
+   $('[data-community-file]',form).value='';
+   updateCommunityPreview(form,asset(select.value));
+   status.textContent='Image selected. Publish to apply it.';
+  }else if(input===form.elements.communityImagePosition)updateCommunityPreview(form);
+  return;
+ }
  if(input.matches('[data-form="event"] [name="category"]')){
   const travel=$('[data-destination-travel]',input.form);
   const destination=input.value==='Destination';

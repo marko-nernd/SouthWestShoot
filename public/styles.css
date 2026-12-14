@@ -234,3 +234,6 @@ label, legend, small, .eyebrow, .event-meta, .status, .tag { font-family: var(--
 
 .toast-close { pointer-events: auto; background: transparent; color: inherit; border: 0; padding: 0; width: 32px; height: 32px; font-size: 24px; line-height: 1; }
 .toast-close:hover { background: #0001; }
+
+.community-image[data-position="top"] img { object-position: center top; }
+.community-image[data-position="bottom"] img { object-position: center bottom; }

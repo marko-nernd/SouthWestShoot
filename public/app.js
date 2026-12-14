@@ -193,7 +193,27 @@ function card(event) {
  </article>`;
 }
 function cta(){return `<section class="cta-strip"><div><h2>You bring the vision.<br>We’ll find the light.</h2><p>Models, photographers, and good company. There’s room for you here.</p></div><button class="button" data-inquire>Let’s create together ${arrow}</button></section>`;}
-function community(){return `<section class="section"><div class="community"><div class="community-image"><img src="assets/studio.jpg" alt="Photography studio with an infinity wall" loading="lazy"><span>BUILT AROUND THE PEOPLE BEHIND THE WORK</span></div><div class="community-copy"><p class="eyebrow"><span class="dot"></span> THIS IS SOUTHWEST SHOOT</p><h2>${escapeHTML(siteSettings.communityTitle)}<br><em>${escapeHTML(siteSettings.communityAccent)}</em></h2><p>${escapeHTML(siteSettings.communityCopy)}</p><p>Come to create content, learn more about photography, or connect with people who share your passion. From studio sets to desert light, it starts with showing up.</p><a class="text-button" href="#members">Find your people ${arrow}</a></div></div>${partners()}</section>`;}
+const defaultCommunityPhoto='/assets/studio.jpg';
+const defaultCommunityPhotoAlt='Photography studio with an infinity wall';
+function communityBlock(settings,editing=false){
+ const photo=escapeHTML(asset(settings.communityImage||defaultCommunityPhoto));
+ const position=escapeHTML(settings.communityImagePosition||'center');
+ return `<div class="community">
+  <div class="community-image" data-position="${position}">
+   <img src="${photo}" alt="${escapeHTML(settings.communityImageAlt??defaultCommunityPhotoAlt)}" loading="lazy">
+   <span>BUILT AROUND THE PEOPLE BEHIND THE WORK</span>
+   ${editing?'<button type="button" class="community-change-image" data-select-community-file>Replace image</button>':''}
+  </div>
+  <div class="community-copy">
+   <p class="eyebrow"><span class="dot"></span> THIS IS SOUTHWEST SHOOT</p>
+   <h2><span data-preview-community="communityTitle">${escapeHTML(settings.communityTitle)}</span><br><em data-preview-community="communityAccent">${escapeHTML(settings.communityAccent)}</em></h2>
+   <p data-preview-community="communityCopy">${escapeHTML(settings.communityCopy)}</p>
+   <p>Come to create content, learn more about photography, or connect with people who share your passion. From studio sets to desert light, it starts with showing up.</p>
+   ${editing?`<span class="text-button">Find your people ${arrow}</span>`:`<a class="text-button" href="#members">Find your people ${arrow}</a>`}
+  </div>
+ </div>`;
+}
+function community(){return `<section class="section">${communityBlock(siteSettings)}${partners()}</section>`;}
 function heroTitle(slide) {
  return escapeHTML(slide.headline)+(slide.accent?`<br><em>${escapeHTML(slide.accent)}</em>`:'');
 }

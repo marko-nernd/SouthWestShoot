@@ -803,6 +803,31 @@ test('global appearance settings validate and persist independently from website
  assert.equal((await call(route,'PATCH',{intro:'Updated introduction'},admin)).status,200);
  assert.deepEqual((await call('/api/public')).data.settings.branding,branding);
 });
+test('community images preview privately and publish with the saved description and framing',async()=>{
+ const route='/api/admin/settings';
+ const original=(await call('/api/public')).data.settings;
+ assert.equal(original.communityImage,'/assets/studio.jpg');
+ const image='data:image/png;base64,'+(await sharp({create:{width:30,height:30,channels:3,background:'#e87324'}}).png().toBuffer()).toString('base64');
+ assert.equal((await call('/api/uploads','POST',{purpose:'community',data:image},await login('other-model@example.test'))).status,403);
+ const upload=await call('/api/uploads','POST',{purpose:'community',data:image},admin);
+ assert.equal(upload.status,201);
+ const {filename}=await app.store.one('SELECT filename FROM uploads WHERE id=?',upload.data.id);
+ const url=upload.data.url;
+ assert.equal((await fetch(base+url)).status,404);
+ assert.equal((await fetch(base+url,{headers:{Cookie:admin}})).status,200);
+ assert.equal((await call(route,'PATCH',{communityImage:'https://example.com/remote.jpg'},admin)).status,400);
+ assert.equal((await call(route,'PATCH',{communityImage:url,communityImagePosition:'always'},admin)).status,400);
+ const update={communityImage:url,communityImageAlt:'Lighting setup',communityImagePosition:'top'};
+ assert.equal((await call(route,'PATCH',update,admin)).status,200);
+ assert.equal((await fetch(base+url)).status,200);
+ const {settings}= (await call('/api/public')).data;
+ for(const [key,value] of Object.entries(update))assert.equal(settings[key],value);
+ assert.equal(settings.communityTitle,original.communityTitle);
+ assert.equal((await call(route,'PATCH',{intro:original.intro},admin)).data.settings.communityImage,url);
+ assert.equal((await call(route,'PATCH',original,admin)).status,200);
+ assert.equal((await fetch(base+url)).status,404);
+ await assert.rejects(access(path.join(dir,'uploads',filename)),{code:'ENOENT'});
+});
 test('signed-in members can send categorized support requests with their real account details',async()=>{
  const endpoint='/api/support',session=await login('other-model@example.test');
  const user=(await call('/api/me','GET',undefined,session)).data.user;

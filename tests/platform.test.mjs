@@ -784,7 +784,11 @@ test('destination shoots publish their travel details and reject unsafe map URLs
  assert.equal(second.status,201);
  assert.deepEqual((await publicShoot()).destinationTravel,destinationTravel);
  assert.equal((await publicShoot()).destinationTravelSetId,undefined);
- const draft=await call(endpoint,'POST',{...payload,title:'Private travel preview',status:'draft',schedule:[],destinationTravelSetId:setId},admin);
+ const beforeBooking={included:'Two guided shoots',arrivalWindow:'Friday, 1–4 PM',departureWindow:'Monday, after 11 AM',
+  modelPacking:'Two looks\nBeach shoes',photographerPacking:'Camera body\nExtra batteries'};
+ assert.equal((await call(eventEndpoint,'PATCH',{...payload,beforeBooking},admin)).status,200);
+ assert.deepEqual((await publicShoot()).beforeBooking,beforeBooking);
+ const draft=await call(endpoint,'POST',{...payload,title:'Private travel preview',status:'draft',schedule:[],destinationTravelSetId:setId,beforeBooking},admin);
  assert.equal(draft.status,201);
  const previewRoute=endpoint+'/'+draft.data.event.id+'/preview';
  assert.equal((await call(previewRoute)).status,401);
@@ -792,6 +796,7 @@ test('destination shoots publish their travel details and reject unsafe map URLs
  const preview=await call(previewRoute,'GET',undefined,admin);
  assert.equal(preview.status,200);
  assert.deepEqual(preview.data.event.destinationTravel,destinationTravel);
+ assert.deepEqual(preview.data.event.beforeBooking,beforeBooking);
  assert.ok(!(await call('/api/public','GET',undefined,admin)).data.events.some(event=>event.id===draft.data.event.id));
  assert.equal((await call(eventEndpoint+'/preview','GET',undefined,admin)).status,404);
  const removeRoute=endpoint+'/'+draft.data.event.id+'/draft-disposition';
@@ -814,7 +819,14 @@ test('destination shoots publish their travel details and reject unsafe map URLs
  assert.equal((await call(eventEndpoint,'PATCH',{...payload,destinationTravelSetId:''},admin)).status,200);
  assert.equal((await publicShoot()).destinationTravel,undefined);
  assert.equal((await call(eventEndpoint,'PATCH',{...payload,destinationTravelSetId:setId},admin)).status,200);
+ assert.deepEqual((await publicShoot()).beforeBooking,beforeBooking);
+ assert.equal((await call(eventEndpoint,'PATCH',{...payload,beforeBooking:{arrivalWindow:'Saturday by noon',modelPacking:''}},admin)).status,200);
+ const editedBooking=(await publicShoot()).beforeBooking;
+ assert.equal(editedBooking.arrivalWindow,'Saturday by noon');
+ assert.equal(editedBooking.modelPacking,undefined);
+ assert.equal(editedBooking.photographerPacking,beforeBooking.photographerPacking);
  assert.equal((await call(eventEndpoint,'PATCH',{...payload,category:'Outside',destinationTravel},admin)).status,200);
+ assert.equal((await publicShoot()).beforeBooking,undefined);
  assert.equal((await publicShoot()).destinationTravel,undefined);
 });
 test('members confirm email changes and deletion with emailed codes',async()=>{

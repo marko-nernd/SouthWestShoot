@@ -1062,7 +1062,7 @@ function adminDestinationTravel({sets,editor,fromShoot}) {
 }
 function destinationTravelEditor(event,sets=[]) {
  const active=event.category==='Destination',legacy=!!event.destinationTravel&&!event.destinationTravelSetId;
- return `<fieldset class="destination-travel-editor" data-destination-travel ${active?'':'hidden disabled'}>
+ return `<fieldset class="destination-travel-editor" data-destination-travel ${active?'':'hidden disabled'} data-destination-only>
   <legend>Destination travel</legend>
   <label>Travel set<select name="destinationTravelSetId">
    <option value="">No travel set</option>
@@ -1076,7 +1076,21 @@ function destinationTravelEditor(event,sets=[]) {
   </div>
  </fieldset>`;
 }
-function eventEditor(e={},sets=[]){const categories=new Set(['Studio','House','Outside','Destination','Seasonal','Editorial','Lifestyle',e.category].filter(Boolean));const images=[['/assets/flyer-turkey.jpg','Turkey Thong original flyer'],['/assets/flyer-spring.jpg','Spring original flyer'],['/assets/flyer-frosty.jpg','Frosty original flyer'],['/assets/hero.jpg','South Mountain'],['/assets/pool.jpg','Poolside'],['/assets/studio.jpg','Studio']];if(e.image?.startsWith('/media/'))images.push([e.image,'Uploaded event flyer']);return `<section class="work-panel"><h2>${e.id?'Edit shoot.':'Create a shoot.'}</h2><form data-form="event" data-id="${esc(e.id||'')}" class="platform-form"><div class="form-grid">${field('Shoot title','title',e.title,'text','required maxlength="160"')}<label>Category<select name="category">${[...categories].map(s=>`<option ${s===e.category?'selected':''}>${esc(s)}</option>`).join('')}</select></label><div class="shoot-location">${field('Location','location',e.location,'text','maxlength="200"')}</div>${shootRoleFields(e,'model')}${shootRoleFields(e,'photographer')}<p class="capacity-total">Total capacity <output data-capacity-total>${e.capacity??20}</output></p><label>Publication status<select name="status">${['draft','published','archived'].map(s=>`<option value="${s}" ${s===(e.status||'draft')?'selected':''}>${s==='draft'?'Draft — private':s==='published'?'Published — requests open':'Archived — past event'}</option>`).join('')}</select></label>${field('Archive year (for past events)','year',e.year||new Date().getFullYear(),'number','min="2000" max="2100"')}<label>Flyer / cover image<select name="image" id="event-image">${images.map(([url,label])=>`<option value="${url}" ${url===(e.image||'/assets/hero.jpg')?'selected':''}>${label}</option>`).join('')}</select></label></div>${scheduleEditor(e)}${destinationTravelEditor(e,sets)}<label class="upload-label">Upload a new flyer<input type="file" accept="image/jpeg,image/png,image/webp" data-upload="event"></label><p class="form-message" id="event-upload-status" role="status"></p>${area('Description / shoot brief','description',e.description,'maxlength="5000"')}${e.id&&e.modelSpots===undefined?`<p class="help-copy">This shoot currently has ${e.capacity} shared spots. Enter both limits to split capacity by role.</p>`:''}<p class="help-copy">Publishing requires a future date and location. Set either price to zero for free admission for that role. Approved members can pay from their workspace.</p>${formMessage}<div class="form-actions"><button class="button" type="submit">${e.id?'Save changes':'Create shoot'} ↗</button><button type="button" class="quiet-button" data-cancel-event>Cancel</button></div></form></section>`;}
+function beforeBookingEditor(event) {
+ const booking=event.beforeBooking??{};
+ return `<fieldset class="destination-travel-editor" data-before-booking data-destination-only ${event.category==='Destination'?'':'hidden disabled'}>
+  <legend>Before You Book</legend>
+  <p class="help-copy">Use the destination’s local time. Include the day or date in each window if it helps travelers plan.</p>
+  ${area('What’s included','included',booking.included,'maxlength="2000" placeholder="Shoot sessions, meals, transfers, or other inclusions"')}
+  <div class="form-grid">
+   ${field('Recommended arrival (local time)','arrivalWindow',booking.arrivalWindow,'text','maxlength="300" placeholder="e.g. Friday, noon–4 PM"')}
+   ${field('Recommended departure (local time)','departureWindow',booking.departureWindow,'text','maxlength="300" placeholder="e.g. Monday, after 11 AM"')}
+  </div>
+  ${area('Model packing list','modelPacking',booking.modelPacking,'maxlength="2000" placeholder="One item per line"')}
+  ${area('Photographer packing list','photographerPacking',booking.photographerPacking,'maxlength="2000" placeholder="One item per line"')}
+ </fieldset>`;
+}
+function eventEditor(e={},sets=[]){const categories=new Set(['Studio','House','Outside','Destination','Seasonal','Editorial','Lifestyle',e.category].filter(Boolean));const images=[['/assets/flyer-turkey.jpg','Turkey Thong original flyer'],['/assets/flyer-spring.jpg','Spring original flyer'],['/assets/flyer-frosty.jpg','Frosty original flyer'],['/assets/hero.jpg','South Mountain'],['/assets/pool.jpg','Poolside'],['/assets/studio.jpg','Studio']];if(e.image?.startsWith('/media/'))images.push([e.image,'Uploaded event flyer']);return `<section class="work-panel"><h2>${e.id?'Edit shoot.':'Create a shoot.'}</h2><form data-form="event" data-id="${esc(e.id||'')}" class="platform-form"><div class="form-grid">${field('Shoot title','title',e.title,'text','required maxlength="160"')}<label>Category<select name="category">${[...categories].map(s=>`<option ${s===e.category?'selected':''}>${esc(s)}</option>`).join('')}</select></label><div class="shoot-location">${field('Location','location',e.location,'text','maxlength="200"')}</div>${shootRoleFields(e,'model')}${shootRoleFields(e,'photographer')}<p class="capacity-total">Total capacity <output data-capacity-total>${e.capacity??20}</output></p><label>Publication status<select name="status">${['draft','published','archived'].map(s=>`<option value="${s}" ${s===(e.status||'draft')?'selected':''}>${s==='draft'?'Draft — private':s==='published'?'Published — requests open':'Archived — past event'}</option>`).join('')}</select></label>${field('Archive year (for past events)','year',e.year||new Date().getFullYear(),'number','min="2000" max="2100"')}<label>Flyer / cover image<select name="image" id="event-image">${images.map(([url,label])=>`<option value="${url}" ${url===(e.image||'/assets/hero.jpg')?'selected':''}>${label}</option>`).join('')}</select></label></div>${scheduleEditor(e)}${beforeBookingEditor(e)}${destinationTravelEditor(e,sets)}<label class="upload-label">Upload a new flyer<input type="file" accept="image/jpeg,image/png,image/webp" data-upload="event"></label><p class="form-message" id="event-upload-status" role="status"></p>${area('Description / shoot brief','description',e.description,'maxlength="5000"')}${e.id&&e.modelSpots===undefined?`<p class="help-copy">This shoot currently has ${e.capacity} shared spots. Enter both limits to split capacity by role.</p>`:''}<p class="help-copy">Publishing requires a future date and location. Set either price to zero for free admission for that role. Approved members can pay from their workspace.</p>${formMessage}<div class="form-actions"><button class="button" type="submit">${e.id?'Save changes':'Create shoot'} ↗</button><button type="button" class="quiet-button" data-cancel-event>Cancel</button></div></form></section>`;}
 function adminShootDate(event) {
  const calendarDate=value=>new Date(/^\d{4}-\d{2}-\d{2}$/.test(value)?value+'T12:00:00-07:00':value);
  const start=calendarDate(event.startsAt),end=calendarDate(event.endsAt);
@@ -1846,14 +1860,16 @@ document.addEventListener('submit',e=>{const form=e.target;if(!form.matches('[da
   return;
  }
  if(kind==='event'){
-  const {modelSpots,photographerSpots,shootDate,startTime,endTime,destinationTravelSetId,...fields}=data;
+  const {modelSpots,photographerSpots,shootDate,startTime,endTime,destinationTravelSetId,
+   included,arrivalWindow,departureWindow,modelPacking,photographerPacking,...fields}=data;
+  const beforeBooking=fields.category==='Destination'?{included,arrivalWindow,departureWindow,modelPacking,photographerPacking}:undefined;
   const days=$$('[data-shoot-day]',form).map(row=>({date:$('[name=shootDate]',row).value,startTime:$('[name=startTime]',row).value,endTime:$('[name=endTime]',row).value})).filter(day=>day.date||day.startTime||day.endTime);
   const previous=adminData?.events.find(event=>event.id===form.dataset.id);
   const legacy=previous&&$('[data-legacy-day]',form)&&legacyScheduleDay(previous);
   const keepLegacy=legacy&&days.length===1&&days[0].date===legacy.date&&days[0].startTime===legacy.startTime&&!days[0].endTime;
   if((modelSpots==='')!==(photographerSpots===''))throw new Error('Enter both limits to split spots by role.');
   const spots=modelSpots===''?{}:{modelSpots:Number(modelSpots),photographerSpots:Number(photographerSpots)};
-  const payload={...fields,...spots,destinationTravelSetId:destinationTravelSetId==='existing'?undefined:destinationTravelSetId,photographerPriceCents:Math.round(Number(data.photographerPrice)*100),modelPriceCents:Math.round(Number(data.modelPrice)*100),...(keepLegacy?{}:{schedule:days})};await api('/api/admin/events'+(form.dataset.id?'/'+form.dataset.id:''),form.dataset.id?'PATCH':'POST',payload);await loadPublic();await renderAccountPage(location.hash.slice(1));notify('Shoot saved.');}
+  const payload={...fields,...spots,beforeBooking,destinationTravelSetId:destinationTravelSetId==='existing'?undefined:destinationTravelSetId,photographerPriceCents:Math.round(Number(data.photographerPrice)*100),modelPriceCents:Math.round(Number(data.modelPrice)*100),...(keepLegacy?{}:{schedule:days})};await api('/api/admin/events'+(form.dataset.id?'/'+form.dataset.id:''),form.dataset.id?'PATCH':'POST',payload);await loadPublic();await renderAccountPage(location.hash.slice(1));notify('Shoot saved.');}
  });});
 async function accountAction(button,fn){if(button.disabled)return;button.disabled=true;try{await fn();}catch(e){notify(e.message,'danger');}finally{button.disabled=false;}}
 document.addEventListener('click',e=>{
@@ -2193,10 +2209,11 @@ document.addEventListener('change',async e=>{
   return;
  }
  if(input.matches('[data-form="event"] [name="category"]')){
-  const travel=$('[data-destination-travel]',input.form);
   const destination=input.value==='Destination';
-  travel.hidden=!destination;
-  travel.disabled=!destination;
+  for(const section of $$('[data-destination-only]',input.form)){
+   section.hidden=!destination;
+   section.disabled=!destination;
+  }
   return;
  }
  if(input.matches('[data-slide-video-upload]')&&input.files?.length){

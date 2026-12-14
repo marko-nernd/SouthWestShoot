@@ -300,7 +300,7 @@ test('admin member and attendance information stays in a compact table row',()=>
 
 test('only destination shoots can choose a reusable travel set',()=>{
  const source=readFileSync(new URL('../public/account.js',import.meta.url),'utf8');
- const {destinationTravelEditor,destinationTravelFields}=runInNewContext(source+'\n({destinationTravelEditor,destinationTravelFields})',{
+ const {destinationTravelEditor,destinationTravelFields,beforeBookingEditor}=runInNewContext(source+'\n({destinationTravelEditor,destinationTravelFields,beforeBookingEditor})',{
   document:{addEventListener(){}},escapeHTML:value=>String(value??''),destinationIdLabels:{passport:'Passport'}
  });
  assert.match(destinationTravelEditor({category:'Studio'}),/data-destination-travel hidden disabled/);
@@ -317,6 +317,11 @@ test('only destination shoots can choose a reusable travel set',()=>{
  for(const name of ['mapUrl','transportation','flightInfo','hotelUrl','rideUrl','idRequirement'])assert.match(fields,new RegExp('name="'+name+'"'));
  assert.match(fields,/name="meetingPoint" type="text" value="Visitor center"/);
  assert.match(fields,/value="passport" selected/);
+ assert.match(beforeBookingEditor({category:'Studio'}),/data-before-booking data-destination-only hidden disabled/);
+ const bookingFields=beforeBookingEditor({category:'Destination',beforeBooking:{arrivalWindow:'Friday by 4 PM'}});
+ assert.doesNotMatch(bookingFields,/hidden disabled/);
+ assert.match(bookingFields,/value="Friday by 4 PM"/);
+ for(const name of ['included','departureWindow','modelPacking','photographerPacking'])assert.match(bookingFields,new RegExp('name="'+name+'"'));
 });
 
 

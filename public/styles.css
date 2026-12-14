@@ -276,3 +276,7 @@ label, legend, small, .eyebrow, .event-meta, .status, .tag { font-family: var(--
 .breadcrumbs a { color: var(--muted); text-decoration: underline; text-underline-offset: .2em; }
 .breadcrumbs a:hover, .breadcrumbs a:focus-visible { color: var(--orange); }
 .breadcrumbs [aria-current="page"] { color: var(--text-on-page); font-weight: 600; }
+
+.before-booking-pack { margin-top: 14px; }
+.before-booking-pack h3 { margin: 0 0 6px; font-size: .95rem; }
+.before-booking-pack ul { margin: 0; padding-inline-start: 1.3rem; font-size: .95rem; line-height: 1.55; }

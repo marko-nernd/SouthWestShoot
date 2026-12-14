@@ -426,6 +426,26 @@ const destinationIdLabels={
  none:'No ID required by the organizer', 'photo-id':'Government-issued photo ID',
  passport:'Passport', 'passport-or-id':'Passport or government-issued photo ID'
 };
+function beforeBookingSection(shoot) {
+ const booking=shoot.beforeBooking;
+ if(shoot.category!=='Destination'||!booking)return '';
+ const details=[
+  ['What’s included',booking.included],
+  ['Recommended arrival (local time)',booking.arrivalWindow],
+  ['Recommended departure (local time)',booking.departureWindow]
+ ].filter(([,value])=>value);
+ const packing=[
+  ['What models should bring',booking.modelPacking],
+  ['What photographers should bring',booking.photographerPacking]
+ ].filter(([,value])=>value);
+ if(!details.length&&!packing.length)return '';
+ return `<section class="shoot-travel before-booking"><h2>Before You Book</h2>
+  ${details.length?`<dl>${details.map(([label,value])=>`<div><dt>${label}</dt><dd>${brandHtml(value)}</dd></div>`).join('')}</dl>`:''}
+  ${packing.map(([label,value])=>`<section class="before-booking-pack"><h3>${label}</h3><ul>
+   ${value.split(/\r?\n/).map(line=>line.trim()).filter(Boolean).map(line=>`<li>${brandHtml(line)}</li>`).join('')}
+  </ul></section>`).join('')}
+ </section>`;
+}
 function destinationTravelSection(shoot) {
  if(shoot.category!=='Destination'||!shoot.destinationTravel)return '';
  const travel=shoot.destinationTravel;
@@ -503,6 +523,7 @@ function shootPage(shoot,{preview=false}={}) {
    <div class="shoot-page-booking">
     ${preview?'':action}
     ${shoot.description?`<p class="shoot-description">${brandHtml(shoot.description)}</p>`:''}
+    ${beforeBookingSection(shoot)}
     ${destinationTravelSection(shoot)}
     ${preview?'':admin?`<section class="shoot-admin-details"><h2>Admin event details</h2><div data-shoot-admin-roster aria-live="polite">Loading attendees and payments…</div></section>`
      :`${open&&!shoot.alreadyAttending?shootAvailability(shoot):''}

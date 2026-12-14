@@ -929,8 +929,11 @@ function shootRoleFields(event,role) {
 function adminSpotSummary(event) {
  const approved=event.approvedSpots??{model:0,photographer:0};
  const occupied=event.occupiedSpots??approved;
- if(event.modelSpots===undefined)return `<small>${approved.model} models and ${approved.photographer} photographers confirmed · ${Math.max(0,event.capacity-occupied.model-occupied.photographer)} shared spots left</small>`;
- return `<small>Models ${event.modelSpots-occupied.model} of ${event.modelSpots} left · Photographers ${event.photographerSpots-occupied.photographer} of ${event.photographerSpots} left</small>`;
+ if(event.modelSpots===undefined){
+  const left=Math.max(0,event.capacity-occupied.model-occupied.photographer);
+  return `<span title="${approved.model} models and ${approved.photographer} photographers confirmed">${left}/${event.capacity} shared</span>`;
+ }
+ return `Models ${event.modelSpots-occupied.model}/${event.modelSpots} · Photographers ${event.photographerSpots-occupied.photographer}/${event.photographerSpots}`;
 }
 function scheduleRow(day={}) {
  return `<div class="shoot-day-row" data-shoot-day>
@@ -971,7 +974,29 @@ function destinationTravelEditor(event) {
  </fieldset>`;
 }
 function eventEditor(e={}){const categories=new Set(['Studio','House','Outside','Destination','Seasonal','Editorial','Lifestyle',e.category].filter(Boolean));const images=[['/assets/flyer-turkey.jpg','Turkey Thong original flyer'],['/assets/flyer-spring.jpg','Spring original flyer'],['/assets/flyer-frosty.jpg','Frosty original flyer'],['/assets/hero.jpg','South Mountain'],['/assets/pool.jpg','Poolside'],['/assets/studio.jpg','Studio']];if(e.image?.startsWith('/media/'))images.push([e.image,'Uploaded event flyer']);return `<section class="work-panel"><h2>${e.id?'Edit shoot.':'Create a shoot.'}</h2><form data-form="event" data-id="${esc(e.id||'')}" class="platform-form"><div class="form-grid">${field('Shoot title','title',e.title,'text','required maxlength="160"')}<label>Category<select name="category">${[...categories].map(s=>`<option ${s===e.category?'selected':''}>${esc(s)}</option>`).join('')}</select></label><div class="shoot-location">${field('Location','location',e.location,'text','maxlength="200"')}</div>${shootRoleFields(e,'model')}${shootRoleFields(e,'photographer')}<p class="capacity-total">Total capacity <output data-capacity-total>${e.capacity??20}</output></p><label>Publication status<select name="status">${['draft','published','archived'].map(s=>`<option value="${s}" ${s===(e.status||'draft')?'selected':''}>${s==='draft'?'Draft — private':s==='published'?'Published — requests open':'Archived — past event'}</option>`).join('')}</select></label>${field('Archive year (for past events)','year',e.year||new Date().getFullYear(),'number','min="2000" max="2100"')}<label>Flyer / cover image<select name="image" id="event-image">${images.map(([url,label])=>`<option value="${url}" ${url===(e.image||'/assets/hero.jpg')?'selected':''}>${label}</option>`).join('')}</select></label></div>${scheduleEditor(e)}${destinationTravelEditor(e)}<label class="upload-label">Upload a new flyer<input type="file" accept="image/jpeg,image/png,image/webp" data-upload="event"></label><p class="form-message" id="event-upload-status" role="status"></p>${area('Description / shoot brief','description',e.description,'maxlength="5000"')}${e.id&&e.modelSpots===undefined?`<p class="help-copy">This shoot currently has ${e.capacity} shared spots. Enter both limits to split capacity by role.</p>`:''}<p class="help-copy">Publishing requires a future date and location. Set either price to zero for free admission for that role. Approved members can pay from their workspace.</p>${formMessage}<div class="form-actions"><button class="button" type="submit">${e.id?'Save changes':'Create shoot'} ↗</button><button type="button" class="quiet-button" data-cancel-event>Cancel</button></div></form></section>`;}
-function adminShoots(d){return `<div class="panel-heading"><div><p class="eyebrow">BRING THE NEXT ONE TO LIFE</p><h2>Manage shoots.</h2></div><button class="button" data-new-event>+ New shoot</button></div><div id="event-editor"></div><div class="admin-shoots">${sortedShoots(d.events).map(e=>`<article><img src="${esc(asset(e.image))}" alt="${esc(e.title)} flyer"><div><h3>${esc(e.title)}</h3><div>${eventScheduleMarkup(e)}</div><p>${esc(e.location||'Location not set')}</p>${adminSpotSummary(e)}<p>Photographers ${admissionLabel(admissionPrice(e,'photographer'))} · Models ${admissionLabel(admissionPrice(e,'model'))}</p></div>${badge(e.status)}<button class="quiet-button" data-edit-event="${esc(e.id)}">Edit shoot ↗</button></article>`).join('')}</div>`;}
+function adminShootDate(event) {
+ const calendarDate=value=>new Date(/^\d{4}-\d{2}-\d{2}$/.test(value)?value+'T12:00:00-07:00':value);
+ const start=calendarDate(event.startsAt),end=calendarDate(event.endsAt);
+ if(!event.startsAt||!Number.isFinite(start.getTime()))return event.status==='archived'&&event.year?esc(event.year):'Unscheduled';
+ const startLabel=ledgerDateFormat.format(start);
+ const endLabel=end>start?ledgerDateFormat.format(end):startLabel;
+ const date=(value,label)=>`<time datetime="${esc(value)}">${label}</time>`;
+ return date(event.startsAt,startLabel)+(startLabel===endLabel?'':`–${date(event.endsAt,endLabel)}`);
+}
+function adminShoots({events}) {
+ const rows=sortedShoots(events).map(event=>`<tr>
+  <td>${adminShootDate(event)}</td>
+  <td><div class="admin-shoot-title"><img src="${esc(asset(event.image))}" alt="" loading="lazy" width="24" height="32"><strong>${esc(event.title)}</strong></div></td>
+  <td>${esc(event.location||'—')}</td>
+  <td>${adminSpotSummary(event)}</td>
+  <td>Models ${admissionLabel(admissionPrice(event,'model'))} · Photographers ${admissionLabel(admissionPrice(event,'photographer'))}</td>
+  <td>${badge(event.status)}</td>
+  <td><div class="ledger-actions"><button type="button" data-edit-event="${esc(event.id)}" aria-label="Edit ${esc(event.title)}">Edit ↗</button></div></td>
+ </tr>`).join('');
+ return `<div class="panel-heading"><h2>Manage shoots</h2><button class="button small" type="button" data-new-event>+ New shoot</button></div>
+  <div id="event-editor"></div>
+  <div class="admin-shoot-list">${rows?ledgerTable('Manage shoots',['Date','Shoot','Location','Spots left','Admission','Status','Actions'],rows):'<p>No shoots yet.</p>'}</div>`;
+}
 function attendanceAction(request) {
  const {status,automatic,payment_status,amount_cents,refunded_cents}=request;
  if(status==='withdrawn')return '';

@@ -537,3 +537,14 @@ test('an expired email verification link offers a clear way to request a replace
  assert.match(main.innerHTML,/This verification link has expired/);
  assert.match(main.innerHTML,/href="#verify-email">Request a new verification email/);
 });
+
+test('Manage shoots uses short Arizona dates for single-day, multi-day, and archived shoots',()=>{
+ const source=readFileSync(new URL('../public/account.js',import.meta.url),'utf8');
+ const {adminShootDate}=runInNewContext(source+'\n({adminShootDate})',{
+  document:{addEventListener(){}},escapeHTML:String
+ });
+ assert.equal(adminShootDate({startsAt:'2027-03-08',endsAt:'2027-03-08T20:00:00-07:00'}),'<time datetime="2027-03-08">3/8/2027</time>');
+ assert.match(adminShootDate({startsAt:'2027-03-08T23:00:00-07:00',endsAt:'2027-03-10T14:00:00-07:00'}),/>3\/8\/2027<\/time>–<time[^>]+>3\/10\/2027<\/time>/);
+ assert.equal(adminShootDate({status:'archived',year:'2024'}),'2024');
+ assert.equal(adminShootDate({status:'draft',year:'2027'}),'Unscheduled');
+});

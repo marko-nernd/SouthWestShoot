@@ -142,3 +142,15 @@ For writes, send `Content-Type: application/json` and `X-SW-Request: 1`. Send `A
 | `POST /bookings/{id}/cancel` | `{refundCents}` from `cancellationQuote.remaining` confirms an eligible cancellation. Review the updated booking for refund status. |
 
 Open the Stripe Checkout URL in the system browser. Stripe sends the browser to a page that tells the member to return to the app. Refresh `GET /bookings/{id}` on app resume. The backend confirms the reservation only after server-side Stripe verification. If booking returns `checkoutError` without a URL, keep the `requestId` and retry through `POST /checkout`. The website continues using its embedded checkout.
+
+### Native administrator API
+
+The mobile Admin workspace uses the `/api/v1/admin/` namespace. Send `POST session` with an administrator email and password to start a session. Only approved administrators who have completed verification and changed any temporary password can sign in. The response contains a separate, eight-hour administrator bearer token. Use `GET session` to check it and `DELETE session` to revoke it. Browser cookies and native member tokens are rejected by this namespace.
+
+Send `Authorization: Bearer <accessToken>` for administrator calls. JSON writes require `Content-Type: application/json` and `X-SW-Request: 1`. MP4 slide uploads use `video/mp4` with the same request header.
+
+- `overview`, `members`, `users/:id`, `members/:id/role`, and `reset/:id` support dashboard data, profile edits, approvals, role corrections, and member password reset links.
+- `events`, `events/:id/attendees`, `events/:id/draft-disposition`, `removed-drafts`, `requests/:id`, and `destination-travel` cover shoots, attendance, and travel sets.
+- `payments`, `payments/:requestId/cancel`, `payments/:requestId/refund`, and `payments/connection` delegate to the website's Stripe handlers. Payment actions keep the existing attempt and amount checks.
+- `notifications`, `notifications/:id`, `media`, `files/:id`, `uploads`, `slides`, `slides/video`, and `partners` support messaging and content.
+- `settings`, `branding`, `checkout-fees`, `discounts`, `maintenance`, `email-templates`, `activity`, and `password` support site management. Changing an administrator password revokes all existing sessions.

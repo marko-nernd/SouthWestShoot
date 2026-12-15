@@ -829,6 +829,46 @@ test('destination shoots publish their travel details and reject unsafe map URLs
  assert.equal((await publicShoot()).beforeBooking,undefined);
  assert.equal((await publicShoot()).destinationTravel,undefined);
 });
+test('the mobile API exposes versioned public content and keeps draft and sandbox data private',async()=>{
+ const prefix='/api/v1';
+ const {data:{site}}=await call(prefix+'/site');
+ assert.equal(site.title,'Southwest Shoot');
+ assert.equal(site.logoPath,'/assets/logo.png');
+ assert.equal(site.contactEmail,undefined);
+ const {data:archive}=await call(prefix+'/shoots?status=archived');
+ assert.ok(archive.shoots.some(event=>event.id==='turkey'));
+ assert.ok(archive.shoots.every(event=>event.status==='archived'));
+ assert.equal(archive.pagination.pageSize,25);
+ assert.equal((await call(prefix+'/shoots?status=draft')).status,400);
+ assert.equal((await call(prefix+'/shoots','POST',{})).status,405);
+ const event={title:'Mobile travel fixture',category:'Destination',status:'draft',location:'Tucson, AZ',image:'/assets/hero.jpg',
+  schedule:[{date:'2099-05-01',startTime:'09:00',endTime:'12:00'}],modelSpots:4,photographerSpots:6,
+  priceCents:5000,destinationTravel:{airport:'TUS'},beforeBooking:{modelPacking:'Beach shoes'}};
+ const created=await call('/api/admin/events','POST',event,admin);
+ assert.equal(created.status,201);
+ const eventId=created.data.event.id;
+ const detail=prefix+'/shoots/'+eventId;
+ assert.equal((await call(detail,'GET',undefined,admin)).status,404);
+ const published=await call('/api/admin/events/'+eventId,'PATCH',{...event,status:'published'},admin);
+ assert.equal(published.status,200);
+ const publicDetail=await call(detail);
+ const adminDetail=await call(detail,'GET',undefined,admin);
+ assert.equal(publicDetail.status,200);
+ assert.deepEqual(publicDetail.data,adminDetail.data);
+ const {shoot}=publicDetail.data;
+ assert.equal(shoot.webPath,'/shoots/'+eventId);
+ assert.deepEqual(shoot.admission,{currency:'USD',modelCents:5000,photographerCents:5000});
+ assert.equal(shoot.destinationTravel.airport,'TUS');
+ assert.equal(shoot.beforeBooking.modelPacking,'Beach shoes');
+ for(const field of ['capacity','attendingModels','destinationTravelSetId','sandboxModelId'])assert.equal(shoot[field],undefined);
+ const testId='model-qa-'+id();
+ await app.store.run('INSERT INTO events VALUES(?,?)',testId,JSON.stringify({...published.data.event,id:testId,sandboxModelId:'test'}));
+ assert.equal((await call(prefix+'/shoots/'+testId,'GET',undefined,admin)).status,404);
+ const list=(await call(prefix+'/shoots?status=published')).data.shoots;
+ assert.ok(list.some(entry=>entry.id===eventId));
+ assert.ok(!list.some(entry=>entry.id===testId));
+});
+
 test('members confirm email changes and deletion with emailed codes',async()=>{
  const uid=id(),address='security-member@example.test',newAddress='security-new@example.test';
  await app.store.run("INSERT INTO users(id,email,name,role,password,status,created) VALUES(?,?,?,'model',?,'approved',?)",

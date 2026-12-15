@@ -766,11 +766,12 @@ const adminPageIntro={
  notifications:'Notify a single member or all active members, and respond to replies in private conversations.',
  website:'Edit the community section, homepage slides, contact details, and partner carousel.',
  media:'Browse uploaded member photos, event flyers, and partner icons.',
+ api:'Find endpoints and examples for building an iOS or Android app with the public site data.',
  settings:'Set the website style, manage checkout fees and discount codes, control maintenance mode, and edit email templates.',
  activity:'Review recent changes to members, shoots, payments, and site settings.',
  security:'Change your admin password and manage verification for your email address.'
 };
-function workspaceShell(active,body,admin=false){const tabs=admin?[['overview','Overview'],['members','Members & approvals'],['shoots','Manage shoots'],['requests','Attendance requests'],['payments','Payments'],['notifications','Notifications'],['website','Website content'],['media','Media'],['settings','Settings'],['activity','Activity log'],['security','My password']]:[['overview','Dashboard'],['profile','My profile'],['portfolio','Portfolio'],['requests','My shoot requests'],['payments','Payments'],['notifications','Notifications'],['security','Account security']];return `<section class="workspace"><aside class="workspace-nav"><div class="workspace-person">${avatar(currentUser)}<strong>${esc(currentUser.name)}</strong><span>${roleLabel(currentUser.role)}</span>${admin?'':badge(currentUser.status)}</div><nav aria-label="${admin?'Admin':'Member'} workspace">${tabs.map(([id,label])=>`<a href="#${admin?'admin/'+id:id==='overview'?'dashboard':'dashboard/'+id}" ${active===id?'aria-current="page"':id==='shoots'&&active==='destination-travel'?'aria-current="location"':''}>${label}<span>↗</span></a>`).join('')}</nav><button data-logout class="quiet-button">Sign out</button></aside><div class="workspace-main">${admin?`<p class="admin-page-intro">${adminPageIntro[active]}</p>`:''}${currentUser.status==='pending'?'<div class="notice">Your account is awaiting admin review. You can prepare your profile and portfolio while you wait.</div>':''}${body}</div></section>`;}
+function workspaceShell(active,body,admin=false){const tabs=admin?[['overview','Overview'],['members','Members & approvals'],['shoots','Manage shoots'],['requests','Attendance requests'],['payments','Payments'],['notifications','Notifications'],['website','Website content'],['media','Media'],['settings','Settings'],['api','API'],['activity','Activity log'],['security','My password']]:[['overview','Dashboard'],['profile','My profile'],['portfolio','Portfolio'],['requests','My shoot requests'],['payments','Payments'],['notifications','Notifications'],['security','Account security']];return `<section class="workspace"><aside class="workspace-nav"><div class="workspace-person">${avatar(currentUser)}<strong>${esc(currentUser.name)}</strong><span>${roleLabel(currentUser.role)}</span>${admin?'':badge(currentUser.status)}</div><nav aria-label="${admin?'Admin':'Member'} workspace">${tabs.map(([id,label])=>`<a href="#${admin?'admin/'+id:id==='overview'?'dashboard':'dashboard/'+id}" ${active===id?'aria-current="page"':id==='shoots'&&active==='destination-travel'?'aria-current="location"':''}>${label}<span>↗</span></a>`).join('')}</nav><button data-logout class="quiet-button">Sign out</button></aside><div class="workspace-main">${admin?`<p class="admin-page-intro">${adminPageIntro[active]}</p>`:''}${currentUser.status==='pending'?'<div class="notice">Your account is awaiting admin review. You can prepare your profile and portfolio while you wait.</div>':''}${body}</div></section>`;}
 const socialIcons={
  instagram:'<rect x="3" y="3" width="18" height="18" rx="5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor"/>',
  x:'<path fill="currentColor" d="M18.9 2H22l-6.8 7.8L23.2 22h-6.3l-4.9-7.5L5.4 22H2.2l7.3-8.5L1.8 2h6.5l4.5 6.9L18.9 2ZM17.8 20h1.7L7.4 3.9H5.6L17.8 20Z"/>',
@@ -1463,6 +1464,25 @@ function verifyEmailLink(token) {
  }
  return emailVerificationAttempt.promise;
 }
+function adminApiPanel(){
+ const base=location.origin+'/api/v1';
+ const endpoints=[
+  ['site','Read the site title, logo path, and brand colors.','site'],
+  ['shoots','List public shoots. Filter by published or archived status and follow pagination.nextPage.','shoots?status=published'],
+  ['shoots/{id}','Read the shoot description, schedule, admission prices, and any Destination travel and Before You Book details.','shoots/turkey']
+ ];
+ const rows=endpoints.map(([path,description,example])=>`<tr>
+  <td><code>GET /${path}</code></td><td>${description}</td>
+  <td><a class="quiet-button" href="${esc(base+'/'+example)}" target="_blank" rel="noopener noreferrer">Open JSON</a></td>
+ </tr>`).join('');
+ return `<section class="work-panel"><h2>Mobile app API</h2>
+  <p class="panel-intro">Use these read-only JSON endpoints for the first version of the app. Start with the shoot list, then fetch the selected shoot by its ID.</p>
+  <p class="panel-intro">Base URL <code>${esc(base)}</code></p>
+  ${ledgerTable('Public API endpoints',['Endpoint','What it returns','Example'],rows)}
+  <p class="panel-intro">Resolve image and website paths against ${esc(location.origin)}. Admission amounts are in USD cents. The list returns up to 25 shoots per page.</p>
+  <p class="notice">Public browsing needs no API key. Member sign-in, reservations, and payments require a separate authenticated mobile API.</p>
+ </section>`;
+}
 async function renderAccountPage(hash){const version=++accountPageVersion;const [view,sub,tabPage,tabUser]=hash.split('/');main.innerHTML='<section class="section"><p class="eyebrow" role="status">LOADING YOUR WORKSPACE…</p></section>';const show=(html,crumb)=>{if(version===accountPageVersion&&location.hash.slice(1)===hash){main.innerHTML=html;if(crumb)renderBreadcrumbs(hash,crumb);}};try{
  if(view==='login'||view==='signup'){show(currentUser?page('You’re signed in.','WELCOME BACK',`<section class="section"><a class="button" href="#${currentUser.role==='admin'?'admin':'dashboard'}">Open my workspace ↗</a><button class="quiet-button" data-logout>Sign out</button></section>`):authPage(view));return;}
  if(view==='forgot-password'){
@@ -1550,6 +1570,10 @@ async function renderAccountPage(hash){const version=++accountPageVersion;const 
  }
  if(view==='admin'){
   if(currentUser.role!=='admin'){show(page('Admin access <em>only.</em>','WORKSPACE ACCESS',`<section class="section"><p>Your member account cannot manage the website.</p><a class="button" href="#dashboard">Open my workspace ↗</a></section>`));return;}
+  if(sub==='api'){
+   show(page('API','SOUTHWEST SHOOT ADMIN',workspaceShell('api',adminApiPanel(),true)));
+   return;
+  }
   if(sub==='shoot-preview'){
    const {event}=await api('/api/admin/events/'+encodeURIComponent(tabPage||'')+'/preview');
    show(shootPage(event,{preview:true}),brandText(event.title));

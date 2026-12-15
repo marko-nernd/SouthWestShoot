@@ -298,6 +298,18 @@ test('admin member and attendance information stays in a compact table row',()=>
 });
 
 
+test('the shoot flyer editor previews the saved image and offers both image sources',()=>{
+ const source=readFileSync(new URL('../public/account.js',import.meta.url),'utf8');
+ const {eventFlyerFields}=runInNewContext(source+'\n({eventFlyerFields})',{
+  document:{addEventListener(){}},escapeHTML:String,asset:String
+ });
+ const markup=eventFlyerFields({image:'/media/assets/flyer-frosty.jpg'});
+ assert.match(markup,/data-event-flyer-preview src="\/media\/assets\/flyer-frosty.jpg"/);
+ assert.match(markup,/data-flyer-source="shoot-flyers"[^>]+>Media Library/);
+ assert.match(markup,/data-flyer-source="bundled"[^>]+>Assets/);
+ assert.match(markup,/value="\/media\/assets\/flyer-frosty.jpg" selected/);
+});
+
 test('media details expose references and require a separate delete confirmation',()=>{
  const source=readFileSync(new URL('../public/account.js',import.meta.url),'utf8');
  const {adminMediaDetails}=runInNewContext(source+'\n({adminMediaDetails})',{

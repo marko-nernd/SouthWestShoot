@@ -1145,7 +1145,39 @@ function beforeBookingEditor(event) {
   ${area('Photographer packing list','photographerPacking',booking.photographerPacking,'maxlength="2000" placeholder="One item per line"')}
  </fieldset>`;
 }
-function eventEditor(e={},sets=[]){const categories=new Set(['Studio','House','Outside','Destination','Seasonal','Editorial','Lifestyle',e.category].filter(Boolean));const images=[['/assets/flyer-turkey.jpg','Turkey Thong original flyer'],['/assets/flyer-spring.jpg','Spring original flyer'],['/assets/flyer-frosty.jpg','Frosty original flyer'],['/assets/hero.jpg','South Mountain'],['/assets/pool.jpg','Poolside'],['/assets/studio.jpg','Studio']];if(e.image?.startsWith('/media/'))images.push([e.image,'Uploaded event flyer']);return `<section class="work-panel"><h2>${e.id?'Edit shoot.':'Create a shoot.'}</h2><form data-form="event" data-id="${esc(e.id||'')}" class="platform-form"><div class="form-grid">${field('Shoot title','title',e.title,'text','required maxlength="160"')}<label>Category<select name="category">${[...categories].map(s=>`<option ${s===e.category?'selected':''}>${esc(s)}</option>`).join('')}</select></label><div class="shoot-location">${field('Location','location',e.location,'text','maxlength="200"')}</div>${shootRoleFields(e,'model')}${shootRoleFields(e,'photographer')}<p class="capacity-total">Total capacity <output data-capacity-total>${e.capacity??20}</output></p><label>Publication status<select name="status">${['draft','published','archived'].map(s=>`<option value="${s}" ${s===(e.status||'draft')?'selected':''}>${s==='draft'?'Draft — private':s==='published'?'Published — requests open':'Archived — past event'}</option>`).join('')}</select></label>${field('Archive year (for past events)','year',e.year||new Date().getFullYear(),'number','min="2000" max="2100"')}<label>Flyer / cover image<select name="image" id="event-image">${images.map(([url,label])=>`<option value="${url}" ${url===(e.image||'/assets/hero.jpg')?'selected':''}>${label}</option>`).join('')}</select></label></div>${scheduleEditor(e)}${beforeBookingEditor(e)}${destinationTravelEditor(e,sets)}<label class="upload-label">Upload a new flyer<input type="file" accept="image/jpeg,image/png,image/webp" data-upload="event"></label><p class="form-message" id="event-upload-status" role="status"></p>${area('Description / shoot brief','description',e.description,'maxlength="5000"')}${e.id&&e.modelSpots===undefined?`<p class="help-copy">This shoot currently has ${e.capacity} shared spots. Enter both limits to split capacity by role.</p>`:''}<p class="help-copy">Publishing requires a future date and location. Set either price to zero for free admission for that role. Approved members can pay from their workspace.</p>${formMessage}<div class="form-actions"><button class="button" type="submit">${e.id?'Save changes':'Create shoot'} ↗</button><button type="button" class="quiet-button" data-cancel-event>Cancel</button></div></form></section>`;}
+function eventFlyerFields(event){
+ const images=[['/assets/flyer-turkey.jpg','Turkey Thong original flyer'],['/assets/flyer-spring.jpg','Spring original flyer'],
+  ['/assets/flyer-frosty.jpg','Frosty original flyer'],['/assets/hero.jpg','South Mountain'],['/assets/pool.jpg','Poolside'],['/assets/studio.jpg','Studio']];
+ const current=event.image||'/assets/hero.jpg';
+ if(!images.some(([url])=>url===current))images.push([current,'Current flyer']);
+ return `<fieldset class="destination-travel-editor event-flyer-field">
+  <legend>Flyer / cover image</legend>
+  <img class="event-flyer-preview" data-event-flyer-preview src="${esc(asset(current))}" alt="Selected shoot flyer">
+  <label>Selected flyer<select name="image" id="event-image">${images.map(([url,label])=>`<option value="${esc(url)}" ${url===current?'selected':''}>${esc(label)}</option>`).join('')}</select></label>
+  <div class="form-actions">
+   <button type="button" class="quiet-button" data-open-flyer-library>Choose existing flyer</button>
+   <label class="upload-label">Upload a new flyer<input type="file" accept="image/jpeg,image/png,image/webp" data-upload="event"></label>
+  </div>
+  <p class="form-message" id="event-upload-status" role="status"></p>
+  <dialog class="community-library" data-flyer-library aria-labelledby="flyer-library-title">
+   <button type="button" class="close" data-close aria-label="Close flyer picker">×</button>
+   <h2 id="flyer-library-title" tabindex="-1">Choose a flyer</h2>
+   <div class="form-actions">
+    <button type="button" class="quiet-button" data-flyer-source="shoot-flyers" aria-pressed="true">Media Library</button>
+    <button type="button" class="quiet-button" data-flyer-source="bundled" aria-pressed="false">Assets</button>
+   </div>
+   <div data-image-library-results></div>
+  </dialog>
+ </fieldset>`;
+}
+function setEventFlyer(form,url,label,message){
+ const select=form.elements.image;
+ if(!Array.from(select.options).some(option=>option.value===url))select.add(new Option(label,url));
+ select.value=url;
+ $('[data-event-flyer-preview]',form).src=asset(url);
+ $('#event-upload-status',form).textContent=message;
+}
+function eventEditor(e={},sets=[]){const categories=new Set(['Studio','House','Outside','Destination','Seasonal','Editorial','Lifestyle',e.category].filter(Boolean));return `<section class="work-panel"><h2>${e.id?'Edit shoot.':'Create a shoot.'}</h2><form data-form="event" data-id="${esc(e.id||'')}" class="platform-form"><div class="form-grid">${field('Shoot title','title',e.title,'text','required maxlength="160"')}<label>Category<select name="category">${[...categories].map(s=>`<option ${s===e.category?'selected':''}>${esc(s)}</option>`).join('')}</select></label><div class="shoot-location">${field('Location','location',e.location,'text','maxlength="200"')}</div>${shootRoleFields(e,'model')}${shootRoleFields(e,'photographer')}<p class="capacity-total">Total capacity <output data-capacity-total>${e.capacity??20}</output></p><label>Publication status<select name="status">${['draft','published','archived'].map(s=>`<option value="${s}" ${s===(e.status||'draft')?'selected':''}>${s==='draft'?'Draft — private':s==='published'?'Published — requests open':'Archived — past event'}</option>`).join('')}</select></label>${field('Archive year (for past events)','year',e.year||new Date().getFullYear(),'number','min="2000" max="2100"')}</div>${scheduleEditor(e)}${beforeBookingEditor(e)}${destinationTravelEditor(e,sets)}${eventFlyerFields(e)}${area('Description / shoot brief','description',e.description,'maxlength="5000"')}${e.id&&e.modelSpots===undefined?`<p class="help-copy">This shoot currently has ${e.capacity} shared spots. Enter both limits to split capacity by role.</p>`:''}<p class="help-copy">Publishing requires a future date and location. Set either price to zero for free admission for that role. Approved members can pay from their workspace.</p>${formMessage}<div class="form-actions"><button class="button" type="submit">${e.id?'Save changes':'Create shoot'} ↗</button><button type="button" class="quiet-button" data-cancel-event>Cancel</button></div></form></section>`;}
 function adminShootDate(event) {
  const calendarDate=value=>new Date(/^\d{4}-\d{2}-\d{2}$/.test(value)?value+'T12:00:00-07:00':value);
  const start=calendarDate(event.startsAt),end=calendarDate(event.endsAt);
@@ -1430,7 +1462,7 @@ function adminCommunity(settings,images){
     <button type="button" class="close" data-close aria-label="Close Media Library">×</button>
     <h2 id="community-library-title" tabindex="-1">Choose a website image</h2>
     <p class="panel-intro">Select a photo to preview it. Publishing makes the selected photo visible on the website.</p>
-    <div data-community-library-results></div>
+    <div data-image-library-results></div>
    </dialog>
   </form>
  </section>`;
@@ -1443,30 +1475,36 @@ function updateCommunityPreview(form,photo){
  image.alt=controls.communityImageAlt.value;
  if(photo)image.src=photo;
 }
-async function loadCommunityLibrary(dialog,page=1){
- const results=$('[data-community-library-results]',dialog);
+async function loadImageLibrary(dialog,page=1,kind='website-images'){
+ const results=$('[data-image-library-results]',dialog);
+ const flyer=dialog.hasAttribute('data-flyer-library');
  results.innerHTML='<p role="status">Loading images…</p>';
  const loading=results.firstElementChild;
  try{
-  const library=await api('/api/admin/media?kind=website-images&page='+page);
+  const library=await api('/api/admin/media?kind='+encodeURIComponent(kind)+'&page='+page);
   if(!dialog.open||results.firstElementChild!==loading)return;
-  const cards=library.media.map(file=>{
-   const label=mediaPurposeLabels[file.purpose]||'Website image';
-   const date=transactionDate.format(new Date(file.created))+' AZ';
-   const url='/media/'+encodeURIComponent(file.id);
-   return `<button type="button" class="community-library-image" data-community-library-image="${esc(url)}"
-    aria-label="Use ${esc(label)} uploaded ${esc(date)}">
+  const cards=library.media.filter(file=>!flyer||file.mime!=='image/svg+xml').map(file=>{
+   const label=file.name||mediaPurposeLabels[file.purpose]||'Website image';
+   const date=file.created?transactionDate.format(new Date(file.created))+' AZ':'';
+   const url=file.path||'/media/'+encodeURIComponent(file.id);
+   return `<button type="button" class="community-library-image" data-image-library-choice="${esc(url)}" data-image-label="${esc(label)}"
+    aria-label="Use ${esc(label)}${date?' uploaded '+esc(date):''}">
     <img src="${esc(url)}" alt="" loading="lazy" width="240" height="180">
-    <strong>${esc(label)}</strong><small>${esc(date)}</small>
+    <strong>${esc(label)}</strong>${date?`<small>${esc(date)}</small>`:''}
    </button>`;
   }).join('');
-  results.innerHTML=cards?`<div class="community-library-grid">${cards}</div>`:'<p>No website images in the Media Library yet. Upload one using Replace image.</p>';
+  results.innerHTML=cards?`<div class="community-library-grid">${cards}</div>`:
+   `<p>${flyer?'No flyers in this folder yet.':'No website images in the Media Library yet. Upload one using Replace image.'}</p>`;
   if(library.pages>1)results.insertAdjacentHTML('beforeend',`<nav class="archive-pagination" aria-label="Media Library pages">
-   <button type="button" class="quiet-button" data-community-library-page="${library.page-1}" ${library.page===1?'disabled':''}>Previous</button>
+   <button type="button" class="quiet-button" data-image-library-page="${library.page-1}" data-image-kind="${esc(kind)}" ${library.page===1?'disabled':''}>Previous</button>
    <span>Page ${library.page} of ${library.pages}</span>
-   <button type="button" class="quiet-button" data-community-library-page="${library.page+1}" ${library.page===library.pages?'disabled':''}>Next</button>
+   <button type="button" class="quiet-button" data-image-library-page="${library.page+1}" data-image-kind="${esc(kind)}" ${library.page===library.pages?'disabled':''}>Next</button>
   </nav>`);
  }catch(error){if(results.firstElementChild===loading)results.textContent=error.message;}
+}
+function loadFlyerSource(dialog,kind){
+ for(const button of $$('[data-flyer-source]',dialog))button.setAttribute('aria-pressed',String(button.dataset.flyerSource===kind));
+ void loadImageLibrary(dialog,1,kind);
 }
 function adminWebsite(s){return `<section class="work-panel"><h2>Website content</h2><form class="platform-form" data-form="settings">${area('Home introduction','intro',s.intro,'maxlength="500"')}${field('Public contact email','contactEmail',s.contactEmail,'email','required')}${formMessage}<button class="button" type="submit">Save website content ↗</button></form></section>`;}
 function adminActivity({activity,page,pages}) {
@@ -2108,15 +2146,28 @@ document.addEventListener('click',e=>{
   const dialog=$('.community-library',b.form);
   dialog.showModal();
   $('[tabindex="-1"]',dialog).focus();
-  loadCommunityLibrary(dialog);
+  void loadImageLibrary(dialog);
  }
- if(b.matches('[data-community-library-page]')){
+ if(b.matches('[data-open-flyer-library]')){
+  const dialog=$('[data-flyer-library]',b.form);
+  dialog.showModal();
+  $('#flyer-library-title',dialog).focus();
+  loadFlyerSource(dialog,'shoot-flyers');
+ }
+ if(b.matches('[data-flyer-source]'))loadFlyerSource(b.closest('dialog'),b.dataset.flyerSource);
+ if(b.matches('[data-image-library-page]')){
   const dialog=b.closest('dialog');
   $('[tabindex="-1"]',dialog).focus();
-  loadCommunityLibrary(dialog,Number(b.dataset.communityLibraryPage));
+  void loadImageLibrary(dialog,Number(b.dataset.imageLibraryPage),b.dataset.imageKind);
  }
- if(b.matches('[data-community-library-image]')){
-  const form=b.form,select=form.elements.communityImage,url=b.dataset.communityLibraryImage;
+ if(b.matches('[data-image-library-choice]')){
+  const form=b.form,dialog=b.closest('dialog'),url=b.dataset.imageLibraryChoice;
+  if(dialog.hasAttribute('data-flyer-library')){
+   setEventFlyer(form,url,b.dataset.imageLabel,'Flyer selected. Save the shoot to apply it.');
+   dialog.close();
+   return;
+  }
+  const select=form.elements.communityImage;
   if(!Array.from(select.options).some(option=>option.value===url)){
    select.add(new Option('Media Library image',url));
   }
@@ -2324,6 +2375,11 @@ document.addEventListener('change',async e=>{
   }else if(input===form.elements.communityImagePosition)updateCommunityPreview(form);
   return;
  }
+ if(input.id==='event-image'&&input.form){
+  $('[data-event-flyer-preview]',input.form).src=asset(input.value);
+  $('#event-upload-status',input.form).textContent='Flyer selected. Save the shoot to apply it.';
+  return;
+ }
  if(input.matches('[data-form="event"] [name="category"]')){
   const destination=input.value==='Destination';
   for(const section of $$('[data-destination-only]',input.form)){
@@ -2400,9 +2456,7 @@ document.addEventListener('change',async e=>{
   const data=await imageDataUrl(image);
   const upload=await api('/api/uploads','POST',{data,purpose:purpose==='avatar'?'profile':purpose});
   if(eventFlyer){
-   const option=new Option('Uploaded event flyer',upload.url,true,true);
-   $('#event-image').add(option);
-   if(status)status.textContent='Flyer uploaded. Save the shoot to use it.';
+   if(input.form?.isConnected)setEventFlyer(input.form,upload.url,'Uploaded event flyer','Flyer uploaded. Save the shoot to use it.');
    return;
   }
   if(slide){

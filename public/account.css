@@ -476,3 +476,8 @@
 .admin-media-usage li { padding-block: 3px; }
 .media-delete-form { border: 1px solid var(--line); padding: 14px; }
 .media-delete-form[hidden] { display: none; }
+
+.event-flyer-field .form-actions { flex-wrap: wrap; gap: 10px; }
+.event-flyer-preview { width: min(100%, 260px); height: 175px; object-fit: contain; background: var(--ink); }
+[data-flyer-source][aria-pressed="true"] { border-color: var(--orange); color: var(--orange); }
+[data-flyer-library] [data-image-library-results] { margin-top: 14px; }

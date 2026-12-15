@@ -970,6 +970,16 @@ test('bundled images have a Media Assets folder and preserve their old URLs',asy
  const library=await call(folder,'GET',undefined,admin);
  assert.equal(library.status,200);
  assert.equal(library.data.bundled,true);
+ const stockFlyer='/media/assets/flyer-spring.jpg';
+ const draft={title:'Bundled flyer fixture',category:'Studio',status:'draft',capacity:1,image:stockFlyer};
+ const created=await call('/api/admin/events','POST',draft,admin);
+ assert.equal(created.status,201);
+ assert.equal(created.data.event.image,stockFlyer);
+ const edited=await call('/api/admin/events/'+created.data.event.id,'PATCH',{...draft,image:'/media/assets/flyer-frosty.jpg'},admin);
+ assert.equal(edited.status,200);
+ assert.equal(edited.data.event.image,'/media/assets/flyer-frosty.jpg');
+ assert.equal((await call('/api/admin/events','POST',{...draft,image:'/media/assets/favicon.svg'},admin)).status,400);
+ assert.equal((await call('/api/admin/events','POST',{...draft,image:'/media/assets/missing.jpg'},admin)).status,400);
  const logo=library.data.media.find(file=>file.name==='logo.png');
  assert.equal(logo.path,'/media/assets/logo.png');
  assert.ok(library.data.media.every(file=>file.mime.startsWith('image/')));
@@ -1003,6 +1013,9 @@ test('media details find every current use and only delete unused confirmed uplo
  const before=await call(route,'GET',undefined,admin);
  assert.equal(before.data.file.mime,'image/png');
  assert.deepEqual(before.data.uses,[]);
+ const flyers=await call('/api/admin/media?kind=shoot-flyers','GET',undefined,admin);
+ assert.ok(flyers.data.media.some(file=>file.id===id));
+ assert.ok(flyers.data.media.every(file=>file.purpose==='event'));
  const payload={title:'Media reference fixture',category:'Studio',image:url,status:'draft',capacity:1};
  const event=await call(eventsRoute,'POST',payload,admin);
  assert.equal(event.status,201);

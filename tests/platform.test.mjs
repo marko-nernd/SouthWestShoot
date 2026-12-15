@@ -165,6 +165,25 @@ test('admin activity pages contain 100 ordered entries and identify their users'
  assert.equal(second.page,2);
  assert.equal(second.activity[0].detail,'0');
  assert.ok(first.activity.every(entry=>!second.activity.some(other=>other.id===entry.id)));
+ await app.store.audit(photoId,'fixture.activity','Photographer update');
+ await app.store.audit('system','fixture.activity','System update');
+ const {data:grouped}=await call('/api/admin/activity?view=people','GET',undefined,admin);
+ assert.deepEqual(grouped.people.slice(0,3).map(person=>person.actor),['system',photoId,modelId]);
+ const person=grouped.people.find(person=>person.actor===modelId);
+ assert.equal(person.name,'Test Model');
+ assert.equal(person.detail,'100');
+ assert.ok(person.update_count>=101);
+ const {data:history}=await call('/api/admin/activity?actor='+modelId+'&page=2','GET',undefined,admin);
+ assert.equal(history.page,2);
+ assert.equal(history.person.actor,modelId);
+ assert.equal(history.total,person.update_count);
+ assert.equal(history.activity[0].detail,'0');
+ assert.ok(history.activity.every(entry=>entry.user_id===modelId));
+ const {data:system}=await call('/api/admin/activity?actor=system','GET',undefined,admin);
+ assert.equal(system.person.name,null);
+ assert.equal(system.activity[0].detail,'System update');
+ assert.equal((await call('/api/admin/activity?actor=missing','GET',undefined,admin)).status,404);
+ assert.equal((await call('/api/admin/activity?view=people','GET',undefined,model)).status,403);
 });
 test('attendance requests are unique, owned by the member, and capacity enforced under concurrent decisions',async()=>{const now=new Date().toISOString();for(const uid of [modelId,photoId])await app.store.run('INSERT INTO requests VALUES(?,?,?,?,?,?,?)',id(),shoot,uid,'pending','',now,now);assert.equal((await call('/api/requests','POST',{eventId:shoot},model)).status,400);const mr=(await call('/api/my-requests','GET',undefined,model)).data.requests[0],pr=(await call('/api/my-requests','GET',undefined,photographer)).data.requests[0];assert.equal(mr.admissionCents,0);assert.equal(pr.admissionCents,3200);assert.ok(!Object.hasOwn(mr.event,'photographerPriceCents'));assert.ok(!Object.hasOwn(pr.event,'modelPriceCents'));assert.equal((await call('/api/requests/'+mr.id,'PATCH',{},photographer)).status,404);const decisions=await Promise.all([mr,pr].map(r=>call('/api/admin/requests/'+r.id,'PATCH',{status:'approved'},admin)));assert.equal(decisions.filter(r=>r.status===200).length,1);assert.ok(decisions.some(r=>[400,409].includes(r.status)));assert.equal((await call('/api/public')).data.events.find(e=>e.id===shoot).availability.remaining,0);});
 test('role limits control approvals and public availability only counts down below six',async()=>{

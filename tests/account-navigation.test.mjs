@@ -227,10 +227,16 @@ test('Admin activity and filtered media link to uploader or actor, and paid book
  );
  const person={id:'member-id',name:'Fixture Member',email:'fixture@example.test'};
  const created='2026-12-11T16:00:00Z';
- const activity=adminActivity({activity:[{user_id:person.id,name:person.name,action:'profile.updated',detail:'Profile photo',created}],page:1,pages:2});
+ const recent={actor:person.id,user_id:person.id,name:person.name,action:'profile.updated',detail:'Profile photo',created,update_count:3};
+ const activity=adminActivity({people:[recent],page:1,pages:2});
  assert.equal((activity.match(/<tbody><tr>/g)||[]).length,1);
- assert.match(activity,/<a href="#admin\/members\/member-id">Fixture Member<\/a>/);
+ assert.match(activity,/<a href="#admin\/activity\/person\/member-id">Fixture Member<\/a>/);
  assert.match(activity,/#admin\/activity\/2/);
+ const history=adminActivity({person:recent,activity:[recent],page:1,pages:2});
+ assert.match(history,/<h2>Fixture Member · Activity<\/h2>/);
+ assert.match(history,/<a href="#admin\/members\/member-id">Fixture Member<\/a>/);
+ assert.match(history,/#admin\/activity\/person\/member-id\/2/);
+ assert.match(history,/href="#admin\/activity">Back to recent activity/);
  const media=adminMedia({media:[{id:'upload',owner_id:person.id,owner:person.name,size:1024,created,mime:'image\/webp'}],
   owners:[person],ownerId:person.id,page:2,pages:3,total:55});
  assert.match(media,/<option value="">All users<\/option>/);

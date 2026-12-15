@@ -823,7 +823,7 @@ const adminPageIntro={
  media:'Open an upload to see its details and where it is used. Delete files that are no longer in use.',
  api:'Find public and authenticated endpoints for an iOS or Android app.',
  settings:'Set the website style, manage checkout fees and discount codes, control maintenance mode, and edit email templates.',
- activity:'Review recent changes to members, shoots, payments, and site settings.',
+ activity:'See who made the latest updates and open a person’s full activity history.',
  security:'Change your admin password and manage verification for your email address.'
 };
 function workspaceShell(active,body,admin=false){const tabs=admin?[['overview','Overview'],['members','Members & approvals'],['shoots','Manage shoots'],['requests','Attendance requests'],['payments','Payments'],['notifications','Notifications'],['website','Website content'],['media','Media'],['settings','Settings'],['api','API'],['activity','Activity log'],['security','My password']]:[['overview','Dashboard'],['profile','My profile'],['portfolio','Portfolio'],['requests','My shoot requests'],['payments','Payments'],['notifications','Notifications'],['security','Account security']];return `<section class="workspace"><aside class="workspace-nav"><div class="workspace-person">${avatar(currentUser)}<strong>${esc(currentUser.name)}</strong><span>${roleLabel(currentUser.role)}</span>${admin?'':badge(currentUser.status)}</div><nav aria-label="${admin?'Admin':'Member'} workspace">${tabs.map(([id,label])=>`<a href="#${admin?'admin/'+id:id==='overview'?'dashboard':'dashboard/'+id}" ${active===id?'aria-current="page"':id==='shoots'&&active==='destination-travel'?'aria-current="location"':''}>${label}<span>↗</span></a>`).join('')}</nav><button data-logout class="quiet-button">Sign out</button></aside><div class="workspace-main">${admin?`<p class="admin-page-intro">${adminPageIntro[active]}</p>`:''}${currentUser.status==='pending'?'<div class="notice">Your account is awaiting admin review. You can prepare your profile and portfolio while you wait.</div>':''}${body}</div></section>`;}
@@ -1516,16 +1516,33 @@ function loadFlyerSource(dialog,kind){
  void loadImageLibrary(dialog,1,kind);
 }
 function adminWebsite(s){return `<section class="work-panel"><h2>Website content</h2><form class="platform-form" data-form="settings">${area('Home introduction','intro',s.intro,'maxlength="500"')}${field('Public contact email','contactEmail',s.contactEmail,'email','required')}${formMessage}<button class="button" type="submit">Save website content ↗</button></form></section>`;}
-function adminActivity({activity,page,pages}) {
+const activityPersonName=person=>person.name||(person.actor==='system'?'System':'Former account');
+function adminActivity({people,activity,person,page,pages}) {
+ if(people){
+  const rows=people.map(entry=>`<tr>
+   <td><a href="#admin/activity/person/${encodeURIComponent(entry.actor)}">${esc(activityPersonName(entry))}</a></td>
+   <td>${transactionTime(entry.created)}</td>
+   <td>${esc(entry.action.replaceAll('.',' · '))}</td>
+   <td><span class="activity-detail" title="${esc(entry.detail)}">${esc(entry.detail)}</span></td>
+   <td>${entry.update_count}</td>
+  </tr>`).join('');
+  return `<section class="work-panel"><h2>Recent activity by person</h2>
+   ${rows?ledgerTable('Recent activity by person',['Person','Latest update','Action','Details','Updates'],rows):'<p>No activity recorded yet.</p>'}
+   ${adminPagination('Activity pages',page,pages,n=>`#admin/activity/${n}`)}
+  </section>`;
+ }
+ const name=activityPersonName(person);
  const rows=activity.map(entry=>`<tr>
   <td>${transactionTime(entry.created)}</td>
-  <td>${adminUserLink(entry.user_id,entry.role,entry.name||'System or former account')}</td>
   <td>${esc(entry.action.replaceAll('.',' · '))}</td>
   <td><span class="activity-detail" title="${esc(entry.detail)}">${esc(entry.detail)}</span></td>
  </tr>`).join('');
- return `<section class="work-panel"><h2>Recent activity</h2>
-  ${rows?ledgerTable('Recent activity',['Date and time','User','Action','Details'],rows):'<p>No activity recorded yet.</p>'}
-  ${adminPagination('Activity pages',page,pages,n=>`#admin/activity/${n}`)}
+ return `<section class="work-panel">
+  <div class="dashboard-actions"><a class="quiet-button" href="#admin/activity">Back to recent activity</a>
+   ${person.user_id?`<span>Account · ${adminUserLink(person.user_id,person.role,name)}</span>`:''}</div>
+  <h2>${esc(name)} · Activity</h2>
+  ${rows?ledgerTable(name+' activity',['Date and time','Action','Details'],rows):'<p>No activity recorded yet.</p>'}
+  ${adminPagination('Activity history pages',page,pages,n=>`#admin/activity/person/${encodeURIComponent(person.actor)}/${n}`)}
  </section>`;
 }
 const passwordStrengthLabels=['Enter a password','Weak','Fair','Strong','Very strong'];
@@ -1604,7 +1621,7 @@ function adminApiPanel(){
   <p class="notice">Open the checkout URL in the system browser. Refresh the booking when the member returns to the app so the server can verify payment with Stripe.</p>
  </section>`;
 }
-async function renderAccountPage(hash){const version=++accountPageVersion;const [view,sub,tabPage,tabUser]=hash.split('/');main.innerHTML='<section class="section"><p class="eyebrow" role="status">LOADING YOUR WORKSPACE…</p></section>';const show=(html,crumb)=>{if(version===accountPageVersion&&location.hash.slice(1)===hash){main.innerHTML=html;if(crumb)renderBreadcrumbs(hash,crumb);}};try{
+async function renderAccountPage(hash){const version=++accountPageVersion;const [view,sub,tabPage,tabUser,detailPage]=hash.split('/');main.innerHTML='<section class="section"><p class="eyebrow" role="status">LOADING YOUR WORKSPACE…</p></section>';const show=(html,crumb)=>{if(version===accountPageVersion&&location.hash.slice(1)===hash){main.innerHTML=html;if(crumb)renderBreadcrumbs(hash,crumb);}};try{
  if(view==='login'||view==='signup'){show(currentUser?page('You’re signed in.','WELCOME BACK',`<section class="section"><a class="button" href="#${currentUser.role==='admin'?'admin':'dashboard'}">Open my workspace ↗</a><button class="quiet-button" data-logout>Sign out</button></section>`):authPage(view));return;}
  if(view==='forgot-password'){
   show(page('Reset your <em>password.</em>','ACCOUNT RECOVERY',`<section class="account-narrow work-panel">
@@ -1744,12 +1761,20 @@ async function renderAccountPage(hash){const version=++accountPageVersion;const 
    if(version===accountPageVersion&&location.hash.slice(1)===hash)updateBrandingPreview($('[data-form="branding"]',main));
    return;
   }
-  if(sub==='media'||sub==='activity'){
+  if(sub==='activity'){
+   const history=tabPage==='person'&&tabUser;
+   const params=new URLSearchParams(history?{actor:decodeURIComponent(tabUser),page:detailPage||'1'}:{view:'people',page:tabPage||'1'});
+   const data=await api('/api/admin/activity?'+params);
+   show(page('Activity log','SOUTHWEST SHOOT ADMIN',workspaceShell(sub,adminActivity(data),true)),
+    data.person?activityPersonName(data.person):undefined);
+   return;
+  }
+  if(sub==='media'){
    const params=new URLSearchParams({page:tabPage||'1'});
-   if(sub==='media'&&tabPage==='assets')params.set('kind','bundled');
-   else if(sub==='media'&&tabUser)params.set('owner',decodeURIComponent(tabUser));
-   const data=await api('/api/admin/'+sub+'?'+params);
-   show(page('Behind the <em>scenes.</em>','SOUTHWEST SHOOT ADMIN',workspaceShell(sub,sub==='media'?adminMedia(data):adminActivity(data),true)));
+   if(tabPage==='assets')params.set('kind','bundled');
+   else if(tabUser)params.set('owner',decodeURIComponent(tabUser));
+   const data=await api('/api/admin/media?'+params);
+   show(page('Behind the <em>scenes.</em>','SOUTHWEST SHOOT ADMIN',workspaceShell(sub,adminMedia(data),true)));
    return;
   }
   if(sub==='payments'){

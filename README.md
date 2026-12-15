@@ -117,4 +117,28 @@ The versioned public API starts at `https://southwestshoot.com/api/v1`. **Admin 
 
 Resolve `logoPath`, `imagePath`, and `webPath` against the site origin. Admission values are integer USD cents and cover admission. Checkout calculates fees separately. Timestamps include their stored offset when available. The multi-day schedule currently uses the same Arizona time convention as the website. Destination arrival and departure guidance uses destination-local time as entered by the organizer.
 
-The public API excludes draft and sandbox shoots and gives the same response whether a site session is present or absent. Unknown or unavailable shoots return 404. A future authenticated API can add member sign-in, profiles, bookings, and payment history.
+The public API excludes draft and sandbox shoots and gives the same response whether a site session is present or absent. Unknown or unavailable shoots return 404.
+
+### Mobile member API
+
+All endpoints below use the same `/api/v1` prefix. Sign in with an existing model or photographer account. Sign-up, email verification, and password recovery are handled on the website under `/#signup`, `/#verify-email`, and `/#forgot-password`.
+
+For writes, send `Content-Type: application/json` and `X-SW-Request: 1`. Send `Authorization: Bearer <accessToken>` for authenticated requests. Store the token in iOS Keychain or Android secure storage. On 401, sign in again. Tokens expire after seven days. Signing out revokes the current token. Website password changes and account suspension also revoke mobile sessions. Member email verification and approval rules apply.
+
+| Endpoint | JSON request and result |
+| --- | --- |
+| `POST /auth/sign-in` | `{email, password}` returns `{accessToken, tokenType, expiresAt, user}`. |
+| `POST /auth/sign-out` | Send `{}` to revoke the bearer token. Returns `{ok}`. |
+| `GET /me` | `{user}` including status and email verification flags. |
+| `PATCH /me/profile` | Send changed profile fields such as `{firstName, lastName, bio}`. Returns `{user}`. |
+| `POST /me/photos` | `{data}` with a JPEG, PNG, or WebP data URL up to 5 MB decoded. Save the returned `id` to `avatar` or `portfolio` in the profile. |
+| `GET /me/photos/{id}` | Image bytes for an authorized profile photo. |
+| `GET /bookings` | `{requests}` for the signed-in member. |
+| `POST /bookings` | `{eventId, note?}` returns a `requestId` and booking status. A paid shoot normally returns a Stripe Checkout `url` and server-calculated fees. |
+| `GET /bookings/{id}` | `{request}` with admission, the payment status, refund quote where eligible, and an `invoiceQr` path if available. |
+| `GET /payments` | `{payments}` containing the member's bookings with payment records. Use each record's `payment` field for totals, fees, refunds, and status. |
+| `POST /checkout` | `{requestId, discountCode?}` resumes a pending payment. An empty discount code clears the applied discount. |
+| `GET /bookings/{id}/qr` | GIF for an eligible paid invoice. |
+| `POST /bookings/{id}/cancel` | `{refundCents}` from `cancellationQuote.remaining` confirms an eligible cancellation. Review the updated booking for refund status. |
+
+Open the Stripe Checkout URL in the system browser. Stripe sends the browser to a page that tells the member to return to the app. Refresh `GET /bookings/{id}` on app resume. The backend confirms the reservation only after server-side Stripe verification. If booking returns `checkoutError` without a URL, keep the `requestId` and retry through `POST /checkout`. The website continues using its embedded checkout.

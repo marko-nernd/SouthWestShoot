@@ -766,7 +766,7 @@ const adminPageIntro={
  notifications:'Notify a single member or all active members, and respond to replies in private conversations.',
  website:'Edit the community section, homepage slides, contact details, and partner carousel.',
  media:'Browse uploaded member photos, event flyers, and partner icons.',
- api:'Find endpoints and examples for building an iOS or Android app with the public site data.',
+ api:'Find public and authenticated endpoints for an iOS or Android app.',
  settings:'Set the website style, manage checkout fees and discount codes, control maintenance mode, and edit email templates.',
  activity:'Review recent changes to members, shoots, payments, and site settings.',
  security:'Change your admin password and manage verification for your email address.'
@@ -1471,6 +1471,22 @@ function adminApiPanel(){
   ['shoots','List public shoots. Filter by published or archived status and follow pagination.nextPage.','shoots?status=published'],
   ['shoots/{id}','Read the shoot description, schedule, admission prices, and any Destination travel and Before You Book details.','shoots/turkey']
  ];
+ const memberRoutes=[
+  ['POST /auth/sign-in','Exchange a member email and password for a bearer token.'],
+  ['POST /auth/sign-out','Revoke the current device token.'],
+  ['GET /me','Read the signed-in member and their verification or approval status.'],
+  ['PATCH /me/profile','Update the member’s own profile.'],
+  ['POST /me/photos','Upload a profile or portfolio image.'],
+  ['GET /me/photos/{id}','Load a photo the member can access.'],
+  ['GET /bookings','Read the member’s reservations.'],
+  ['POST /bookings','Reserve a spot. Free bookings confirm immediately. Paid bookings return a checkout URL.'],
+  ['GET /bookings/{id}','Check payment and reservation status.'],
+  ['GET /payments','List the member’s bookings that have a payment record.'],
+  ['POST /checkout','Resume payment or apply a discount to a pending booking.'],
+  ['GET /bookings/{id}/qr','Load the QR image for an eligible paid booking.'],
+  ['POST /bookings/{id}/cancel','Cancel an eligible booking using the current refund quote.']
+ ];
+ const memberRows=memberRoutes.map(([path,description])=>`<tr><td><code>${path}</code></td><td>${description}</td></tr>`).join('');
  const rows=endpoints.map(([path,description,example])=>`<tr>
   <td><code>GET /${path}</code></td><td>${description}</td>
   <td><a class="quiet-button" href="${esc(base+'/'+example)}" target="_blank" rel="noopener noreferrer">Open JSON</a></td>
@@ -1480,7 +1496,11 @@ function adminApiPanel(){
   <p class="panel-intro">Base URL <code>${esc(base)}</code></p>
   ${ledgerTable('Public API endpoints',['Endpoint','What it returns','Example'],rows)}
   <p class="panel-intro">Resolve image and website paths against ${esc(location.origin)}. Admission amounts are in USD cents. The list returns up to 25 shoots per page.</p>
-  <p class="notice">Public browsing needs no API key. Member sign-in, reservations, and payments require a separate authenticated mobile API.</p>
+ </section><section class="work-panel">
+  <h2>Member API</h2>
+  <p class="panel-intro">Use <code>Authorization: Bearer &lt;accessToken&gt;</code> for member requests. Send JSON writes with <code>Content-Type: application/json</code> and <code>X-SW-Request: 1</code>.</p>
+  ${ledgerTable('Member API endpoints',['Endpoint','What it does'],memberRows)}
+  <p class="notice">Open the checkout URL in the system browser. Refresh the booking when the member returns to the app so the server can verify payment with Stripe.</p>
  </section>`;
 }
 async function renderAccountPage(hash){const version=++accountPageVersion;const [view,sub,tabPage,tabUser]=hash.split('/');main.innerHTML='<section class="section"><p class="eyebrow" role="status">LOADING YOUR WORKSPACE…</p></section>';const show=(html,crumb)=>{if(version===accountPageVersion&&location.hash.slice(1)===hash){main.innerHTML=html;if(crumb)renderBreadcrumbs(hash,crumb);}};try{

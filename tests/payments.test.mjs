@@ -466,3 +466,119 @@ test('a secret key alone can verify checkout without trusting the browser return
  });
 
 });
+
+
+test('mobile sessions book and pay through hosted Stripe Checkout using the shared reservation',async t=>{
+ const dir=await mkdtemp(join(tmpdir(),'sw-mobile-payment-'));
+ const origin='http://localhost:3000',password='Mobile fixture password';
+ const calls=[],sessions=new Map();
+ const stripe={checkout:{sessions:{
+  async create(input,{idempotencyKey}){
+   const session={
+    id:'cs_mobile_'+(sessions.size+1),status:'open',livemode:false,ui_mode:input.ui_mode,
+    payment_status:'unpaid',currency:'usd',metadata:input.metadata,
+    amount_total:input.line_items.reduce((total,item)=>total+item.price_data.unit_amount,0),
+    ...(input.ui_mode==='hosted'?{url:'https://checkout.stripe.com/c/pay/mobile-fixture'}:{client_secret:'browser_secret'})
+   };
+   calls.push({input,idempotencyKey});
+   sessions.set(session.id,session);
+   return {...session};
+  },
+  async retrieve(id){return {...sessions.get(id)};},
+  async expire(id){
+   const session=sessions.get(id);
+   assert.equal(session.status,'open');
+   session.status='expired';
+   return {...session};
+  }
+ }}};
+ const {server,store}=await createApp({dataDir:dir,origin,
+  paymentOptions:{stripeKey:'sk_test_fixture',publishableKey:'pk_test_fixture',webhookSecret:'',stripe}});
+ t.after(async()=>{await new Promise(resolve=>server.close(resolve));await rm(dir,{recursive:true,force:true});});
+ await new Promise((resolve,reject)=>server.once('error',reject).listen(0,'127.0.0.1',resolve));
+ const base='http://127.0.0.1:'+server.address().port;
+ const hash=await hashPassword(password),created=new Date().toISOString();
+ for(const [id,role,status] of [['owner','model','approved'],['alternate','model','approved'],
+  ['unverified','model','pending'],['operator','admin','approved']]){
+  await store.run('INSERT INTO users(id,email,name,role,password,status,created) VALUES(?,?,?,?,?,?,?)',
+   id,id+'@example.test',id,role,hash,status,created);
+ }
+ await store.run("INSERT INTO signup_verifications VALUES('unverified')");
+ const shoot={id:'mobile-shoot',title:'Mobile shoot',category:'Studio',status:'published',
+  startsAt:'2099-01-01',capacity:2,modelSpots:1,photographerSpots:1,modelPriceCents:5000};
+ await store.run('INSERT INTO events VALUES(?,?)',shoot.id,JSON.stringify(shoot));
+ const call=(path,{token,method='GET',data,headers}={})=>fetch(base+path,{method,headers:{
+  ...(token?{Authorization:'Bearer '+token}:{}),
+  ...(method!=='GET'?{'Content-Type':'application/json','X-SW-Request':'1'}:{}),...headers
+ },body:data===undefined?undefined:JSON.stringify(data)});
+ const signIn=id=>call('/api/v1/auth/sign-in',{method:'POST',data:{email:id+'@example.test',password}});
+ assert.equal((await signIn('operator')).status,403);
+ assert.equal((await call('/api/v1/me')).status,401);
+ const login=await signIn('owner');
+ assert.equal(login.headers.get('set-cookie'),null);
+ const session=await login.json(),token=session.accessToken;
+ assert.match(token,/^swm_[a-f0-9]{36}$/);
+ assert.equal(session.tokenType,'Bearer');
+ assert.ok(Date.parse(session.expiresAt)>Date.now());
+ const alternate=(await(await signIn('alternate')).json()).accessToken;
+ const unverified=(await(await signIn('unverified')).json()).accessToken;
+ assert.equal((await call('/api/v1/bookings',{token:unverified})).status,403);
+ const webLogin=await call('/api/login',{method:'POST',data:{email:'owner@example.test',password}});
+ const webCookie=webLogin.headers.get('set-cookie').split(';')[0];
+ assert.equal((await call('/api/v1/me',{headers:{Cookie:webCookie}})).status,401);
+ assert.equal((await call('/api/v1/me',{token:webCookie.split('=')[1]})).status,401);
+ assert.equal((await (await call('/api/me',{headers:{Cookie:'sw_session='+token}})).json()).user,null);
+ const profile=await call('/api/v1/me/profile',{token,method:'PATCH',data:{firstName:'Mobile',lastName:'Member',bio:'Mobile edit'}});
+ assert.equal((await profile.json()).user.profile.bio,'Mobile edit');
+ const photo=await call('/api/v1/me/photos',{method:'POST',token,data:{
+  data:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/f9sAAAAASUVORK5CYII='
+ }});
+ assert.equal(photo.status,201);
+ const {id:photoId,url:photoPath}=await photo.json();
+ assert.equal(photoPath,'/api/v1/me/photos/'+photoId);
+ assert.equal((await call(photoPath,{token:alternate})).status,404);
+ assert.equal((await call(photoPath,{token})).headers.get('content-type'),'image/png');
+ const reserve=(bearer)=>call('/api/v1/bookings',{token:bearer,method:'POST',data:{eventId:shoot.id}});
+ const booked=await reserve(token);
+ assert.equal(booked.status,201);
+ const booking=await booked.json(),requestId=booking.requestId;
+ assert.deepEqual([booking.status,booking.admissionCents,booking.serviceFeeCents,booking.processingFeeCents,booking.totalCents],
+  ['pending',5000,250,125,5375]);
+ assert.match(booking.url,/^https:\/\/checkout\.stripe\.com/);
+ assert.equal(calls[0].input.ui_mode,'hosted');
+ assert.equal(new URL(calls[0].input.success_url).hash,'#mobile-payment');
+ assert.equal((await reserve(alternate)).status,400);
+ const read=(bearer)=>call('/api/v1/bookings/'+requestId,{token:bearer});
+ assert.equal((await read(alternate)).status,404);
+ const pay=(bearer)=>call('/api/v1/checkout',{token:bearer,method:'POST',data:{requestId}});
+ assert.equal((await pay(alternate)).status,404);
+ assert.equal((await (await pay(token)).json()).url,booking.url);
+ assert.equal(calls.length,1);
+ const embedded=await call('/api/billing/checkout',{method:'POST',headers:{Cookie:webCookie},data:{requestId}});
+ assert.equal(embedded.status,200);
+ assert.equal((await embedded.json()).clientSecret,'browser_secret');
+ assert.equal(sessions.get('cs_mobile_1').status,'expired');
+ assert.equal((await pay(token)).status,200);
+ assert.equal(sessions.get('cs_mobile_2').status,'expired');
+ assert.equal(calls[2].input.ui_mode,'hosted');
+ assert.equal(new Set(calls.map(call=>call.idempotencyKey)).size,3);
+ const currentlyPending=await read(token);
+ assert.equal((await currentlyPending.json()).request.status,'pending');
+ Object.assign(sessions.get('cs_mobile_3'),{status:'complete',payment_status:'paid',payment_intent:'pi_mobile_fixture'});
+ const {request}=await (await read(token)).json();
+ assert.equal(request.status,'approved');
+ assert.equal(request.payment.status,'paid');
+ assert.equal(request.invoiceQr,'/api/v1/bookings/'+requestId+'/qr');
+ const qr=await call(request.invoiceQr,{token});
+ assert.equal(qr.headers.get('content-type'),'image/gif');
+ assert.equal((await call(request.invoiceQr,{token:alternate})).status,404);
+ const {payments}=await (await call('/api/v1/payments',{token})).json();
+ assert.equal(payments[0].id,requestId);
+ assert.equal((await call('/api/v1/auth/sign-out',{token,method:'POST',data:{}})).status,200);
+ assert.equal((await read(token)).status,401);
+ assert.equal((await call('/api/me',{headers:{Cookie:webCookie}})).status,200);
+ const again=(await(await signIn('owner')).json()).accessToken;
+ const changed=await call('/api/password',{method:'POST',headers:{Cookie:webCookie},data:{current:password,password:'Mobile fixture new password'}});
+ assert.equal(changed.status,200);
+ assert.equal((await read(again)).status,401);
+});

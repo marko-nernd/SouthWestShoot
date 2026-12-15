@@ -298,6 +298,21 @@ test('admin member and attendance information stays in a compact table row',()=>
 });
 
 
+test('media details expose references and require a separate delete confirmation',()=>{
+ const source=readFileSync(new URL('../public/account.js',import.meta.url),'utf8');
+ const {adminMediaDetails}=runInNewContext(source+'\n({adminMediaDetails})',{
+  document:{addEventListener(){}},escapeHTML:value=>String(value??''),brandText:String
+ });
+ const file={id:'image-id',purpose:'event',mime:'image/png',size:10240,created:'2026-01-03T12:00:00Z',owner:'Organizer'};
+ const unused=adminMediaDetails(file,[]);
+ assert.match(unused,/No current references found/);
+ assert.match(unused,/data-form="admin-media-delete" data-id="image-id" hidden/);
+ assert.match(unused,/Delete permanently/);
+ const used=adminMediaDetails(file,[{type:'Shoot flyer',label:'Media fixture',href:'#admin/shoots'}]);
+ assert.match(used,/data-media-delete-start disabled/);
+ assert.match(used,/#admin\/shoots" data-media-usage-link>Media fixture/);
+});
+
 test('only destination shoots can choose a reusable travel set',()=>{
  const source=readFileSync(new URL('../public/account.js',import.meta.url),'utf8');
  const {destinationTravelEditor,destinationTravelFields,beforeBookingEditor}=runInNewContext(source+'\n({destinationTravelEditor,destinationTravelFields,beforeBookingEditor})',{

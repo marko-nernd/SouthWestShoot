@@ -285,6 +285,9 @@ test('removing a photo deletes its upload row and file after its last profile re
  const diskPath=path.join(dir,'uploads',file.filename);
  const profile=body=>call('/api/profile','PATCH',body,model);
  assert.equal((await profile({avatar:removed,portfolio:[removed,upload]})).status,200);
+ const detail=await call('/api/admin/media/'+removed,'GET',undefined,admin);
+ assert.deepEqual(detail.data.uses.map(use=>use.type),['Profile photo','Selected Work']);
+ assert.equal((await call('/api/admin/media/'+removed,'DELETE',{confirm:true},admin)).status,409);
  assert.equal((await profile({portfolio:[upload]})).status,200);
  await access(diskPath);
  assert.equal((await fetch(base+'/media/'+removed,{headers:{Cookie:photographer}})).status,200);
@@ -961,6 +964,40 @@ test('global appearance settings validate and persist independently from website
  assert.equal((await call(route,'PATCH',{intro:'Updated introduction'},admin)).status,200);
  assert.deepEqual((await call('/api/public')).data.settings.branding,branding);
 });
+test('media details find every current use and only delete unused confirmed uploads',async()=>{
+ const image='data:image/png;base64,'+(await sharp({create:{width:10,height:12,channels:3,background:'#aa5d24'}}).png().toBuffer()).toString('base64');
+ const created=await call('/api/uploads','POST',{purpose:'event',data:image},admin);
+ assert.equal(created.status,201);
+ const {id,url}=created.data;
+ const route='/api/admin/media/'+id;
+ const settingsRoute='/api/admin/settings',eventsRoute='/api/admin/events';
+ const {filename}=await app.store.one('SELECT filename FROM uploads WHERE id=?',id);
+ assert.equal((await call(route)).status,401);
+ const other=await login('other-model@example.test');
+ assert.equal((await call(route,'GET',undefined,other)).status,403);
+ assert.equal((await call(route,'DELETE',{confirm:true},other)).status,403);
+ assert.equal((await call(route,'DELETE',{},admin)).status,400);
+ const before=await call(route,'GET',undefined,admin);
+ assert.equal(before.data.file.mime,'image/png');
+ assert.deepEqual(before.data.uses,[]);
+ const payload={title:'Media reference fixture',category:'Studio',image:url,status:'draft',capacity:1};
+ const event=await call(eventsRoute,'POST',payload,admin);
+ assert.equal(event.status,201);
+ assert.equal((await call(settingsRoute,'PATCH',{communityImage:url},admin)).status,200);
+ const usage=(await call(route,'GET',undefined,admin)).data.uses;
+ assert.deepEqual(usage.map(use=>[use.type,use.href]),[['Website','#admin/website'],['Shoot flyer','#admin/shoots']]);
+ assert.equal((await call(route,'DELETE',{confirm:true},admin)).status,409);
+ const diskPath=path.join(dir,'uploads',filename);
+ await access(diskPath);
+ assert.equal((await call(settingsRoute,'PATCH',{communityImage:'/assets/studio.jpg'},admin)).status,200);
+ assert.equal((await call(eventsRoute+'/'+event.data.event.id,'PATCH',{...payload,image:'/assets/hero.jpg'},admin)).status,200);
+ assert.equal((await call(route,'DELETE',{confirm:true},admin)).status,200);
+ assert.equal((await call(route,'GET',undefined,admin)).status,404);
+ assert.equal((await fetch(base+url,{headers:{Cookie:admin}})).status,404);
+ await assert.rejects(access(diskPath),{code:'ENOENT'});
+ assert.equal(Number((await app.store.one("SELECT COUNT(*) AS total FROM audit WHERE action='media.deleted' AND detail LIKE ?",id+'%')).total),1);
+});
+
 test('community images preview privately and publish with the saved description and framing',async()=>{
  const route='/api/admin/settings',library='/api/admin/media?kind=website-images';
  const original=(await call('/api/public')).data.settings;

@@ -627,6 +627,10 @@ function adminPagination(label,page,pages,pageLink) {
 }
 const mediaPageLink=(page,owner)=>`#admin/media/${page}${owner?'/'+encodeURIComponent(owner):''}`;
 const mediaPurposeLabels={profile:'Member photo',event:'Shoot flyer',partner:'Partner logo',logo:'Website logo',favicon:'Favicon','email-logo':'Email logo',community:'Community section image',slide:'Homepage slide','slide-video':'Homepage slide video'};
+function mediaFileSize(bytes){
+ const size=Number(bytes);
+ return size>=1024*1024?(size/(1024*1024)).toFixed(1)+' MB':Math.max(1,Math.round(size/1024))+' KB';
+}
 function adminMedia({media,owners,ownerId,page,pages,total}) {
  return `<section class="work-panel admin-media"><h2>Media library</h2>
   <div class="admin-media-toolbar">
@@ -637,17 +641,64 @@ function adminMedia({media,owners,ownerId,page,pages,total}) {
   </div>
   ${media.length?`<div class="admin-media-grid">${media.map(file=>{
    const url='/media/'+encodeURIComponent(file.id);
-   const size=Number(file.size);
-   const fileSize=size>=1024*1024?(size/(1024*1024)).toFixed(1)+' MB':Math.max(1,Math.round(size/1024))+' KB';
    const date=new Date(file.created).toLocaleDateString('en-US',{timeZone:'America/Phoenix'});
    return `<article class="admin-media-item">
-    <a href="${url}" target="_blank" rel="noopener noreferrer" aria-label="Open ${esc(mediaPurposeLabels[file.purpose]||'upload')} by ${esc(file.owner||'unknown uploader')}">${file.mime==='video/mp4'?'<span class="admin-media-video">MP4 video ↗</span>':`<img src="${url}" alt="" loading="lazy" width="240" height="180">`}</a>
+    <button type="button" class="admin-media-open" data-admin-media-open="${esc(file.id)}" aria-haspopup="dialog"
+     aria-label="View ${esc(mediaPurposeLabels[file.purpose]||'upload')} by ${esc(file.owner||'unknown uploader')}">${file.mime==='video/mp4'?'<span class="admin-media-video">MP4 video ↗</span>':`<img src="${url}" alt="" loading="lazy" width="240" height="180">`}</button>
     <strong>${esc(mediaPurposeLabels[file.purpose]||'Upload')}</strong><span>${adminUserLink(file.owner_id,file.owner_role,file.owner||'Unknown uploader')}</span>
-    <small>${esc(fileSize)} · ${esc(date)} · ${esc(file.mime.replace('image/','').toUpperCase())}</small>
+    <small>${esc(mediaFileSize(file.size))} · ${esc(date)} · ${esc(file.mime.replace('image/','').toUpperCase())}</small>
    </article>`;
   }).join('')}</div>`:`<p>${ownerId?'No uploads by this user.':'Uploaded member photos, shoot flyers, and partner logos will appear here.'}</p>`}
   ${adminPagination('Media pages',page,pages,n=>mediaPageLink(n,ownerId))}
+  <dialog id="admin-media-dialog" aria-labelledby="admin-media-title">
+   <button class="close" type="button" data-close aria-label="Close media details">×</button>
+   <h2 id="admin-media-title">Media details</h2>
+   <div data-admin-media-content></div>
+  </dialog>
  </section>`;
+}
+function adminMediaDetails(file,uses){
+ const url='/media/'+encodeURIComponent(file.id),purpose=mediaPurposeLabels[file.purpose]||'Upload';
+ return `<div class="admin-media-preview">${file.mime==='video/mp4'?
+  `<video src="${url}" controls playsinline preload="metadata"></video>`:
+  `<img src="${url}" alt="${esc(purpose)}">`}</div>
+  <dl class="admin-media-facts">
+   <div><dt>Purpose</dt><dd>${esc(purpose)}</dd></div>
+   <div><dt>Uploaded by</dt><dd>${adminUserLink(file.owner_id,file.owner_role,file.owner||'Unknown uploader')}</dd></div>
+   <div><dt>Uploaded</dt><dd>${esc(transactionTime(file.created))}</dd></div>
+   <div><dt>File</dt><dd>${esc(mediaFileSize(file.size))} · ${esc(file.mime)}</dd></div>
+  </dl>
+  <section class="admin-media-usage">
+   <h3>Where it’s used</h3>
+   ${uses.length?`<ul>${uses.map(use=>`<li><span>${esc(use.type)}</span> <a href="${esc(use.href)}" data-media-usage-link>${esc(brandText(use.label))}</a></li>`).join('')}</ul>
+    <p class="help-copy">Replace or remove these references before deleting the file.</p>`:'<p>No current references found.</p>'}
+  </section>
+  <div class="form-actions">
+   <a class="quiet-button" href="${url}" target="_blank" rel="noopener noreferrer">Open file ↗</a>
+   <button type="button" class="quiet-button danger" data-media-delete-start ${uses.length?'disabled':''}>Delete</button>
+  </div>
+  <form class="platform-form media-delete-form" data-form="admin-media-delete" data-id="${esc(file.id)}" hidden>
+   <h3>Delete this file?</h3>
+   <p>This permanently removes the file from the Media Library and storage.</p>
+   ${formMessage}
+   <div class="form-actions">
+    <button type="button" class="quiet-button" data-media-delete-cancel>Cancel</button>
+    <button type="submit" class="quiet-button danger">Delete permanently</button>
+   </div>
+  </form>`;
+}
+let adminMediaRequest=0;
+async function openAdminMedia(uploadId){
+ const request=++adminMediaRequest;
+ const dialog=$('#admin-media-dialog'),content=$('[data-admin-media-content]',dialog);
+ content.innerHTML='<p role="status">Loading media details…</p>';
+ dialog.showModal();
+ try{
+  const {file,uses}=await api('/api/admin/media/'+encodeURIComponent(uploadId));
+  if(request===adminMediaRequest&&dialog.open&&dialog.isConnected)content.innerHTML=adminMediaDetails(file,uses);
+ }catch(error){
+  if(request===adminMediaRequest&&dialog.open&&dialog.isConnected)content.textContent=error.message;
+ }
 }
 let adminTransactions=new Map();
 function adminPaymentStatus(payment) {
@@ -765,7 +816,7 @@ const adminPageIntro={
  payments:'Review event transactions, check Stripe status, and cancel or refund eligible payments.',
  notifications:'Notify a single member or all active members, and respond to replies in private conversations.',
  website:'Edit the community section, homepage slides, contact details, and partner carousel.',
- media:'Browse uploaded member photos, event flyers, and partner icons.',
+ media:'Open an upload to see its details and where it is used. Delete files that are no longer in use.',
  api:'Find public and authenticated endpoints for an iOS or Android app.',
  settings:'Set the website style, manage checkout fees and discount codes, control maintenance mode, and edit email templates.',
  activity:'Review recent changes to members, shoots, payments, and site settings.',
@@ -1689,6 +1740,14 @@ document.addEventListener('submit',e=>{const form=e.target;if(!form.matches('[da
   data.specialtyList=formData.getAll('specialty');
   delete data.specialty;
  }
+ if(kind==='admin-media-delete'){
+  const hash=location.hash.slice(1);
+  await api('/api/admin/media/'+encodeURIComponent(form.dataset.id),'DELETE',{confirm:true});
+  form.closest('dialog')?.close();
+  if(location.hash.slice(1)===hash)await renderAccountPage(hash);
+  notify('Media file deleted.');
+  return;
+ }
  if(kind==='admin-payment-action'){
   const {id,action,attempt,amount}=form.dataset;
   const result=await api('/api/admin/payments/'+encodeURIComponent(id)+'/'+action,'POST',{attempt:Number(attempt),amount:Number(amount)});
@@ -1925,7 +1984,16 @@ document.addEventListener('click',e=>{
   void openShootProfile(profile.dataset.shootProfile,profile.hasAttribute('data-admin-preview'));
   return;
  }
+ const usageLink=e.target.closest('[data-media-usage-link]');
+ if(usageLink)usageLink.closest('dialog')?.close();
  const b=e.target.closest('button');if(!b)return;
+ if(b.matches('[data-admin-media-open]'))void openAdminMedia(b.dataset.adminMediaOpen);
+ if(b.matches('[data-media-delete-start],[data-media-delete-cancel]')){
+  const dialog=b.closest('dialog'),form=$('[data-form="admin-media-delete"]',dialog);
+  const confirming=b.hasAttribute('data-media-delete-start');
+  form.hidden=!confirming;
+  $(confirming?'[data-media-delete-cancel]':'[data-media-delete-start]',dialog).focus();
+ }
  if(b.matches('[data-restore-template]'))accountAction(b,async()=>{
   const id=b.dataset.restoreTemplate;
   await api('/api/admin/email-templates/'+encodeURIComponent(id),'DELETE',{});

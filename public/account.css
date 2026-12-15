@@ -460,3 +460,19 @@
 
 .destination-travel-group { display: grid; gap: 9px; min-width: 0; margin: 0; padding: 10px; border: 1px solid var(--line); }
 .destination-travel-group legend { color: var(--muted); }
+
+.admin-media-open { display: block; width: 100%; background: transparent; border: 0; padding: 0; }
+.admin-media-open:hover, .admin-media-open:focus-visible { outline: 2px solid var(--orange); outline-offset: 2px; }
+#admin-media-dialog { width: min(640px, calc(100% - 28px)); max-height: 90dvh; }
+#admin-media-title { padding-right: 35px; }
+[data-admin-media-content] { display: grid; gap: 16px; }
+.admin-media-preview { background: var(--ink); display: grid; place-items: center; }
+.admin-media-preview img, .admin-media-preview video { display: block; width: 100%; max-height: min(44dvh, 400px); object-fit: contain; }
+.admin-media-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 12px; margin: 0; }
+.admin-media-facts dd { margin: 0; overflow-wrap: anywhere; }
+.admin-media-facts dt, .admin-media-usage li span { color: var(--muted); font-size: .82rem; }
+.admin-media-facts a, .admin-media-usage a { color: var(--orange); text-decoration: underline; text-underline-offset: .2em; }
+.admin-media-usage ul { padding-inline-start: 20px; margin-block: 8px; }
+.admin-media-usage li { padding-block: 3px; }
+.media-delete-form { border: 1px solid var(--line); padding: 14px; }
+.media-delete-form[hidden] { display: none; }

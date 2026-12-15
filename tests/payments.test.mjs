@@ -538,6 +538,19 @@ test('mobile sessions book and pay through hosted Stripe Checkout using the shar
  assert.equal(photoPath,'/api/v1/me/photos/'+photoId);
  assert.equal((await call(photoPath,{token:alternate})).status,404);
  assert.equal((await call(photoPath,{token})).headers.get('content-type'),'image/png');
+ await store.run('UPDATE users SET profile=? WHERE id=?',JSON.stringify({published:true,avatar:photoId,location:'Phoenix, AZ'}),'owner');
+ const directory=async (path,bearer)=>(await call('/api/v1/members'+path,{token:bearer})).json();
+ const guestDirectory=(await directory('')).members;
+ assert.equal(guestDirectory.length,1);
+ assert.equal(guestDirectory[0].blurred,true);
+ assert.equal(guestDirectory[0].name,undefined);
+ assert.equal(guestDirectory[0].profile.location,undefined);
+ assert.equal((await directory('/owner',unverified)).member.blurred,true);
+ assert.equal((await directory('/owner',alternate)).member.profile.location,'Phoenix, AZ');
+ assert.equal((await call(photoPath)).status,401);
+ assert.equal((await call(photoPath,{token:alternate})).headers.get('content-type'),'image/png');
+ assert.equal((await call('/api/v1/members/alternate',{token})).status,404);
+
  const reserve=(bearer)=>call('/api/v1/bookings',{token:bearer,method:'POST',data:{eventId:shoot.id}});
  const booked=await reserve(token);
  assert.equal(booked.status,201);

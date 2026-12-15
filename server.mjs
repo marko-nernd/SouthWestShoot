@@ -6,6 +6,7 @@ import express from 'express';
 import { connectStore } from './lib/store.mjs';
 import { createApi } from './lib/api.mjs';
 import {escapeHtml} from './lib/branding.mjs';
+import {bundledMediaDirectory} from './lib/bundled-media.mjs';
 
 const publicDirectory = fileURLToPath(new URL('./public/', import.meta.url));
 const workspaceRoutes = new Map(Object.entries({
@@ -30,6 +31,10 @@ export async function createApp(options = {}) {
   });
   next();
  });
+ const bundledImages={index:false,redirect:false,maxAge:86400000};
+ app.use('/media/assets',express.static(bundledMediaDirectory,{...bundledImages,fallthrough:false}));
+ // Saved content and older clients still use /assets/ for these images.
+ app.use('/assets',express.static(bundledMediaDirectory,bundledImages));
  app.use(async (req, res, next) => {
   const url = new URL(req.url, 'http://localhost');
   if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/media/')) {

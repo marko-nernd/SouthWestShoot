@@ -88,7 +88,7 @@ New members verify their email before entering the dashboard. Admin approval pub
 
 ## 7. Customize the site and check the launch
 
-- **Admin → Website content** manages homepage copy, slides, and partner logos. The source media is listed in [`asset-sources.json`](asset-sources.json).
+- **Admin → Website content** manages homepage copy, slides, and partner logos. Bundled images live in [`public/media/assets/`](public/media/assets/) and appear under **Admin → Media → Assets**. Old `/assets/` image URLs still resolve. Videos remain in `public/assets/`. The source media is listed in [`asset-sources.json`](asset-sources.json).
 - **Admin → Settings** manages the website title, colors and fonts, maintenance mode, email templates, checkout fees, and discounts.
 - **Admin → Media** lets you review uploads. Confirm a test upload remains accessible after redeploying.
 - Test sign-in, email verification, an approved member profile, and a booking. If sign-in says “Request Origin Not Allowed,” check the HTTPS origin in `APP_ORIGIN` and add any intentional aliases to `APP_ALLOWED_ORIGINS`.

@@ -631,25 +631,27 @@ function mediaFileSize(bytes){
  const size=Number(bytes);
  return size>=1024*1024?(size/(1024*1024)).toFixed(1)+' MB':Math.max(1,Math.round(size/1024))+' KB';
 }
-function adminMedia({media,owners,ownerId,page,pages,total}) {
- return `<section class="work-panel admin-media"><h2>Media library</h2>
+function adminMedia({media,owners=[],ownerId,page,pages,total,bundled=false}) {
+ return `<section class="work-panel admin-media"><h2>${bundled?'Assets':'Media library'}</h2>
   <div class="admin-media-toolbar">
-   <label>Uploaded by <select data-media-owner><option value="">All users</option>
+   <a class="quiet-button" href="${bundled?'#admin/media':'#admin/media/assets'}">${bundled?'← Media library':'Assets folder ↗'}</a>
+   ${bundled?'':`<label>Uploaded by <select data-media-owner><option value="">All users</option>
     ${owners.map(owner=>`<option value="${esc(owner.id)}"${owner.id===ownerId?' selected':''}>${esc(owner.name)} · ${esc(owner.email)}</option>`).join('')}
-   </select></label>
-   <p>${total} uploaded ${total===1?'file':'files'}</p>
+   </select></label>`}
+   <p>${total} ${bundled?'bundled':'uploaded'} ${total===1?'file':'files'}</p>
   </div>
   ${media.length?`<div class="admin-media-grid">${media.map(file=>{
-   const url='/media/'+encodeURIComponent(file.id);
-   const date=new Date(file.created).toLocaleDateString('en-US',{timeZone:'America/Phoenix'});
+   const url=esc(file.path||'/media/'+encodeURIComponent(file.id));
+   const date=file.created?new Date(file.created).toLocaleDateString('en-US',{timeZone:'America/Phoenix'}):'';
+   const label=file.name||mediaPurposeLabels[file.purpose]||'Upload';
    return `<article class="admin-media-item">
-    <button type="button" class="admin-media-open" data-admin-media-open="${esc(file.id)}" aria-haspopup="dialog"
-     aria-label="View ${esc(mediaPurposeLabels[file.purpose]||'upload')} by ${esc(file.owner||'unknown uploader')}">${file.mime==='video/mp4'?'<span class="admin-media-video">MP4 video ↗</span>':`<img src="${url}" alt="" loading="lazy" width="240" height="180">`}</button>
-    <strong>${esc(mediaPurposeLabels[file.purpose]||'Upload')}</strong><span>${adminUserLink(file.owner_id,file.owner_role,file.owner||'Unknown uploader')}</span>
-    <small>${esc(mediaFileSize(file.size))} · ${esc(date)} · ${esc(file.mime.replace('image/','').toUpperCase())}</small>
+    <button type="button" class="admin-media-open" data-admin-media-open="${esc(file.id)}" ${bundled?'data-bundled-media':''} aria-haspopup="dialog"
+     aria-label="View ${esc(bundled?label:label+' by '+(file.owner||'unknown uploader'))}">${file.mime==='video/mp4'?'<span class="admin-media-video">MP4 video ↗</span>':`<img src="${url}" alt="" loading="lazy" width="240" height="180">`}</button>
+    <strong>${esc(label)}</strong>${bundled?'':`<span>${adminUserLink(file.owner_id,file.owner_role,file.owner||'Unknown uploader')}</span>`}
+    <small>${esc(mediaFileSize(file.size))} · ${date?esc(date)+' · ':''}${esc(file.mime.replace('image/','').toUpperCase())}</small>
    </article>`;
   }).join('')}</div>`:`<p>${ownerId?'No uploads by this user.':'Uploaded member photos, shoot flyers, and partner logos will appear here.'}</p>`}
-  ${adminPagination('Media pages',page,pages,n=>mediaPageLink(n,ownerId))}
+  ${bundled?'':adminPagination('Media pages',page,pages,n=>mediaPageLink(n,ownerId))}
   <dialog id="admin-media-dialog" aria-labelledby="admin-media-title">
    <button class="close" type="button" data-close aria-label="Close media details">×</button>
    <h2 id="admin-media-title">Media details</h2>
@@ -658,26 +660,27 @@ function adminMedia({media,owners,ownerId,page,pages,total}) {
  </section>`;
 }
 function adminMediaDetails(file,uses){
- const url='/media/'+encodeURIComponent(file.id),purpose=mediaPurposeLabels[file.purpose]||'Upload';
+ const url=esc(file.path||'/media/'+encodeURIComponent(file.id));
+ const purpose=file.name||mediaPurposeLabels[file.purpose]||'Upload';
  return `<div class="admin-media-preview">${file.mime==='video/mp4'?
   `<video src="${url}" controls playsinline preload="metadata"></video>`:
   `<img src="${url}" alt="${esc(purpose)}">`}</div>
   <dl class="admin-media-facts">
-   <div><dt>Purpose</dt><dd>${esc(purpose)}</dd></div>
-   <div><dt>Uploaded by</dt><dd>${adminUserLink(file.owner_id,file.owner_role,file.owner||'Unknown uploader')}</dd></div>
-   <div><dt>Uploaded</dt><dd>${esc(transactionTime(file.created))}</dd></div>
+   <div><dt>${file.bundled?'Asset':'Purpose'}</dt><dd>${esc(purpose)}</dd></div>
+   ${file.bundled?'':`<div><dt>Uploaded by</dt><dd>${adminUserLink(file.owner_id,file.owner_role,file.owner||'Unknown uploader')}</dd></div>
+    <div><dt>Uploaded</dt><dd>${esc(transactionTime(file.created))}</dd></div>`}
    <div><dt>File</dt><dd>${esc(mediaFileSize(file.size))} · ${esc(file.mime)}</dd></div>
   </dl>
   <section class="admin-media-usage">
    <h3>Where it’s used</h3>
    ${uses.length?`<ul>${uses.map(use=>`<li><span>${esc(use.type)}</span> <a href="${esc(use.href)}" data-media-usage-link>${esc(brandText(use.label))}</a></li>`).join('')}</ul>
-    <p class="help-copy">Replace or remove these references before deleting the file.</p>`:'<p>No current references found.</p>'}
+    ${file.bundled?'':'<p class="help-copy">Replace or remove these references before deleting the file.</p>'}`:'<p>No current references found.</p>'}
   </section>
   <div class="form-actions">
    <a class="quiet-button" href="${url}" target="_blank" rel="noopener noreferrer">Open file ↗</a>
-   <button type="button" class="quiet-button danger" data-media-delete-start ${uses.length?'disabled':''}>Delete</button>
+   ${file.bundled?'':`<button type="button" class="quiet-button danger" data-media-delete-start ${uses.length?'disabled':''}>Delete</button>`}
   </div>
-  <form class="platform-form media-delete-form" data-form="admin-media-delete" data-id="${esc(file.id)}" hidden>
+  ${file.bundled?'<p class="help-copy">This image is part of the website code.</p>':`<form class="platform-form media-delete-form" data-form="admin-media-delete" data-id="${esc(file.id)}" hidden>
    <h3>Delete this file?</h3>
    <p>This permanently removes the file from the Media Library and storage.</p>
    ${formMessage}
@@ -685,16 +688,16 @@ function adminMediaDetails(file,uses){
     <button type="button" class="quiet-button" data-media-delete-cancel>Cancel</button>
     <button type="submit" class="quiet-button danger">Delete permanently</button>
    </div>
-  </form>`;
+  </form>`}`;
 }
 let adminMediaRequest=0;
-async function openAdminMedia(uploadId){
+async function openAdminMedia(uploadId,bundled=false){
  const request=++adminMediaRequest;
  const dialog=$('#admin-media-dialog'),content=$('[data-admin-media-content]',dialog);
  content.innerHTML='<p role="status">Loading media details…</p>';
  dialog.showModal();
  try{
-  const {file,uses}=await api('/api/admin/media/'+encodeURIComponent(uploadId));
+  const {file,uses}=await api('/api/admin/media/'+(bundled?'assets/':'')+encodeURIComponent(uploadId));
   if(request===adminMediaRequest&&dialog.open&&dialog.isConnected)content.innerHTML=adminMediaDetails(file,uses);
  }catch(error){
   if(request===adminMediaRequest&&dialog.open&&dialog.isConnected)content.textContent=error.message;
@@ -1690,7 +1693,8 @@ async function renderAccountPage(hash){const version=++accountPageVersion;const 
   }
   if(sub==='media'||sub==='activity'){
    const params=new URLSearchParams({page:tabPage||'1'});
-   if(sub==='media'&&tabUser)params.set('owner',decodeURIComponent(tabUser));
+   if(sub==='media'&&tabPage==='assets')params.set('kind','bundled');
+   else if(sub==='media'&&tabUser)params.set('owner',decodeURIComponent(tabUser));
    const data=await api('/api/admin/'+sub+'?'+params);
    show(page('Behind the <em>scenes.</em>','SOUTHWEST SHOOT ADMIN',workspaceShell(sub,sub==='media'?adminMedia(data):adminActivity(data),true)));
    return;
@@ -1987,7 +1991,7 @@ document.addEventListener('click',e=>{
  const usageLink=e.target.closest('[data-media-usage-link]');
  if(usageLink)usageLink.closest('dialog')?.close();
  const b=e.target.closest('button');if(!b)return;
- if(b.matches('[data-admin-media-open]'))void openAdminMedia(b.dataset.adminMediaOpen);
+ if(b.matches('[data-admin-media-open]'))void openAdminMedia(b.dataset.adminMediaOpen,b.hasAttribute('data-bundled-media'));
  if(b.matches('[data-media-delete-start],[data-media-delete-cancel]')){
   const dialog=b.closest('dialog'),form=$('[data-form="admin-media-delete"]',dialog);
   const confirming=b.hasAttribute('data-media-delete-start');

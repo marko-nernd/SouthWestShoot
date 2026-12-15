@@ -338,6 +338,7 @@ function breadcrumbTrail(hash,title=''){
    }
   }else if(Object.hasOwn(pages,sub)){
    crumbs.push([pages[sub],base+'/'+sub]);
+   if(view==='admin'&&sub==='media'&&detail==='assets')crumbs.push(['Assets']);
    if(sub==='notifications'&&detail==='thread')crumbs.push(['Conversation']);
    if(view==='admin'&&sub==='members'&&detail)crumbs.push(['Edit member']);
   }

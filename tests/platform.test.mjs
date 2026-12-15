@@ -964,6 +964,29 @@ test('global appearance settings validate and persist independently from website
  assert.equal((await call(route,'PATCH',{intro:'Updated introduction'},admin)).status,200);
  assert.deepEqual((await call('/api/public')).data.settings.branding,branding);
 });
+test('bundled images have a Media Assets folder and preserve their old URLs',async()=>{
+ const folder='/api/admin/media?kind=bundled';
+ assert.equal((await call(folder)).status,401);
+ const library=await call(folder,'GET',undefined,admin);
+ assert.equal(library.status,200);
+ assert.equal(library.data.bundled,true);
+ const logo=library.data.media.find(file=>file.name==='logo.png');
+ assert.equal(logo.path,'/media/assets/logo.png');
+ assert.ok(library.data.media.every(file=>file.mime.startsWith('image/')));
+ const current=await fetch(base+logo.path);
+ const old=await fetch(base+'/assets/logo.png');
+ assert.equal(current.status,200);
+ assert.equal(old.status,200);
+ assert.equal(current.headers.get('content-type'),'image/png');
+ assert.deepEqual(Buffer.from(await current.arrayBuffer()),Buffer.from(await old.arrayBuffer()));
+ assert.equal((await fetch(base+'/assets/hero.mp4',{method:'HEAD'})).status,200);
+ assert.equal((await fetch(base+'/media/assets/hero.mp4',{method:'HEAD'})).status,404);
+ assert.equal((await fetch(base+'/media/assets/unknown.png')).status,404);
+ const detail=await call('/api/admin/media/assets/logo.png','GET',undefined,admin);
+ assert.ok(detail.data.uses.some(use=>use.label==='Website logo'));
+ assert.equal((await call('/api/admin/media/assets/logo.png','DELETE',{confirm:true},admin)).status,404);
+});
+
 test('media details find every current use and only delete unused confirmed uploads',async()=>{
  const image='data:image/png;base64,'+(await sharp({create:{width:10,height:12,channels:3,background:'#aa5d24'}}).png().toBuffer()).toString('base64');
  const created=await call('/api/uploads','POST',{purpose:'event',data:image},admin);

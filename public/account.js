@@ -297,7 +297,8 @@ function memberDashboard(requests,user) {
  </section>
  <section class="work-panel dashboard-panel"><h2>Your profile</h2>
   <p>${user.status==='pending'?'Account approval pending':profile.published?'Published profile':'Private profile'} · ${profile.avatar?'Profile photo added':'Profile photo missing'}</p>
-  <div class="dashboard-actions"><a class="quiet-button" href="#dashboard/profile">Edit profile</a><a class="quiet-button" href="#dashboard/portfolio">Manage photos</a></div>
+  <div class="dashboard-actions"><a class="quiet-button" href="#dashboard/preview">Preview public profile ↗</a>
+   <a class="quiet-button" href="#dashboard/profile">Edit profile</a><a class="quiet-button" href="#dashboard/portfolio">Manage photos</a></div>
  </section>`;
 }
 function memberPayments(requests) {
@@ -886,6 +887,14 @@ function memberProfileContent(u) {
 function memberProfile(u) {
  return page(u.blurred?'Creative profile':esc(u.name),u.blurred?'SOUTHWEST SHOOT':'MEET THE CREATIVE',
   `<section class="section profile-page">${memberProfileContent(u)}</section>`);
+}
+function ownProfilePreview(user,publicMember) {
+ return page(esc(user.name),'PUBLIC PROFILE PREVIEW',`<section class="section profile-page">
+  <div class="dashboard-actions"><a class="quiet-button" href="/#dashboard">Back to dashboard</a>
+   <a class="quiet-button" href="/#dashboard/profile">Edit profile</a>
+   ${publicMember?.profileUrl?`<a class="quiet-button" href="${profileHref(publicMember)}">Open published profile ↗</a>`:''}</div>
+  <p class="notice">${publicMember?'This is how your profile looks to signed-in members.':'Only you can see this preview. Your profile is not listed in Creatives.'}</p>
+  ${memberProfileContent(user)}</section>`);
 }
 async function renderNamedProfile(role,segment) {
  const version=++accountPageVersion,path=location.pathname;
@@ -1667,6 +1676,12 @@ async function renderAccountPage(hash){const version=++accountPageVersion;const 
  }
  if(view==='dashboard'){
   if(currentUser.role==='admin'){show(page('Your admin <em>workspace.</em>','WELCOME BACK',`<section class="section"><a class="button" href="#admin">Open admin workspace ↗</a></section>`));return;}
+  if(sub==='preview'){
+   const {member}=currentUser.status==='approved'&&currentUser.profile?.published
+    ?await api('/api/members/'+encodeURIComponent(currentUser.id)).catch(()=>({})):{};
+   show(ownProfilePreview(currentUser,member),'Public profile preview');
+   return;
+  }
   const active=['profile','portfolio','requests','payments','notifications','security'].includes(sub)?sub:'overview';
   let content;
   if(active==='profile')content=profileForm();

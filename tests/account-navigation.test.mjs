@@ -405,7 +405,7 @@ test('a shoot avatar opens the member’s profile in a popup without navigating'
 
 test('member sign-in opens the dashboard and the header menu offers sign out',async()=>{
  const listeners=new Map(),actions={innerHTML:''},main={innerHTML:'',focus(){}};
- const member={role:'photographer',name:'Jamie Example',status:'approved',profile:{}};
+ const member={id:'demo',role:'photographer',name:'Jamie Example',status:'approved',profile:{bio:'Saved member introduction'}};
  const location={
   value:'#login',
   get hash(){return this.value;},
@@ -414,7 +414,9 @@ test('member sign-in opens the dashboard and the header menu offers sign out',as
  const context={
   main,location,member,
   document:{addEventListener(event,handler){listeners.set(event,handler);}},
-  fetch:async path=>({ok:true,json:async()=>path==='/api/login'?{user:member}:{requests:[]}}),
+  fetch:async path=>({ok:true,json:async()=>path==='/api/login'?{user:member}
+   :path==='/api/members/demo'?{member:{...member,profileUrl:'/photographer/jamie-example'}}:{requests:[]}}),
+  renderBreadcrumbs(){},profileHref:profile=>profile.profileUrl,
   $:selector=>selector==='button[type="submit"]'?{}:selector==='#account-actions'?actions:null,
   FormData:class{*[Symbol.iterator](){yield ['email','fixture@example.test'];}},
   notify(){},async loadPublic(){},isOpen:()=>true,escapeHTML:String
@@ -431,6 +433,18 @@ test('member sign-in opens the dashboard and the header menu offers sign out',as
  assert.match(main.innerHTML,/Welcome, Jamie/);
  assert.match(main.innerHTML,/href="#dashboard" aria-current="page">Dashboard/);
  assert.match(main.innerHTML,/You have no upcoming confirmed shoots/);
+ assert.match(main.innerHTML,/href="#dashboard\/preview">Preview public profile/);
+ location.hash='dashboard/preview';
+ await context.renderAccountPage('dashboard/preview');
+ assert.match(main.innerHTML,/PUBLIC PROFILE PREVIEW/);
+ assert.match(main.innerHTML,/Only you can see this preview/);
+ assert.match(main.innerHTML,/Saved member introduction/);
+ assert.match(main.innerHTML,/href="\/#dashboard">Back to dashboard/);
+ assert.doesNotMatch(main.innerHTML,/Open published profile/);
+ member.profile.published=true;
+ await context.renderAccountPage('dashboard/preview');
+ assert.match(main.innerHTML,/href="\/photographer\/jamie-example">Open published profile/);
+ assert.match(main.innerHTML,/Saved member introduction/);
 });
 
 test('member dashboard highlights the next confirmed shoot, its invoice, and unpaid reservations',()=>{

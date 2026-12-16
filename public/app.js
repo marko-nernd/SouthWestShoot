@@ -340,6 +340,7 @@ function breadcrumbTrail(hash,title=''){
    crumbs.push([pages[sub],base+'/'+sub]);
    if(view==='admin'&&sub==='activity'&&detail==='person')crumbs.push([title||'Activity history']);
    if(view==='admin'&&sub==='media'&&detail==='assets')crumbs.push(['Assets']);
+   if(view==='admin'&&sub==='settings'&&detail==='maintenance')crumbs.push(['Maintenance Mode']);
    if(sub==='notifications'&&detail==='thread')crumbs.push(['Conversation']);
    if(view==='admin'&&sub==='members'&&detail)crumbs.push(['Edit member']);
   }

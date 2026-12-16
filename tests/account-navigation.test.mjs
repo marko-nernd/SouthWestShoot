@@ -659,3 +659,30 @@ test('new model measurement forms suggest waist and hips without replacing store
  assert.equal(selected(modelSizeFields({measurements:'35-26-37'},true),'waistInches'),'26');
  assert.equal(selected(modelSizeFields({}),'waistInches'),undefined);
 });
+
+test('Developer groups the allowed admin links and shortcuts to the Settings maintenance panel',()=>{
+ const source=readFileSync(new URL('../public/account.js',import.meta.url),'utf8');
+ const context={
+  document:{addEventListener(){}},
+  escapeHTML:String
+ };
+ const render=runInNewContext(source+`\n(permissions,current='overview')=>{
+  currentUser={name:'Staff Fixture',role:'admin',staffLevel:'admin',status:'approved',staffPermissions:permissions};
+  return workspaceShell(current==='settings/maintenance'?'settings':current,adminMaintenance(false),true,current);
+ }`,context);
+ const hrefs=markup=>[...markup.matchAll(/href="(#admin\/[^"]+)"/g)].map(([,href])=>href);
+ const overview=render(['overview','api','admin-operations','activity','settings']);
+ const [mainNav,developer]=overview.match(/<nav[^>]*>([\s\S]*?)<\/nav>/)[1].split('<details');
+ assert.deepEqual(hrefs(mainNav),['#admin/overview','#admin/settings']);
+ assert.deepEqual(hrefs(developer),['#admin/api','#admin/tester-invites','#admin/activity','#admin/settings/maintenance']);
+ const settings=render(['overview','settings'],'settings/maintenance');
+ assert.match(settings,/<details class="workspace-developer" open>/);
+ assert.match(settings,/href="#admin\/settings\/maintenance" aria-current="page"/);
+ assert.match(settings,/id="admin-maintenance" class="work-panel" tabindex="-1"/);
+ assert.doesNotMatch(settings,/href="#admin\/(api|tester-invites|activity)"/);
+ const activity=render(['overview','activity'],'activity');
+ assert.match(activity,/<details class="workspace-developer" open>/);
+ assert.match(activity,/href="#admin\/activity" aria-current="page"/);
+ assert.doesNotMatch(activity,/href="#admin\/settings\/maintenance"/);
+ assert.doesNotMatch(render(['overview','members']),/class="workspace-developer"/);
+});

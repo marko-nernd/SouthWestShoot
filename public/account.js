@@ -52,7 +52,7 @@ const checked=v=>v?'checked':'';
 const badge=s=>`<span class="status status-${esc(s)}">${esc(s)}</span>`;
 const staffLabels={'super-admin':'Super Admin',admin:'Admin',manager:'Manager',editor:'Editor'};
 const hasStaff=permission=>Boolean(currentUser?.staffPermissions?.includes(permission));
-const staffPagePermission=page=>({requests:'attendance','destination-travel':'travel','shoot-preview':'shoots','tester-invites':'admin-operations'})[page]||page||'overview';
+const staffPagePermission=page=>({requests:'attendance','destination-travel':'travel','shoot-preview':'shoots','tester-invites':'admin-operations','settings/maintenance':'settings'})[page]||page||'overview';
 const roleLabel=r=>r==='model'?'Model':r==='photographer'?'Photographer':'Administrator';
 const formMessage='<p class="form-message" role="status" aria-live="polite"></p>';
 function avatar(user,size=''){const p=user.profile||{};return p.avatar?`<img class="member-avatar ${size}" src="/media/${esc(p.avatar)}" alt="${esc(user.name)}">`:`<span class="member-avatar initials ${size}" aria-hidden="true">${esc(user.name?.split(' ').map(n=>n[0]).join('').slice(0,2).toUpperCase()||'SW')}</span>`;}
@@ -832,7 +832,31 @@ const adminPageIntro={
  activity:'See who made the latest updates and open a person’s full activity history.',
  security:'Change your admin password and manage verification for your email address.'
 };
-function workspaceShell(active,body,admin=false){const tabs=admin?[['overview','Overview'],['staff','Staff access'],['members','Members & approvals'],['shoots','Manage shoots'],...(!hasStaff('shoots')?[['destination-travel','Destination travel']]:[]),['requests','Attendance requests'],['payments','Payments'],['notifications','Notifications'],['website','Website content'],['media','Media'],['settings','Settings'],['emails','Email templates'],['tester-invites','Tester invites'],['api','API'],['activity','Activity log'],['security','My password']]:[['overview','Dashboard'],['profile','My profile'],['portfolio','Portfolio'],['requests','My shoot requests'],['payments','Payments'],['notifications','Notifications'],['security','Account security']];return `<section class="workspace"><aside class="workspace-nav"><div class="workspace-person">${avatar(currentUser)}<strong>${esc(currentUser.name)}</strong><span>${admin?esc(staffLabels[currentUser.staffLevel]||roleLabel(currentUser.role)):roleLabel(currentUser.role)}</span>${admin?'':badge(currentUser.status)}</div><nav aria-label="${admin?'Admin':'Member'} workspace">${tabs.filter(([id])=>!admin||hasStaff(staffPagePermission(id))).map(([id,label])=>`<a href="#${admin?'admin/'+id:id==='overview'?'dashboard':'dashboard/'+id}" ${active===id?'aria-current="page"':id==='shoots'&&active==='destination-travel'?'aria-current="location"':''}>${label}<span>↗</span></a>`).join('')}</nav><button data-logout class="quiet-button">Sign out</button></aside><div class="workspace-main">${admin?`<p class="admin-page-intro">${adminPageIntro[active]}</p>`:''}${currentUser.status==='pending'?'<div class="notice">Your account is awaiting admin review. You can prepare your profile and portfolio while you wait.</div>':''}${body}</div></section>`;}
+function workspaceShell(active,body,admin=false,current=active){
+ const tabs=admin
+  ? [['overview','Overview'],['staff','Staff access'],['members','Members & approvals'],['shoots','Manage shoots'],
+   ...(!hasStaff('shoots')?[['destination-travel','Destination travel']]:[]),['requests','Attendance requests'],
+   ['payments','Payments'],['notifications','Notifications'],['website','Website content'],['media','Media'],
+   ['settings','Settings'],['emails','Email templates'],['security','My password']]
+  : [['overview','Dashboard'],['profile','My profile'],['portfolio','Portfolio'],['requests','My shoot requests'],
+   ['payments','Payments'],['notifications','Notifications'],['security','Account security']];
+ const link=([id,label])=>{
+  const href=admin?'admin/'+id:id==='overview'?'dashboard':'dashboard/'+id;
+  const selected=current===id?' aria-current="page"':id==='shoots'&&active==='destination-travel'?' aria-current="location"':'';
+  return `<a href="#${href}"${selected}>${label}<span aria-hidden="true">↗</span></a>`;
+ };
+ const visible=([id])=>hasStaff(staffPagePermission(id));
+ const tools=admin?[
+  ['api','API'],['tester-invites','Tester Invites'],['activity','Activity Log'],['settings/maintenance','Maintenance Mode']
+ ].filter(visible):[];
+ const developer=tools.length?`<details class="workspace-developer"${tools.some(([id])=>id===current)?' open':''}>
+  <summary>Developer</summary><div class="workspace-developer-links">${tools.map(link).join('')}</div>
+ </details>`:'';
+ return `<section class="workspace"><aside class="workspace-nav"><div class="workspace-person">${avatar(currentUser)}<strong>${esc(currentUser.name)}</strong><span>${admin?esc(staffLabels[currentUser.staffLevel]||roleLabel(currentUser.role)):roleLabel(currentUser.role)}</span>${admin?'':badge(currentUser.status)}</div>
+  <nav aria-label="${admin?'Admin':'Member'} workspace">${tabs.filter(tab=>!admin||visible(tab)).map(link).join('')}${developer}</nav>
+  <button data-logout class="quiet-button">Sign out</button></aside>
+  <div class="workspace-main">${admin?`<p class="admin-page-intro">${adminPageIntro[active]}</p>`:''}${currentUser.status==='pending'?'<div class="notice">Your account is awaiting admin review. You can prepare your profile and portfolio while you wait.</div>':''}${body}</div></section>`;
+}
 const socialIcons={
  instagram:'<rect x="3" y="3" width="18" height="18" rx="5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor"/>',
  x:'<path fill="currentColor" d="M18.9 2H22l-6.8 7.8L23.2 22h-6.3l-4.9-7.5L5.4 22H2.2l7.3-8.5L1.8 2h6.5l4.5 6.9L18.9 2ZM17.8 20h1.7L7.4 3.9H5.6L17.8 20Z"/>',
@@ -1310,7 +1334,7 @@ function testerInvites(configured,maintenance) {
  </section>`;
 }
 function adminMaintenance(enabled) {
- return `<section class="work-panel">
+ return `<section id="admin-maintenance" class="work-panel" tabindex="-1">
   <h2>Maintenance mode</h2><p class="panel-intro">Pause member changes, sign-ups, and new bookings while you make updates. Visitors can browse and admins can keep working. Stripe can still finish payments already in progress.</p>
   <p class="panel-intro">Bookmark <a class="text-button" href="/admin">/admin</a> to sign in during maintenance. You can turn maintenance off directly from <a class="text-button" href="/admin/settings">Admin Settings</a>.</p>
   <form class="platform-form" data-form="maintenance">
@@ -1848,8 +1872,12 @@ async function renderAccountPage(hash){const version=++accountPageVersion;const 
     hasStaff('emails')?api('/api/admin/email-templates'):{templates:[]},api('/api/admin/maintenance'),api('/api/admin/branding'),
     api('/api/admin/checkout-fees'),api('/api/admin/discounts')
    ]);
-   show(page('Settings','SOUTHWEST SHOOT ADMIN',workspaceShell('settings',adminBranding(siteSettings.branding,defaults)+adminBrandingImages(siteSettings)+checkoutSettings(fees,discounts)+adminMaintenance(enabled)+(templates.length?emailSettings(templates):''),true)));
-   if(version===accountPageVersion&&location.hash.slice(1)===hash)updateBrandingPreview($('[data-form="branding"]',main));
+   const maintenanceShortcut=tabPage==='maintenance';
+   show(page('Settings','SOUTHWEST SHOOT ADMIN',workspaceShell('settings',adminBranding(siteSettings.branding,defaults)+adminBrandingImages(siteSettings)+checkoutSettings(fees,discounts)+adminMaintenance(enabled)+(templates.length?emailSettings(templates):''),true,maintenanceShortcut?'settings/maintenance':'settings')));
+   if(version===accountPageVersion&&location.hash.slice(1)===hash){
+    updateBrandingPreview($('[data-form="branding"]',main));
+    if(maintenanceShortcut)$('#admin-maintenance',main)?.focus();
+   }
    return;
   }
   if(sub==='activity'){

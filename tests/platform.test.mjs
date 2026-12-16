@@ -642,12 +642,48 @@ test('maintenance mode pauses member changes while admins can update the site',a
  assert.equal((await call('/api/profile','PATCH',{name:'Paused profile'},activeMember)).status,503);
  assert.equal((await call('/api/signup','POST',{})).status,503);
  assert.equal((await call('/api/billing/checkout','POST',{},activeMember)).status,503);
+ for(const [url,hash] of [['/admin','/#admin'],['/admin/settings','/#admin/settings']]){
+  const response=await fetch(base+url,{redirect:'manual'});
+  assert.equal(response.status,307);
+  assert.equal(response.headers.get('location'),hash);
+ }
+ const owner=(await call('/api/me','GET',undefined,admin)).data.user;
+ await app.store.run('UPDATE users SET must_change=1 WHERE id=?',owner.id);
+ const fresh=await call('/api/login','POST',{email:'admin@example.test',password});
+ assert.equal(fresh.status,200);
+ assert.equal(fresh.data.user.mustChangePassword,true);
+ const changed=await call('/api/password','POST',{current:password,password},fresh.cookie);
+ assert.equal(changed.status,200);
+ assert.equal((await call('/api/password','POST',{current:password,password},activeMember)).status,503);
+ admin=changed.cookie;
+ assert.equal((await call('/api/admin/overview','GET',undefined,admin)).status,200);
  const settings=(await call('/api/public')).data.settings;
  assert.equal((await call('/api/admin/settings','PATCH',settings,admin)).status,200);
  assert.equal((await call('/api/public')).data.maintenance,true);
  assert.equal((await call(path,'PATCH',{enabled:false},admin)).status,200);
  assert.equal((await call('/api/public')).data.maintenance,false);
  assert.equal((await call('/api/profile','PATCH',{name:'Other model'},activeMember)).status,200);
+});
+test('admins can send the editable branded tester invitation without creating an account',async()=>{
+ const endpoint='/api/admin/tester-invites', template='/api/admin/email-templates/testerInvite';
+ const recipient='test-invite-recipient@example.test';
+ const invite={email:recipient,name:'Test <Person>',note:'Please try the profile editor.'};
+ assert.equal((await call(endpoint,'POST',invite)).status,401);
+ assert.equal((await call(endpoint,'POST',invite,await login('other-model@example.test'))).status,403);
+ assert.equal((await call(endpoint,'GET',undefined,admin)).data.configured,true);
+ assert.equal((await call(endpoint,'POST',{...invite,email:'invalid'},admin)).status,400);
+ assert.equal((await call(template,'PATCH',{subject:'Try {siteTitle}',heading:'Welcome, {name}',body:'{note}',action:'Join the test'},admin)).status,200);
+ try{
+  assert.equal((await call(endpoint,'POST',invite,admin)).status,201);
+  const mail=outgoing.findLast(message=>message.to.address===recipient);
+  assert.equal(mail.subject,'Try Southwest Shoot');
+  assert.match(mail.html,/Welcome, Test &lt;Person&gt;/);
+  assert.match(mail.text,/Please try the profile editor/);
+  assert.match(mail.text,/https:\/\/southwestshoot\.com\/#signup/);
+  assert.equal(await app.store.one('SELECT 1 FROM users WHERE email=?',recipient),undefined);
+ }finally{
+  assert.equal((await call(template,'DELETE',undefined,admin)).status,200);
+ }
 });
 test('admins can publish, replace, and remove partner icons while private uploads stay private',async()=>{
  const endpoint='/api/admin/partners';

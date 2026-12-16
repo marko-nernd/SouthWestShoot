@@ -314,7 +314,7 @@ const breadcrumbPages={
  'forgot-password':'Forgot password', reset:'Reset password', 'mobile-payment':'Return to the app', invoice:'Shoot request', checkout:'Checkout'
 };
 const workspaceBreadcrumbs={
- admin:{staff:'Staff access',members:'Members & approvals',shoots:'Manage shoots',requests:'Attendance requests',payments:'Payments',
+ admin:{'tester-invites':'Tester invites',staff:'Staff access',members:'Members & approvals',shoots:'Manage shoots',requests:'Attendance requests',payments:'Payments',
   notifications:'Notifications',website:'Website content',media:'Media',settings:'Settings',emails:'Email templates',api:'API',activity:'Activity log',security:'My password'},
  dashboard:{profile:'My profile',preview:'Public profile preview',portfolio:'Portfolio',requests:'My shoot requests',payments:'Payments',
   notifications:'Notifications',security:'Account security'}

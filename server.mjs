@@ -64,7 +64,8 @@ export async function createApp(options = {}) {
    res.set('Cache-Control','no-cache').type('html').send(html);
    return;
   }
-  const workspace = workspaceRoutes.get(url.pathname.replace(/^\//, '').replace(/\/$/, ''));
+  const route = url.pathname.replace(/^\//, '').replace(/\/$/, '');
+ const workspace = route==='admin/settings'?'admin/settings':workspaceRoutes.get(route);
   if (workspace) {
    res.redirect(307, '/#' + workspace);
    return;

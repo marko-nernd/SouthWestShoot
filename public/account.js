@@ -52,7 +52,7 @@ const checked=v=>v?'checked':'';
 const badge=s=>`<span class="status status-${esc(s)}">${esc(s)}</span>`;
 const staffLabels={'super-admin':'Super Admin',admin:'Admin',manager:'Manager',editor:'Editor'};
 const hasStaff=permission=>Boolean(currentUser?.staffPermissions?.includes(permission));
-const staffPagePermission=page=>({requests:'attendance','destination-travel':'travel','shoot-preview':'shoots'})[page]||page||'overview';
+const staffPagePermission=page=>({requests:'attendance','destination-travel':'travel','shoot-preview':'shoots','tester-invites':'admin-operations'})[page]||page||'overview';
 const roleLabel=r=>r==='model'?'Model':r==='photographer'?'Photographer':'Administrator';
 const formMessage='<p class="form-message" role="status" aria-live="polite"></p>';
 function avatar(user,size=''){const p=user.profile||{};return p.avatar?`<img class="member-avatar ${size}" src="/media/${esc(p.avatar)}" alt="${esc(user.name)}">`:`<span class="member-avatar initials ${size}" aria-hidden="true">${esc(user.name?.split(' ').map(n=>n[0]).join('').slice(0,2).toUpperCase()||'SW')}</span>`;}
@@ -815,6 +815,7 @@ function netCollected(payments, liveMode) {
   .reduce((total, payment) => total + payment.amount_cents - payment.refunded_cents, 0);
 }
 const adminPageIntro={
+ 'tester-invites':'Send a branded invitation to someone you want to help test the site.',
  overview:'Open the tools available to your staff account.',
  staff:'Manage staff accounts and assign access levels.',
  members:'Review new applications and manage member profiles, account status, and email verification.',
@@ -831,7 +832,7 @@ const adminPageIntro={
  activity:'See who made the latest updates and open a person’s full activity history.',
  security:'Change your admin password and manage verification for your email address.'
 };
-function workspaceShell(active,body,admin=false){const tabs=admin?[['overview','Overview'],['staff','Staff access'],['members','Members & approvals'],['shoots','Manage shoots'],...(!hasStaff('shoots')?[['destination-travel','Destination travel']]:[]),['requests','Attendance requests'],['payments','Payments'],['notifications','Notifications'],['website','Website content'],['media','Media'],['settings','Settings'],['emails','Email templates'],['api','API'],['activity','Activity log'],['security','My password']]:[['overview','Dashboard'],['profile','My profile'],['portfolio','Portfolio'],['requests','My shoot requests'],['payments','Payments'],['notifications','Notifications'],['security','Account security']];return `<section class="workspace"><aside class="workspace-nav"><div class="workspace-person">${avatar(currentUser)}<strong>${esc(currentUser.name)}</strong><span>${admin?esc(staffLabels[currentUser.staffLevel]||roleLabel(currentUser.role)):roleLabel(currentUser.role)}</span>${admin?'':badge(currentUser.status)}</div><nav aria-label="${admin?'Admin':'Member'} workspace">${tabs.filter(([id])=>!admin||hasStaff(staffPagePermission(id))).map(([id,label])=>`<a href="#${admin?'admin/'+id:id==='overview'?'dashboard':'dashboard/'+id}" ${active===id?'aria-current="page"':id==='shoots'&&active==='destination-travel'?'aria-current="location"':''}>${label}<span>↗</span></a>`).join('')}</nav><button data-logout class="quiet-button">Sign out</button></aside><div class="workspace-main">${admin?`<p class="admin-page-intro">${adminPageIntro[active]}</p>`:''}${currentUser.status==='pending'?'<div class="notice">Your account is awaiting admin review. You can prepare your profile and portfolio while you wait.</div>':''}${body}</div></section>`;}
+function workspaceShell(active,body,admin=false){const tabs=admin?[['overview','Overview'],['staff','Staff access'],['members','Members & approvals'],['shoots','Manage shoots'],...(!hasStaff('shoots')?[['destination-travel','Destination travel']]:[]),['requests','Attendance requests'],['payments','Payments'],['notifications','Notifications'],['website','Website content'],['media','Media'],['settings','Settings'],['emails','Email templates'],['tester-invites','Tester invites'],['api','API'],['activity','Activity log'],['security','My password']]:[['overview','Dashboard'],['profile','My profile'],['portfolio','Portfolio'],['requests','My shoot requests'],['payments','Payments'],['notifications','Notifications'],['security','Account security']];return `<section class="workspace"><aside class="workspace-nav"><div class="workspace-person">${avatar(currentUser)}<strong>${esc(currentUser.name)}</strong><span>${admin?esc(staffLabels[currentUser.staffLevel]||roleLabel(currentUser.role)):roleLabel(currentUser.role)}</span>${admin?'':badge(currentUser.status)}</div><nav aria-label="${admin?'Admin':'Member'} workspace">${tabs.filter(([id])=>!admin||hasStaff(staffPagePermission(id))).map(([id,label])=>`<a href="#${admin?'admin/'+id:id==='overview'?'dashboard':'dashboard/'+id}" ${active===id?'aria-current="page"':id==='shoots'&&active==='destination-travel'?'aria-current="location"':''}>${label}<span>↗</span></a>`).join('')}</nav><button data-logout class="quiet-button">Sign out</button></aside><div class="workspace-main">${admin?`<p class="admin-page-intro">${adminPageIntro[active]}</p>`:''}${currentUser.status==='pending'?'<div class="notice">Your account is awaiting admin review. You can prepare your profile and portfolio while you wait.</div>':''}${body}</div></section>`;}
 const socialIcons={
  instagram:'<rect x="3" y="3" width="18" height="18" rx="5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor"/>',
  x:'<path fill="currentColor" d="M18.9 2H22l-6.8 7.8L23.2 22h-6.3l-4.9-7.5L5.4 22H2.2l7.3-8.5L1.8 2h6.5l4.5 6.9L18.9 2ZM17.8 20h1.7L7.4 3.9H5.6L17.8 20Z"/>',
@@ -1293,9 +1294,25 @@ function adminPartners(logos,columns) {
    ${formMessage}<div class="form-actions"><button class="button" type="submit">Save partner icons ↗</button><button class="quiet-button" type="button" data-add-partner>Add partner</button></div>
   </form></section>`;
 }
+function testerInvites(configured,maintenance) {
+ return `<section class="work-panel">
+  <h2>Invite a tester</h2>
+  <p class="panel-intro">The email links to signup. Testers verify their email and go through the usual member approval process.</p>
+  ${maintenance?'<p class="notice">Maintenance is on. Testers can open their invitation, and can sign up once maintenance ends.</p>':''}
+  ${configured?'':'<p class="notice" role="status">Email delivery is unavailable. Check the site’s SMTP settings.</p>'}
+  <form class="platform-form" data-form="tester-invite">
+   ${field('Email address','email','','email','maxlength="254" required')}
+   ${field('Name (optional)','name','','text','maxlength="120"')}
+   ${area('Personal note (optional)','note','','maxlength="1000"')}
+   ${formMessage}<button type="submit" class="button"${configured?'':' disabled'}>Send invitation ↗</button>
+  </form>
+  ${hasStaff('emails')?'<p class="panel-intro"><a class="text-button" href="#admin/emails">Edit the Tester invitation email template ↗</a></p>':''}
+ </section>`;
+}
 function adminMaintenance(enabled) {
  return `<section class="work-panel">
   <h2>Maintenance mode</h2><p class="panel-intro">Pause member changes, sign-ups, and new bookings while you make updates. Visitors can browse and admins can keep working. Stripe can still finish payments already in progress.</p>
+  <p class="panel-intro">Bookmark <a class="text-button" href="/admin">/admin</a> to sign in during maintenance. You can turn maintenance off directly from <a class="text-button" href="/admin/settings">Admin Settings</a>.</p>
   <form class="platform-form" data-form="maintenance">
    <label class="check-label"><input type="checkbox" name="enabled" ${enabled?'checked':''}> Turn on maintenance mode</label>
    ${formMessage}<button type="submit" class="button">Save maintenance setting</button>
@@ -1816,6 +1833,11 @@ async function renderAccountPage(hash){const version=++accountPageVersion;const 
    if(tabPage&&location.hash.slice(1)===hash)showMemberEditor(decodeURIComponent(tabPage));
    return;
   }
+  if(sub==='tester-invites'){
+   const {configured,maintenance}=await api('/api/admin/tester-invites');
+   show(page('Tester invites','SOUTHWEST SHOOT ADMIN',workspaceShell(sub,testerInvites(configured,maintenance),true)));
+   return;
+  }
   if(sub==='emails'){
    const {templates}=await api('/api/admin/email-templates');
    show(page('Email templates','SOUTHWEST SHOOT ADMIN',workspaceShell('emails',emailSettings(templates),true)));
@@ -1931,6 +1953,17 @@ document.addEventListener('submit',e=>{const form=e.target;if(!form.matches('[da
    holder.scrollIntoView({block:'nearest'});
   }
   notify(result.setupPath?'Setup link created.':'Staff access updated.');
+  return;
+ }
+ if(kind==='tester-invite'){
+  await api('/api/admin/tester-invites','POST',{email:data.email,name:data.name,note:data.note});
+  if(form.isConnected){
+   form.reset();
+   const message=$('.form-message',form);
+   message.classList.remove('error-copy');
+   message.textContent='Invitation sent.';
+  }
+  notify('Tester invitation sent.');
   return;
  }
  if(kind==='maintenance'){

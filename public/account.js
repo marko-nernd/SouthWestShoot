@@ -52,7 +52,7 @@ const checked=v=>v?'checked':'';
 const badge=s=>`<span class="status status-${esc(s)}">${esc(s)}</span>`;
 const staffLabels={'super-admin':'Super Admin',admin:'Admin',manager:'Manager',editor:'Editor'};
 const hasStaff=permission=>Boolean(currentUser?.staffPermissions?.includes(permission));
-const staffPagePermission=page=>({requests:'attendance','destination-travel':'shoots','shoot-preview':'shoots'})[page]||page||'overview';
+const staffPagePermission=page=>({requests:'attendance','destination-travel':'travel','shoot-preview':'shoots'})[page]||page||'overview';
 const roleLabel=r=>r==='model'?'Model':r==='photographer'?'Photographer':'Administrator';
 const formMessage='<p class="form-message" role="status" aria-live="polite"></p>';
 function avatar(user,size=''){const p=user.profile||{};return p.avatar?`<img class="member-avatar ${size}" src="/media/${esc(p.avatar)}" alt="${esc(user.name)}">`:`<span class="member-avatar initials ${size}" aria-hidden="true">${esc(user.name?.split(' ').map(n=>n[0]).join('').slice(0,2).toUpperCase()||'SW')}</span>`;}
@@ -826,11 +826,12 @@ const adminPageIntro={
  website:'Edit the community section, homepage slides, contact details, and partner carousel.',
  media:'Open an upload to see its details and where it is used. Delete files that are no longer in use.',
  api:'Find public and authenticated endpoints for an iOS or Android app.',
+ emails:'Edit the messages sent for accounts and bookings.',
  settings:'Set the website style, manage checkout fees and discount codes, control maintenance mode, and edit email templates.',
  activity:'See who made the latest updates and open a person’s full activity history.',
  security:'Change your admin password and manage verification for your email address.'
 };
-function workspaceShell(active,body,admin=false){const tabs=admin?[['overview','Overview'],['staff','Staff access'],['members','Members & approvals'],['shoots','Manage shoots'],['requests','Attendance requests'],['payments','Payments'],['notifications','Notifications'],['website','Website content'],['media','Media'],['settings','Settings'],['api','API'],['activity','Activity log'],['security','My password']]:[['overview','Dashboard'],['profile','My profile'],['portfolio','Portfolio'],['requests','My shoot requests'],['payments','Payments'],['notifications','Notifications'],['security','Account security']];return `<section class="workspace"><aside class="workspace-nav"><div class="workspace-person">${avatar(currentUser)}<strong>${esc(currentUser.name)}</strong><span>${admin?esc(staffLabels[currentUser.staffLevel]||roleLabel(currentUser.role)):roleLabel(currentUser.role)}</span>${admin?'':badge(currentUser.status)}</div><nav aria-label="${admin?'Admin':'Member'} workspace">${tabs.filter(([id])=>!admin||hasStaff(staffPagePermission(id))).map(([id,label])=>`<a href="#${admin?'admin/'+id:id==='overview'?'dashboard':'dashboard/'+id}" ${active===id?'aria-current="page"':id==='shoots'&&active==='destination-travel'?'aria-current="location"':''}>${label}<span>↗</span></a>`).join('')}</nav><button data-logout class="quiet-button">Sign out</button></aside><div class="workspace-main">${admin?`<p class="admin-page-intro">${adminPageIntro[active]}</p>`:''}${currentUser.status==='pending'?'<div class="notice">Your account is awaiting admin review. You can prepare your profile and portfolio while you wait.</div>':''}${body}</div></section>`;}
+function workspaceShell(active,body,admin=false){const tabs=admin?[['overview','Overview'],['staff','Staff access'],['members','Members & approvals'],['shoots','Manage shoots'],...(!hasStaff('shoots')?[['destination-travel','Destination travel']]:[]),['requests','Attendance requests'],['payments','Payments'],['notifications','Notifications'],['website','Website content'],['media','Media'],['settings','Settings'],['emails','Email templates'],['api','API'],['activity','Activity log'],['security','My password']]:[['overview','Dashboard'],['profile','My profile'],['portfolio','Portfolio'],['requests','My shoot requests'],['payments','Payments'],['notifications','Notifications'],['security','Account security']];return `<section class="workspace"><aside class="workspace-nav"><div class="workspace-person">${avatar(currentUser)}<strong>${esc(currentUser.name)}</strong><span>${admin?esc(staffLabels[currentUser.staffLevel]||roleLabel(currentUser.role)):roleLabel(currentUser.role)}</span>${admin?'':badge(currentUser.status)}</div><nav aria-label="${admin?'Admin':'Member'} workspace">${tabs.filter(([id])=>!admin||hasStaff(staffPagePermission(id))).map(([id,label])=>`<a href="#${admin?'admin/'+id:id==='overview'?'dashboard':'dashboard/'+id}" ${active===id?'aria-current="page"':id==='shoots'&&active==='destination-travel'?'aria-current="location"':''}>${label}<span>↗</span></a>`).join('')}</nav><button data-logout class="quiet-button">Sign out</button></aside><div class="workspace-main">${admin?`<p class="admin-page-intro">${adminPageIntro[active]}</p>`:''}${currentUser.status==='pending'?'<div class="notice">Your account is awaiting admin review. You can prepare your profile and portfolio while you wait.</div>':''}${body}</div></section>`;}
 const socialIcons={
  instagram:'<rect x="3" y="3" width="18" height="18" rx="5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor"/>',
  x:'<path fill="currentColor" d="M18.9 2H22l-6.8 7.8L23.2 22h-6.3l-4.9-7.5L5.4 22H2.2l7.3-8.5L1.8 2h6.5l4.5 6.9L18.9 2ZM17.8 20h1.7L7.4 3.9H5.6L17.8 20Z"/>',
@@ -938,7 +939,7 @@ async function openShootProfile(memberId,adminPreview=false) {
  }
 }
 const memberStatusOptions=status=>['pending','approved','declined','suspended'].map(s=>`<option ${s===status?'selected':''} value="${s}">${s[0].toUpperCase()+s.slice(1)}</option>`).join('');
-function adminOverview(d){const pending=d.users.filter(u=>u.role!=='admin'&&u.status==='pending'),open=d.events.filter(isOpen);return `<div class="panel-heading"><div><p class="eyebrow">YOUR COMMUNITY, AT A GLANCE</p><h2>Welcome back, ${esc(currentUser.name.split(' ')[0])}.</h2></div><a href="#admin/shoots" class="button">Manage shoots ↗</a></div><div class="stat-grid"><a href="#admin/members"><span>Members awaiting review</span><strong>${pending.length}</strong></a><a href="#admin/members"><span>Approved creatives</span><strong>${d.users.filter(u=>u.role!=='admin'&&u.status==='approved').length}</strong></a><a href="#admin/requests"><span>Pending shoot requests</span><strong>${d.requests.filter(r=>r.status==='pending'&&r.payment_status!=='expired').length}</strong></a><a href="#admin/shoots"><span>Upcoming shoots</span><strong>${open.length}</strong></a></div><section class="work-panel"><h2>Next up.</h2>${pending.length?pending.slice(0,5).map(u=>`<div class="review-row"><div><strong>${esc(u.name)}</strong><p>${roleLabel(u.role)} · ${esc(u.email)}</p></div><button class="button small" data-status-user="${esc(u.id)}" data-status="approved">Approve member ↗</button></div>`).join(''):'<p class="panel-intro">No members waiting for review. New applications will appear here.</p>'}<div class="notice">Only approved members can request places on upcoming shoots.</div></section>`;}
+function adminOverview(d){const pending=d.users.filter(u=>u.role!=='admin'&&u.status==='pending'),open=d.events.filter(isOpen);return `<div class="panel-heading"><div><p class="eyebrow">YOUR COMMUNITY, AT A GLANCE</p><h2>Welcome back, ${esc(currentUser.name.split(' ')[0])}.</h2></div><a href="#admin/shoots" class="button">Manage shoots ↗</a></div><div class="stat-grid"><a href="#admin/members" ${hasStaff('members')?'':'hidden'}><span>Members awaiting review</span><strong>${pending.length}</strong></a><a href="#admin/members" ${hasStaff('members')?'':'hidden'}><span>Approved creatives</span><strong>${d.users.filter(u=>u.role!=='admin'&&u.status==='approved').length}</strong></a><a href="#admin/requests" ${hasStaff('attendance')?'':'hidden'}><span>Pending shoot requests</span><strong>${d.requests.filter(r=>r.status==='pending'&&r.payment_status!=='expired').length}</strong></a><a href="#admin/shoots"><span>Upcoming shoots</span><strong>${open.length}</strong></a></div><section class="work-panel" ${hasStaff('members')?'':'hidden'}><h2>Next up.</h2>${pending.length?pending.slice(0,5).map(u=>`<div class="review-row"><div><strong>${esc(u.name)}</strong><p>${roleLabel(u.role)} · ${esc(u.email)}</p></div><button class="button small" data-status-user="${esc(u.id)}" data-status="approved">Approve member ↗</button></div>`).join(''):'<p class="panel-intro">No members waiting for review. New applications will appear here.</p>'}<div class="notice">Only approved members can request places on upcoming shoots.</div></section>`;}
 function memberEditForm(user) {
  const p=user.profile;
  return `<form class="platform-form" data-form="member-edit" data-id="${esc(user.id)}">
@@ -1217,7 +1218,7 @@ function adminShoots({events,removedDrafts=[]}) {
   <td>${esc(brandText(draft.title))}</td><td><div class="ledger-actions"><button type="button" data-restore-draft="${esc(draft.id)}"
    aria-label="Restore ${esc(brandText(draft.title))}">Restore</button></div></td></tr>`).join('');
  return `<div class="panel-heading"><h2>Manage shoots</h2><div class="form-actions">
-  <a class="quiet-button" href="#admin/destination-travel">Destination Travel</a>
+  ${hasStaff('travel')?'<a class="quiet-button" href="#admin/destination-travel">Destination Travel</a>':''}
   <button class="button small" type="button" data-new-event>+ New shoot</button>
  </div></div>
   <div id="event-editor"></div>
@@ -1524,38 +1525,49 @@ const activityPersonName=person=>person.name||(person.actor==='system'?'System':
 function staffLevelOptions(selected){
  return ['admin','manager','editor'].map(level=>`<option value="${level}" ${selected===level?'selected':''}>${staffLabels[level]}</option>`).join('');
 }
-function adminStaff(staff){
+let staffDefaultPages={};
+function staffPageChecks(pages,selection,level){
+ const locked=level==='admin';
+ return `<fieldset class="profile-fieldset" data-staff-pages ${locked?'hidden disabled':''}><legend>Admin pages</legend>
+  <div class="form-grid">${Object.entries(pages).map(([key,label])=>`<label class="check-label">
+   <input type="checkbox" name="staffPage" value="${esc(key)}" ${checked(selection.includes(key))}> ${esc(label)}</label>`).join('')}</div>
+ </fieldset>`;
+}
+function adminStaff({staff,pages,defaults}){
+ staffDefaultPages=defaults;
  const adminFilled=staff.some(person=>person.enabled&&person.level==='admin');
  return `<section class="work-panel">
   <h2>Staff access</h2>
   <p>One Super Admin controls staff access. There is one active Admin slot. You can add multiple Managers or Editors.</p>
   <ul>
    <li><strong>Admin</strong> manages site operations, payments, and settings.</li>
-   <li><strong>Manager</strong> manages shoots, attendance, members, messages, and shoot media.</li>
-   <li><strong>Editor</strong> edits website content, slides, partners, and website media.</li>
+   <li>Choose which pages each Manager and Editor can open.</li>
   </ul>
   <div data-staff-setup class="reset-result"></div>
  </section>
  <section class="work-panel"><h2>Staff accounts</h2>
-  ${staff.map(person=>`<details class="email-template">
+  ${!staff.length?'<p>No staff accounts added yet.</p>':''}
+  ${staff.filter(person=>person.level!=='super-admin').map(person=>`<details class="email-template">
    <summary>${esc(person.name)} <span>${esc(staffLabels[person.level]||'Unassigned')} · ${person.enabled?'Active':'Disabled'}</span></summary>
    <p>${esc(person.email)}</p>
-   ${person.level==='super-admin'?'<p>Primary owner</p>':`<form class="platform-form" data-form="staff-access" data-id="${esc(person.id)}">
-    <label>Staff level<select name="level">${staffLevelOptions(person.level||'editor')}</select></label>
+   <form class="platform-form" data-form="staff-access" data-id="${esc(person.id)}">
+    <label>Staff level<select name="level" data-staff-level>${staffLevelOptions(person.level||'editor')}</select></label>
     <label class="check-label"><input type="checkbox" name="enabled" ${checked(person.enabled)}> Enable account access</label>
+    ${staffPageChecks(pages,person.pages??defaults[person.level||'editor']??[],person.level)}
     ${formMessage}<button class="quiet-button" type="submit">Save access</button>
    </form>
    ${person.setupPending&&person.enabled?`<form class="platform-form" data-form="staff-setup" data-id="${esc(person.id)}">
-    ${formMessage}<button type="submit" class="quiet-button">Create a new setup link</button></form>`:''}`}
+    ${formMessage}<button type="submit" class="quiet-button">Create a new setup link</button></form>`:''}
   </details>`).join('')}
  </section>
  <section class="work-panel"><h2>Add staff account</h2>
   <form class="platform-form" data-form="staff-invite">
    ${field('Name','name','','text','required maxlength="100"')}
    ${field('Email','email','','email','required')}
-   <label>Staff level<select name="level">
+   <label>Staff level<select name="level" data-staff-level>
     ${adminFilled?'':'<option value="admin">Admin</option>'}<option value="manager">Manager</option><option value="editor" selected>Editor</option>
    </select></label>
+   ${staffPageChecks(pages,defaults.editor,'editor')}
    ${formMessage}<button class="button" type="submit">Create staff account</button>
   </form>
  </section>`;
@@ -1762,8 +1774,8 @@ async function renderAccountPage(hash){const version=++accountPageVersion;const 
    return;
   }
   if(sub==='staff'){
-   const {staff}=await api('/api/admin/staff');
-   show(page('Staff access','SOUTHWEST SHOOT ADMIN',workspaceShell('staff',adminStaff(staff),true)));
+   const data=await api('/api/admin/staff');
+   show(page('Staff access','SOUTHWEST SHOOT ADMIN',workspaceShell('staff',adminStaff(data),true)));
    return;
   }
   if(sub==='api'){
@@ -1804,12 +1816,17 @@ async function renderAccountPage(hash){const version=++accountPageVersion;const 
    if(tabPage&&location.hash.slice(1)===hash)showMemberEditor(decodeURIComponent(tabPage));
    return;
   }
+  if(sub==='emails'){
+   const {templates}=await api('/api/admin/email-templates');
+   show(page('Email templates','SOUTHWEST SHOOT ADMIN',workspaceShell('emails',emailSettings(templates),true)));
+   return;
+  }
   if(sub==='settings'){
    const [{templates},{enabled},{defaults},fees,{discounts}]=await Promise.all([
-    api('/api/admin/email-templates'),api('/api/admin/maintenance'),api('/api/admin/branding'),
+    hasStaff('emails')?api('/api/admin/email-templates'):{templates:[]},api('/api/admin/maintenance'),api('/api/admin/branding'),
     api('/api/admin/checkout-fees'),api('/api/admin/discounts')
    ]);
-   show(page('Settings','SOUTHWEST SHOOT ADMIN',workspaceShell('settings',adminBranding(siteSettings.branding,defaults)+adminBrandingImages(siteSettings)+checkoutSettings(fees,discounts)+adminMaintenance(enabled)+emailSettings(templates),true)));
+   show(page('Settings','SOUTHWEST SHOOT ADMIN',workspaceShell('settings',adminBranding(siteSettings.branding,defaults)+adminBrandingImages(siteSettings)+checkoutSettings(fees,discounts)+adminMaintenance(enabled)+(templates.length?emailSettings(templates):''),true)));
    if(version===accountPageVersion&&location.hash.slice(1)===hash)updateBrandingPreview($('[data-form="branding"]',main));
    return;
   }
@@ -1844,7 +1861,8 @@ async function renderAccountPage(hash){const version=++accountPageVersion;const 
   if(!sub||sub==='overview'){
    if(!hasStaff('shoots')){
     show(page('Behind the <em>scenes.</em>','SOUTHWEST SHOOT ADMIN',workspaceShell('overview',
-     '<section class="work-panel"><h2>Website editor</h2><div class="dashboard-actions"><a class="quiet-button" href="#admin/website">Edit website content</a><a class="quiet-button" href="#admin/media">Open Media Library</a></div></section>',true)));
+     `<section class="work-panel"><h2>Your workspace</h2>
+      <p>Open an assigned page from the workspace menu.</p></section>`,true)));
     return;
    }
   }
@@ -1900,9 +1918,10 @@ document.addEventListener('submit',e=>{const form=e.target;if(!form.matches('[da
  }
  if(kind==='staff-invite'||kind==='staff-access'||kind==='staff-setup'){
   const id=encodeURIComponent(form.dataset.id||'');
-  const result=kind==='staff-invite'?await api('/api/admin/staff','POST',data)
+  const pages=data.level==='admin'?undefined:$$('[name="staffPage"]:checked',form).map(input=>input.value);
+  const result=kind==='staff-invite'?await api('/api/admin/staff','POST',{name:data.name,email:data.email,level:data.level,pages})
    :kind==='staff-setup'?await api('/api/admin/staff/'+id+'/setup','POST',{})
-   :await api('/api/admin/staff/'+id,'PATCH',{level:data.level,enabled:form.elements.enabled.checked});
+   :await api('/api/admin/staff/'+id,'PATCH',{level:data.level,enabled:form.elements.enabled.checked,pages});
   if(!form.isConnected)return;
   await renderAccountPage(location.hash.slice(1));
   const holder=$('[data-staff-setup]');
@@ -2448,6 +2467,13 @@ function validateWebsiteImage(file){
  if(file.size>5*1024*1024)throw new Error('Choose an image smaller than 5 MB.');
 }
 let profileUploadInProgress=false;
+document.addEventListener('change',event=>{
+ const select=event.target;
+ if(!select.matches('[data-staff-level]'))return;
+ const group=$('[data-staff-pages]',select.form);
+ group.hidden=group.disabled=select.value==='admin';
+ for(const input of $$('[name="staffPage"]',group))input.checked=(staffDefaultPages[select.value]??[]).includes(input.value);
+});
 document.addEventListener('change',async e=>{
  const input=e.target;
  if(input.matches('[data-brand-image-file]')&&input.files.length){

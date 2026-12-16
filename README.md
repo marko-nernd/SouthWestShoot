@@ -154,3 +154,16 @@ Send `Authorization: Bearer <accessToken>` for administrator calls. JSON writes 
 - `payments`, `payments/:requestId/cancel`, `payments/:requestId/refund`, and `payments/connection` delegate to the website's Stripe handlers. Payment actions keep the existing attempt and amount checks.
 - `notifications`, `notifications/:id`, `media`, `files/:id`, `uploads`, `slides`, `slides/video`, and `partners` support messaging and content.
 - `settings`, `branding`, `checkout-fees`, `discounts`, `maintenance`, `email-templates`, `activity`, and `password` support site management. Changing an administrator password revokes all existing sessions.
+
+### Staff access
+
+Open **Admin → Staff access** on the website or in the mobile administrator workspace. The oldest approved administrator becomes the sole Super Admin when staff access is initialized. The Super Admin can create staff accounts, assign access levels, disable access, and renew a pending setup link. Existing administrator accounts without an assignment can be assigned a level from the staff list.
+
+| Level | Access |
+| --- | --- |
+| Super Admin | All administration and staff access management |
+| Admin | Site operations, payments and refunds, global settings, and the activity log. One active account. |
+| Manager | Shoots, destination travel, attendance, member profiles and approvals, notifications, and media review |
+| Editor | Website copy, community content, slides, partner logos, and website media |
+
+The staff setup link expires in 60 minutes and can be used once. Staff access changes revoke that account’s current sessions. The browser and mobile APIs enforce the same permissions.

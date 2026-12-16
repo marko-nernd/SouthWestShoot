@@ -318,7 +318,7 @@ test('the shoot flyer editor previews the saved image and offers both image sour
 
 test('media details expose references and require a separate delete confirmation',()=>{
  const source=readFileSync(new URL('../public/account.js',import.meta.url),'utf8');
- const {adminMediaDetails}=runInNewContext(source+'\n({adminMediaDetails})',{
+ const {adminMediaDetails}=runInNewContext(source+'\ncurrentUser={staffPermissions:["admin-operations"]};({adminMediaDetails})',{
   document:{addEventListener(){}},escapeHTML:value=>String(value??''),brandText:String
  });
  const file={id:'image-id',purpose:'event',mime:'image/png',size:10240,created:'2026-01-03T12:00:00Z',owner:'Organizer'};

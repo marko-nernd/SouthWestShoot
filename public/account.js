@@ -2,7 +2,7 @@ let currentUser=null,accountPageVersion=0,adminData=null;
 async function api(url,method='GET',data){const response=await fetch(url,{method,credentials:'same-origin',headers:method==='GET'?{}:{'Content-Type':'application/json','X-SW-Request':'1'},...(data===undefined?{}:{body:JSON.stringify(data)})});const result=await response.json();if(!response.ok)throw Object.assign(new Error(result.error||'Request failed.'),{status:response.status});return result;}
 async function loadSession(){currentUser=(await api('/api/me')).user;}
 let notificationBadge={userId:null,count:0},notificationRequest=0;
-const canReadNotifications=user=>user&&!user.requiresEmailVerification&&!user.mustChangePassword;
+const canReadNotifications=user=>user&&!user.requiresEmailVerification&&!user.mustChangePassword&&(user.role!=='admin'||user.staffPermissions?.includes('notifications'));
 function unreadBadge(user) {
  const count=notificationBadge.userId===user.id?notificationBadge.count:0;
  return `<span class="notification-count" data-unread-count ${count?'':'hidden'} aria-label="${count} unread notifications">${count>99?'99+':count}</span>`;
@@ -50,6 +50,9 @@ const field=(label,name,value='',type='text',extra='')=>`<label>${label}<input n
 const area=(label,name,value='',extra='')=>`<label>${label}<textarea name="${name}" rows="4" ${extra}>${esc(value)}</textarea></label>`;
 const checked=v=>v?'checked':'';
 const badge=s=>`<span class="status status-${esc(s)}">${esc(s)}</span>`;
+const staffLabels={'super-admin':'Super Admin',admin:'Admin',manager:'Manager',editor:'Editor'};
+const hasStaff=permission=>Boolean(currentUser?.staffPermissions?.includes(permission));
+const staffPagePermission=page=>({requests:'attendance','destination-travel':'shoots','shoot-preview':'shoots'})[page]||page||'overview';
 const roleLabel=r=>r==='model'?'Model':r==='photographer'?'Photographer':'Administrator';
 const formMessage='<p class="form-message" role="status" aria-live="polite"></p>';
 function avatar(user,size=''){const p=user.profile||{};return p.avatar?`<img class="member-avatar ${size}" src="/media/${esc(p.avatar)}" alt="${esc(user.name)}">`:`<span class="member-avatar initials ${size}" aria-hidden="true">${esc(user.name?.split(' ').map(n=>n[0]).join('').slice(0,2).toUpperCase()||'SW')}</span>`;}
@@ -679,9 +682,9 @@ function adminMediaDetails(file,uses){
   </section>
   <div class="form-actions">
    <a class="quiet-button" href="${url}" target="_blank" rel="noopener noreferrer">Open file ↗</a>
-   ${file.bundled?'':`<button type="button" class="quiet-button danger" data-media-delete-start ${uses.length?'disabled':''}>Delete</button>`}
+   ${file.bundled||!hasStaff('admin-operations')?'':`<button type="button" class="quiet-button danger" data-media-delete-start ${uses.length?'disabled':''}>Delete</button>`}
   </div>
-  ${file.bundled?'<p class="help-copy">This image is part of the website code.</p>':`<form class="platform-form media-delete-form" data-form="admin-media-delete" data-id="${esc(file.id)}" hidden>
+  ${file.bundled?'<p class="help-copy">This image is part of the website code.</p>':!hasStaff('admin-operations')?'':`<form class="platform-form media-delete-form" data-form="admin-media-delete" data-id="${esc(file.id)}" hidden>
    <h3>Delete this file?</h3>
    <p>This permanently removes the file from the Media Library and storage.</p>
    ${formMessage}
@@ -812,7 +815,8 @@ function netCollected(payments, liveMode) {
   .reduce((total, payment) => total + payment.amount_cents - payment.refunded_cents, 0);
 }
 const adminPageIntro={
- overview:'See upcoming shoots, member approvals, and attendance requests that need attention.',
+ overview:'Open the tools available to your staff account.',
+ staff:'Manage staff accounts and assign access levels.',
  members:'Review new applications and manage member profiles, account status, and email verification.',
  'destination-travel':'Save flight, hotel, ride, and check-in details as a set. Choose that set in any Destination shoot.',
  shoots:'Create and publish shoots, set prices and capacity, and manage past events.',
@@ -826,7 +830,7 @@ const adminPageIntro={
  activity:'See who made the latest updates and open a person’s full activity history.',
  security:'Change your admin password and manage verification for your email address.'
 };
-function workspaceShell(active,body,admin=false){const tabs=admin?[['overview','Overview'],['members','Members & approvals'],['shoots','Manage shoots'],['requests','Attendance requests'],['payments','Payments'],['notifications','Notifications'],['website','Website content'],['media','Media'],['settings','Settings'],['api','API'],['activity','Activity log'],['security','My password']]:[['overview','Dashboard'],['profile','My profile'],['portfolio','Portfolio'],['requests','My shoot requests'],['payments','Payments'],['notifications','Notifications'],['security','Account security']];return `<section class="workspace"><aside class="workspace-nav"><div class="workspace-person">${avatar(currentUser)}<strong>${esc(currentUser.name)}</strong><span>${roleLabel(currentUser.role)}</span>${admin?'':badge(currentUser.status)}</div><nav aria-label="${admin?'Admin':'Member'} workspace">${tabs.map(([id,label])=>`<a href="#${admin?'admin/'+id:id==='overview'?'dashboard':'dashboard/'+id}" ${active===id?'aria-current="page"':id==='shoots'&&active==='destination-travel'?'aria-current="location"':''}>${label}<span>↗</span></a>`).join('')}</nav><button data-logout class="quiet-button">Sign out</button></aside><div class="workspace-main">${admin?`<p class="admin-page-intro">${adminPageIntro[active]}</p>`:''}${currentUser.status==='pending'?'<div class="notice">Your account is awaiting admin review. You can prepare your profile and portfolio while you wait.</div>':''}${body}</div></section>`;}
+function workspaceShell(active,body,admin=false){const tabs=admin?[['overview','Overview'],['staff','Staff access'],['members','Members & approvals'],['shoots','Manage shoots'],['requests','Attendance requests'],['payments','Payments'],['notifications','Notifications'],['website','Website content'],['media','Media'],['settings','Settings'],['api','API'],['activity','Activity log'],['security','My password']]:[['overview','Dashboard'],['profile','My profile'],['portfolio','Portfolio'],['requests','My shoot requests'],['payments','Payments'],['notifications','Notifications'],['security','Account security']];return `<section class="workspace"><aside class="workspace-nav"><div class="workspace-person">${avatar(currentUser)}<strong>${esc(currentUser.name)}</strong><span>${admin?esc(staffLabels[currentUser.staffLevel]||roleLabel(currentUser.role)):roleLabel(currentUser.role)}</span>${admin?'':badge(currentUser.status)}</div><nav aria-label="${admin?'Admin':'Member'} workspace">${tabs.filter(([id])=>!admin||hasStaff(staffPagePermission(id))).map(([id,label])=>`<a href="#${admin?'admin/'+id:id==='overview'?'dashboard':'dashboard/'+id}" ${active===id?'aria-current="page"':id==='shoots'&&active==='destination-travel'?'aria-current="location"':''}>${label}<span>↗</span></a>`).join('')}</nav><button data-logout class="quiet-button">Sign out</button></aside><div class="workspace-main">${admin?`<p class="admin-page-intro">${adminPageIntro[active]}</p>`:''}${currentUser.status==='pending'?'<div class="notice">Your account is awaiting admin review. You can prepare your profile and portfolio while you wait.</div>':''}${body}</div></section>`;}
 const socialIcons={
  instagram:'<rect x="3" y="3" width="18" height="18" rx="5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor"/>',
  x:'<path fill="currentColor" d="M18.9 2H22l-6.8 7.8L23.2 22h-6.3l-4.9-7.5L5.4 22H2.2l7.3-8.5L1.8 2h6.5l4.5 6.9L18.9 2ZM17.8 20h1.7L7.4 3.9H5.6L17.8 20Z"/>',
@@ -940,13 +944,13 @@ function memberEditForm(user) {
  return `<form class="platform-form" data-form="member-edit" data-id="${esc(user.id)}">
   <div class="form-grid">
    ${nameFields(user)}
-   ${field('Email address','email',user.email,'email','required maxlength="254"')}
+   ${field('Email address','email',user.email,'email','required maxlength="254"'+(hasStaff('admin-operations')?'':' readonly'))}
    ${locationField(p.location,user.id)}
    ${field('Website','website',p.website,'url')}${field('Portfolio website','portfolioUrl',p.portfolioUrl,'url')}${socialFields(p)}
   </div>
   ${specialtyFields(p)}${user.role==='model'?modelSizeFields(p):cameraEquipmentFields(p,user.id)}
   ${area('Bio','bio',p.bio,'maxlength="2500"')}
-  <small>If you change the email address, the member will sign in and verify it again.</small>
+  ${hasStaff('admin-operations')?'<small>If you change the email address, the member will sign in and verify it again.</small>':''}
   ${formMessage}<button class="button" type="submit">Save member details ↗</button>
  </form>`;
 }
@@ -999,8 +1003,8 @@ function showMemberEditor(userId) {
    <label class="account-status-label">Account status<select data-member-status="${esc(user.id)}">${memberStatusOptions(user.status)}</select></label>
    <div class="member-account-actions">
     ${['approved','pending'].includes(user.status)&&!user.id.startsWith('model-qa-')?`<a class="quiet-button" href="#admin/notifications/to/${encodeURIComponent(user.id)}">Send message</a>`:''}
-    <button class="quiet-button" type="button" data-reset-user="${esc(user.id)}">Create password reset link</button>
-    <button class="quiet-button danger" type="button" data-delete-member="${esc(user.id)}">Delete member</button>
+    ${hasStaff('admin-operations')?`<button class="quiet-button" type="button" data-reset-user="${esc(user.id)}">Create password reset link</button>
+    <button class="quiet-button danger" type="button" data-delete-member="${esc(user.id)}">Delete member</button>`:''}
    </div>
    <div class="reset-result" id="reset-${esc(user.id)}"></div>
    ${memberEditForm(user)}
@@ -1515,8 +1519,47 @@ function loadFlyerSource(dialog,kind){
  for(const button of $$('[data-flyer-source]',dialog))button.setAttribute('aria-pressed',String(button.dataset.flyerSource===kind));
  void loadImageLibrary(dialog,1,kind);
 }
-function adminWebsite(s){return `<section class="work-panel"><h2>Website content</h2><form class="platform-form" data-form="settings">${area('Home introduction','intro',s.intro,'maxlength="500"')}${field('Public contact email','contactEmail',s.contactEmail,'email','required')}${formMessage}<button class="button" type="submit">Save website content ↗</button></form></section>`;}
+function adminWebsite(s){return `<section class="work-panel"><h2>Website content</h2><form class="platform-form" data-form="settings">${area('Home introduction','intro',s.intro,'maxlength="500"')}${hasStaff('settings')?field('Public contact email','contactEmail',s.contactEmail,'email','required'):''}${formMessage}<button class="button" type="submit">Save website content ↗</button></form></section>`;}
 const activityPersonName=person=>person.name||(person.actor==='system'?'System':'Former account');
+function staffLevelOptions(selected){
+ return ['admin','manager','editor'].map(level=>`<option value="${level}" ${selected===level?'selected':''}>${staffLabels[level]}</option>`).join('');
+}
+function adminStaff(staff){
+ const adminFilled=staff.some(person=>person.enabled&&person.level==='admin');
+ return `<section class="work-panel">
+  <h2>Staff access</h2>
+  <p>One Super Admin controls staff access. There is one active Admin slot. You can add multiple Managers or Editors.</p>
+  <ul>
+   <li><strong>Admin</strong> manages site operations, payments, and settings.</li>
+   <li><strong>Manager</strong> manages shoots, attendance, members, messages, and shoot media.</li>
+   <li><strong>Editor</strong> edits website content, slides, partners, and website media.</li>
+  </ul>
+  <div data-staff-setup class="reset-result"></div>
+ </section>
+ <section class="work-panel"><h2>Staff accounts</h2>
+  ${staff.map(person=>`<details class="email-template">
+   <summary>${esc(person.name)} <span>${esc(staffLabels[person.level]||'Unassigned')} · ${person.enabled?'Active':'Disabled'}</span></summary>
+   <p>${esc(person.email)}</p>
+   ${person.level==='super-admin'?'<p>Primary owner</p>':`<form class="platform-form" data-form="staff-access" data-id="${esc(person.id)}">
+    <label>Staff level<select name="level">${staffLevelOptions(person.level||'editor')}</select></label>
+    <label class="check-label"><input type="checkbox" name="enabled" ${checked(person.enabled)}> Enable account access</label>
+    ${formMessage}<button class="quiet-button" type="submit">Save access</button>
+   </form>
+   ${person.setupPending&&person.enabled?`<form class="platform-form" data-form="staff-setup" data-id="${esc(person.id)}">
+    ${formMessage}<button type="submit" class="quiet-button">Create a new setup link</button></form>`:''}`}
+  </details>`).join('')}
+ </section>
+ <section class="work-panel"><h2>Add staff account</h2>
+  <form class="platform-form" data-form="staff-invite">
+   ${field('Name','name','','text','required maxlength="100"')}
+   ${field('Email','email','','email','required')}
+   <label>Staff level<select name="level">
+    ${adminFilled?'':'<option value="admin">Admin</option>'}<option value="manager">Manager</option><option value="editor" selected>Editor</option>
+   </select></label>
+   ${formMessage}<button class="button" type="submit">Create staff account</button>
+  </form>
+ </section>`;
+}
 function adminActivity({people,activity,person,page,pages}) {
  if(people){
   const rows=people.map(entry=>`<tr>
@@ -1714,6 +1757,15 @@ async function renderAccountPage(hash){const version=++accountPageVersion;const 
  }
  if(view==='admin'){
   if(currentUser.role!=='admin'){show(page('Admin access <em>only.</em>','WORKSPACE ACCESS',`<section class="section"><p>Your member account cannot manage the website.</p><a class="button" href="#dashboard">Open my workspace ↗</a></section>`));return;}
+  if(!hasStaff(staffPagePermission(sub))){
+   show(page('Workspace access','SOUTHWEST SHOOT ADMIN',workspaceShell('overview','<section class="work-panel"><p>Your staff role does not have access to this page.</p><a class="quiet-button" href="#admin/overview">Open overview</a></section>',true)));
+   return;
+  }
+  if(sub==='staff'){
+   const {staff}=await api('/api/admin/staff');
+   show(page('Staff access','SOUTHWEST SHOOT ADMIN',workspaceShell('staff',adminStaff(staff),true)));
+   return;
+  }
   if(sub==='api'){
    show(page('API','SOUTHWEST SHOOT ADMIN',workspaceShell('api',adminApiPanel(),true)));
    return;
@@ -1789,6 +1841,13 @@ async function renderAccountPage(hash){const version=++accountPageVersion;const 
    show(page('Behind the <em>scenes.</em>','SOUTHWEST SHOOT ADMIN',workspaceShell('payments',adminPayments(data),true)));
    return;
   }
+  if(!sub||sub==='overview'){
+   if(!hasStaff('shoots')){
+    show(page('Behind the <em>scenes.</em>','SOUTHWEST SHOOT ADMIN',workspaceShell('overview',
+     '<section class="work-panel"><h2>Website editor</h2><div class="dashboard-actions"><a class="quiet-button" href="#admin/website">Edit website content</a><a class="quiet-button" href="#admin/media">Open Media Library</a></div></section>',true)));
+    return;
+   }
+  }
   const [d,travel,removed]=await Promise.all([
    api('/api/admin/overview'),sub==='shoots'?api('/api/admin/destination-travel'):null,
    sub==='shoots'?api('/api/admin/removed-drafts'):null
@@ -1837,6 +1896,22 @@ document.addEventListener('submit',e=>{const form=e.target;if(!form.matches('[da
   if(location.hash.slice(1)==='admin/payments')await renderAccountPage('admin/payments');
   const messages={cancelled:'Payment cancelled.',refunded:'Payment refunded.',refund_pending:'Stripe is processing the refund.',refund_failed:'The refund failed. Open Stripe for details.'};
   notify(messages[result.status],{refund_pending:'warning',refund_failed:'danger'}[result.status]??'success');
+  return;
+ }
+ if(kind==='staff-invite'||kind==='staff-access'||kind==='staff-setup'){
+  const id=encodeURIComponent(form.dataset.id||'');
+  const result=kind==='staff-invite'?await api('/api/admin/staff','POST',data)
+   :kind==='staff-setup'?await api('/api/admin/staff/'+id+'/setup','POST',{})
+   :await api('/api/admin/staff/'+id,'PATCH',{level:data.level,enabled:form.elements.enabled.checked});
+  if(!form.isConnected)return;
+  await renderAccountPage(location.hash.slice(1));
+  const holder=$('[data-staff-setup]');
+  if(result.setupPath&&holder){
+   holder.innerHTML=`<p>Share this one-time setup link privately with the staff member. It expires in 60 minutes.</p>
+    <label>Setup link<input readonly value="${esc(location.origin+result.setupPath)}"></label>`;
+   holder.scrollIntoView({block:'nearest'});
+  }
+  notify(result.setupPath?'Setup link created.':'Staff access updated.');
   return;
  }
  if(kind==='maintenance'){

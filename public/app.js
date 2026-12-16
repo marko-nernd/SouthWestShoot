@@ -314,7 +314,7 @@ const breadcrumbPages={
  'forgot-password':'Forgot password', reset:'Reset password', 'mobile-payment':'Return to the app', invoice:'Shoot request', checkout:'Checkout'
 };
 const workspaceBreadcrumbs={
- admin:{members:'Members & approvals',shoots:'Manage shoots',requests:'Attendance requests',payments:'Payments',
+ admin:{staff:'Staff access',members:'Members & approvals',shoots:'Manage shoots',requests:'Attendance requests',payments:'Payments',
   notifications:'Notifications',website:'Website content',media:'Media',settings:'Settings',api:'API',activity:'Activity log',security:'My password'},
  dashboard:{profile:'My profile',preview:'Public profile preview',portfolio:'Portfolio',requests:'My shoot requests',payments:'Payments',
   notifications:'Notifications',security:'Account security'}
@@ -504,6 +504,7 @@ function shootPage(shoot,{preview=false}={}) {
  const back=preview?'<a class="shoot-back" href="/#admin/shoots">← Manage shoots</a>':'<a class="shoot-back" href="/#shoots">← All shoots</a>';
  if(!shoot)return `<section class="section shoot-page">${back}<h1>Shoot unavailable</h1><p>This shoot may have been moved or removed.</p></section>`;
  const open=isOpen(shoot),role=currentUser?.role,admin=role==='admin';
+ const adminDetails=admin&&currentUser.staffPermissions?.includes('shoots')!==false;
  const canSeeRosters=['model','photographer'].includes(role)&&!currentUser.requiresEmailVerification;
  const full=shoot.availability?.remaining===0;
  const roleFull=(role==='model'&&shoot.availability?.modelFull)||(role==='photographer'&&shoot.availability?.photographerFull);
@@ -528,7 +529,7 @@ function shootPage(shoot,{preview=false}={}) {
     ${shoot.description?`<p class="shoot-description">${brandHtml(shoot.description)}</p>`:''}
     ${beforeBookingSection(shoot)}
     ${destinationTravelSection(shoot)}
-    ${preview?'':admin?`<section class="shoot-admin-details"><h2>Admin event details</h2><div data-shoot-admin-roster aria-live="polite">Loading attendees and payments…</div></section>`
+    ${preview?'':adminDetails?`<section class="shoot-admin-details"><h2>Admin event details</h2><div data-shoot-admin-roster aria-live="polite">Loading attendees and payments…</div></section>`
      :`${open&&!shoot.alreadyAttending?shootAvailability(shoot):''}
       ${canSeeRosters?`<section class="shoot-member-roster"><h2 class="visually-hidden">Confirmed attendees</h2><div data-shoot-member-roster aria-live="polite">Loading confirmed attendees…</div></section>`:confirmedModelCircles(shoot)}`}
    </div>

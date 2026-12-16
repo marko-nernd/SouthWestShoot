@@ -1006,6 +1006,61 @@ test('members confirm email changes and deletion with emailed codes',async()=>{
  await assert.rejects(access(path.join(dir,'uploads',file.filename)),{code:'ENOENT'});
  assert.match(latestMail(newAddress,'Your Southwest Shoot account was permanently deleted').text,/cannot be restored/);
 });
+test('native signup and account security use member bearer sessions and emailed challenges',async t=>{
+ const prefix='/api/v1', address='native-account-fixture@example.test',updated='native-updated-fixture@example.test';
+ const directory=await mkdtemp(path.join(os.tmpdir(),'sw-native-account-test-'));
+ const fixture=await createApp({dataDir:directory,origin:'https://southwestshoot.com',mailOptions});
+ t.after(async()=>{
+  await new Promise(resolve=>fixture.server.close(resolve));
+  await rm(directory,{recursive:true,force:true});
+ });
+ await new Promise(resolve=>fixture.server.listen(0,'127.0.0.1',resolve));
+ const native=async(route,method='GET',body,token)=>{
+  const response=await fetch('http://127.0.0.1:'+fixture.server.address().port+prefix+route,{
+   method,headers:{...(token?{Authorization:'Bearer '+token}:{}),
+    ...(body===undefined?{}:{'Content-Type':'application/json','X-SW-Request':'1'})},
+   body:body===undefined?undefined:JSON.stringify(body)
+  });
+  return {status:response.status,cookie:response.headers.get('set-cookie')??undefined,data:await response.json()};
+ };
+ const signup=await native('/auth/sign-up','POST',{firstName:'Native',lastName:'Fixture',email:address,role:'model',password});
+ assert.equal(signup.status,201);
+ assert.equal(signup.cookie,undefined);
+ assert.equal(signup.data.user.requiresEmailVerification,true);
+ const token=signup.data.accessToken;
+ assert.match(token,/^swm_[a-f0-9]{36}$/);
+ assert.equal((await native('/me/profile','PATCH',{bio:'Native edit'},token)).status,403);
+ assert.equal((await native('/me/email-verification','POST',{},token)).status,200);
+ const mail=outgoing.findLast(message=>message.to.address===address&&message.text.includes('#verify-email/'));
+ const link=mail.text.match(/#verify-email\/([a-f0-9]{36})/)[1];
+ assert.equal((await native('/auth/verify-email','POST',{token:link})).status,200);
+ assert.equal((await native('/me','GET',undefined,token)).data.user.requiresEmailVerification,false);
+ assert.equal((await native('/me/profile','PATCH',{bio:'Native edit'},token)).status,200);
+ assert.ok((await native('/locations?q=Phoenix')).data.locations.includes('Phoenix, AZ'));
+
+ assert.equal((await native('/me/account/email/code','POST',{email:updated,password},token)).status,200);
+ const codeFor=target=>outgoing.findLast(message=>message.to.address===target&&message.text.includes('code is '))
+  .text.match(/code is (\d{8})/)[1];
+ const code=codeFor(updated);
+ const other=(await native('/auth/sign-in','POST',{email:address,password})).data.accessToken;
+ assert.equal((await native('/me/account/email/confirm','POST',{code},other)).status,400);
+ assert.equal((await native('/me/account/email/confirm','POST',{code},token)).data.user.email,updated);
+ assert.equal((await native('/me','GET',undefined,other)).status,401);
+
+ const nextPassword='ChangedNative2026';
+ await fixture.store.run('UPDATE users SET must_change=1 WHERE id=?',signup.data.user.id);
+ assert.equal((await native('/me/profile','PATCH',{bio:'Blocked until changed'},token)).status,403);
+ const changed=await native('/me/password','POST',{current:password,password:nextPassword},token);
+ assert.equal(changed.status,200);
+ assert.equal(changed.cookie,undefined);
+ assert.equal((await native('/me','GET',undefined,token)).status,401);
+ const newToken=(await native('/auth/sign-in','POST',{email:updated,password:nextPassword})).data.accessToken;
+ assert.equal((await native('/me/account/delete/code','POST',{},newToken)).status,200);
+ const deleted=await native('/me/account/delete/confirm','POST',{code:codeFor(updated)},newToken);
+ assert.equal(deleted.data.confirmationSent,true);
+ assert.equal(deleted.cookie,undefined);
+ assert.equal((await native('/me','GET',undefined,newToken)).status,401);
+});
 test('named profile URLs support both roles, duplicate names, and older links',async()=>{
  const first=id(),duplicate=id(),photographer=id(),now=new Date().toISOString(),hash=await hashPassword(password);
  for(const [uid,role] of [[first,'model'],[duplicate,'model'],[photographer,'photographer']]){

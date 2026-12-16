@@ -468,11 +468,25 @@ test('a secret key alone can verify checkout without trusting the browser return
 });
 
 
-test('mobile sessions book and pay through hosted Stripe Checkout using the shared reservation',async t=>{
+test('mobile sessions switch securely between hosted, embedded and native checkout on one reservation',async t=>{
  const dir=await mkdtemp(join(tmpdir(),'sw-mobile-payment-'));
  const origin='http://localhost:3000',password='Mobile fixture password';
- const calls=[],sessions=new Map();
- const stripe={checkout:{sessions:{
+ const calls=[],sessions=new Map(),intents=new Map();
+ const stripe={paymentIntents:{
+  async create(input){
+   const id='pi_native_'+(intents.size+1);
+   const intent={id,...input,status:'requires_payment_method',livemode:false,amount_received:0,client_secret:id+'_secret_fixture'};
+   intents.set(id,intent);
+   return {...intent};
+  },
+  async retrieve(id){return {...intents.get(id)};},
+  async cancel(id){
+   const intent=intents.get(id);
+   assert.equal(intent.status,'requires_payment_method');
+   intent.status='canceled';
+   return {...intent};
+  }
+ },checkout:{sessions:{
   async create(input,{idempotencyKey}){
    const session={
     id:'cs_mobile_'+(sessions.size+1),status:'open',livemode:false,ui_mode:input.ui_mode,
@@ -600,9 +614,24 @@ test('mobile sessions book and pay through hosted Stripe Checkout using the shar
  assert.equal(sessions.get('cs_mobile_2').status,'expired');
  assert.equal(calls[2].input.ui_mode,'hosted');
  assert.equal(new Set(calls.map(call=>call.idempotencyKey)).size,3);
- const currentlyPending=await read(token);
- assert.equal((await currentlyPending.json()).request.status,'pending');
- Object.assign(sessions.get('cs_mobile_3'),{status:'complete',payment_status:'paid',payment_intent:'pi_mobile_fixture'});
+ const native=(bearer)=>call('/api/v1/checkout',{token:bearer,method:'POST',data:{requestId,native:true}});
+ assert.equal((await native(alternate)).status,404);
+ const nativeCheckout=await native(token);
+ assert.equal(nativeCheckout.status,200);
+ const sheet=await nativeCheckout.json();
+ assert.equal(sheet.url,undefined);
+ assert.equal(sheet.paymentIntentClientSecret,'pi_native_1_secret_fixture');
+ assert.deepEqual([sheet.admissionCents,sheet.serviceFeeCents,sheet.processingFeeCents,sheet.totalCents],[5000,250,125,5375]);
+ assert.equal(sessions.get('cs_mobile_3').status,'expired');
+ assert.equal((await (await native(token)).json()).paymentIntentClientSecret,sheet.paymentIntentClientSecret);
+ assert.equal(intents.size,1);
+ assert.equal((await pay(token)).status,200);
+ assert.equal(intents.get('pi_native_1').status,'canceled');
+ assert.equal((await native(token)).status,200);
+ assert.equal((await (await read(token)).json()).request.status,'pending');
+ Object.assign(intents.get('pi_native_2'),{status:'succeeded',amount_received:5374});
+ assert.equal((await (await read(token)).json()).request.status,'pending');
+ Object.assign(intents.get('pi_native_2'),{amount_received:5375});
  const {request}=await (await read(token)).json();
  assert.equal(request.status,'approved');
  assert.equal(request.payment.status,'paid');

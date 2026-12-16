@@ -586,6 +586,15 @@ test('mobile sessions switch securely between hosted, embedded and native checko
  assert.equal(guestDirectory[0].profile.location,undefined);
  assert.equal((await directory('/owner',unverified)).member.blurred,true);
  assert.equal((await directory('/owner',alternate)).member.profile.location,'Phoenix, AZ');
+ const staffToken=(await (await adminLogin('operator')).json()).accessToken;
+ assert.equal((await directory('',staffToken)).members[0].name,'Mobile Member');
+ assert.equal((await directory('/owner',staffToken)).member.profile.location,'Phoenix, AZ');
+ assert.equal((await call(adminPath+'files/'+photoId,{token:staffToken})).headers.get('content-type'),'image/png');
+ await store.run("INSERT INTO users(id,email,name,role,password,status,created) VALUES(?,?,?,'admin',?,'approved',?)",
+  'directory-editor','directory-editor@example.test','Directory editor',hash,created);
+ await store.run("INSERT INTO staff_access(user_id,level) VALUES(?,'editor')",'directory-editor');
+ const editorToken=(await (await adminLogin('directory-editor')).json()).accessToken;
+ assert.equal((await directory('/owner',editorToken)).member.blurred,true);
  assert.equal((await call(photoPath)).status,401);
  assert.equal((await call(photoPath,{token:alternate})).headers.get('content-type'),'image/png');
  assert.equal((await call('/api/v1/members/alternate',{token})).status,404);

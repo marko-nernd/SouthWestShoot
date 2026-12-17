@@ -324,11 +324,14 @@ test('media details expose references and require a separate delete confirmation
  const file={id:'image-id',purpose:'event',mime:'image/png',size:10240,created:'2026-01-03T12:00:00Z',owner:'Organizer'};
  const unused=adminMediaDetails(file,[]);
  assert.match(unused,/No current references found/);
- assert.match(unused,/data-form="admin-media-delete" data-id="image-id" hidden/);
+ assert.match(unused,/data-form="admin-media-delete" data-id="image-id" data-usage-token="" hidden/);
  assert.match(unused,/Delete permanently/);
- const used=adminMediaDetails(file,[{type:'Shoot flyer',label:'Media fixture',href:'#admin/shoots'}]);
- assert.match(used,/data-media-delete-start disabled/);
- assert.match(used,/#admin\/shoots" data-media-usage-link>Media fixture/);
+ const used=adminMediaDetails(file,[{type:'Shoot flyer',label:'Media fixture · removed draft',href:'#admin/shoots'}],'reviewed-token');
+ assert.match(used,/data-media-delete-start>Delete/);
+ assert.match(used,/This file is still in use/);
+ assert.match(used,/data-usage-token="reviewed-token"/);
+ assert.match(used,/#admin\/shoots" data-media-usage-link>Media fixture · removed draft/);
+ assert.doesNotMatch(adminMediaDetails({...file,bundled:true},[]),/data-media-delete-start/);
 });
 
 test('only destination shoots can choose a reusable travel set',()=>{

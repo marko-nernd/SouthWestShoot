@@ -1107,7 +1107,7 @@ test('bundled images have a Media Assets folder and preserve their old URLs',asy
  assert.equal((await call('/api/admin/media/assets/logo.png','DELETE',{confirm:true},admin)).status,404);
 });
 
-test('media details find every current use and only delete unused confirmed uploads',async()=>{
+test('media details require current usage confirmation and detach a removed draft flyer on deletion',async()=>{
  const image='data:image/png;base64,'+(await sharp({create:{width:10,height:12,channels:3,background:'#aa5d24'}}).png().toBuffer()).toString('base64');
  const created=await call('/api/uploads','POST',{purpose:'event',data:image},admin);
  assert.equal(created.status,201);
@@ -1130,14 +1130,21 @@ test('media details find every current use and only delete unused confirmed uplo
  const event=await call(eventsRoute,'POST',payload,admin);
  assert.equal(event.status,201);
  assert.equal((await call(settingsRoute,'PATCH',{communityImage:url},admin)).status,200);
- const usage=(await call(route,'GET',undefined,admin)).data.uses;
- assert.deepEqual(usage.map(use=>[use.type,use.href]),[['Website','#admin/website'],['Shoot flyer','#admin/shoots']]);
+ const listed=(await call(route,'GET',undefined,admin)).data;
+ assert.deepEqual(listed.uses.map(use=>[use.type,use.href]),[['Website','#admin/website'],['Shoot flyer','#admin/shoots']]);
  assert.equal((await call(route,'DELETE',{confirm:true},admin)).status,409);
  const diskPath=path.join(dir,'uploads',filename);
  await access(diskPath);
- assert.equal((await call(settingsRoute,'PATCH',{communityImage:'/assets/studio.jpg'},admin)).status,200);
- assert.equal((await call(eventsRoute+'/'+event.data.event.id,'PATCH',{...payload,image:'/assets/hero.jpg'},admin)).status,200);
- assert.equal((await call(route,'DELETE',{confirm:true},admin)).status,200);
+ const disposition=eventsRoute+'/'+event.data.event.id+'/draft-disposition';
+ assert.equal((await call(disposition,'POST',{removed:true},admin)).status,200);
+ assert.equal((await call(route,'DELETE',{confirm:true,usageToken:listed.usageToken},admin)).status,409);
+ const removed=(await call(route,'GET',undefined,admin)).data;
+ assert.match(removed.uses.find(use=>use.type==='Shoot flyer').label,/removed draft/);
+ assert.equal((await call(route,'DELETE',{confirm:true,usageToken:removed.usageToken},admin)).status,200);
+ assert.equal((await call('/api/public')).data.settings.communityImage,'/assets/studio.jpg');
+ assert.equal((await call(disposition,'POST',{removed:false},admin)).status,200);
+ const restored=await call(eventsRoute+'/'+event.data.event.id+'/preview','GET',undefined,admin);
+ assert.equal(restored.data.event.image,'/assets/hero.jpg');
  assert.equal((await call(route,'GET',undefined,admin)).status,404);
  assert.equal((await fetch(base+url,{headers:{Cookie:admin}})).status,404);
  await assert.rejects(access(diskPath),{code:'ENOENT'});

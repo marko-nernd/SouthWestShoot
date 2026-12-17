@@ -663,7 +663,7 @@ function adminMedia({media,owners=[],ownerId,page,pages,total,bundled=false}) {
   </dialog>
  </section>`;
 }
-function adminMediaDetails(file,uses){
+function adminMediaDetails(file,uses,usageToken=''){
  const url=esc(file.path||'/media/'+encodeURIComponent(file.id));
  const purpose=file.name||mediaPurposeLabels[file.purpose]||'Upload';
  return `<div class="admin-media-preview">${file.mime==='video/mp4'?
@@ -678,15 +678,15 @@ function adminMediaDetails(file,uses){
   <section class="admin-media-usage">
    <h3>Where it’s used</h3>
    ${uses.length?`<ul>${uses.map(use=>`<li><span>${esc(use.type)}</span> <a href="${esc(use.href)}" data-media-usage-link>${esc(brandText(use.label))}</a></li>`).join('')}</ul>
-    ${file.bundled?'':'<p class="help-copy">Replace or remove these references before deleting the file.</p>'}`:'<p>No current references found.</p>'}
+    ${file.bundled?'':'<p class="notice">This file is still in use. Deleting it removes it from the locations listed above. Places that require an image will use a default.</p>'}`:'<p>No current references found.</p>'}
   </section>
   <div class="form-actions">
    <a class="quiet-button" href="${url}" target="_blank" rel="noopener noreferrer">Open file ↗</a>
-   ${file.bundled||!hasStaff('admin-operations')?'':`<button type="button" class="quiet-button danger" data-media-delete-start ${uses.length?'disabled':''}>Delete</button>`}
+   ${file.bundled||!hasStaff('admin-operations')?'':`<button type="button" class="quiet-button danger" data-media-delete-start>Delete</button>`}
   </div>
-  ${file.bundled?'<p class="help-copy">This image is part of the website code.</p>':!hasStaff('admin-operations')?'':`<form class="platform-form media-delete-form" data-form="admin-media-delete" data-id="${esc(file.id)}" hidden>
+  ${file.bundled?'<p class="help-copy">This image is part of the website code.</p>':!hasStaff('admin-operations')?'':`<form class="platform-form media-delete-form" data-form="admin-media-delete" data-id="${esc(file.id)}" data-usage-token="${esc(usageToken)}" hidden>
    <h3>Delete this file?</h3>
-   <p>This permanently removes the file from the Media Library and storage.</p>
+   <p>This permanently removes the file from the Media Library and storage.${uses.length?' It also removes the references listed under Where it’s used.':''}</p>
    ${formMessage}
    <div class="form-actions">
     <button type="button" class="quiet-button" data-media-delete-cancel>Cancel</button>
@@ -701,8 +701,8 @@ async function openAdminMedia(uploadId,bundled=false){
  content.innerHTML='<p role="status">Loading media details…</p>';
  dialog.showModal();
  try{
-  const {file,uses}=await api('/api/admin/media/'+(bundled?'assets/':'')+encodeURIComponent(uploadId));
-  if(request===adminMediaRequest&&dialog.open&&dialog.isConnected)content.innerHTML=adminMediaDetails(file,uses);
+  const {file,uses,usageToken}=await api('/api/admin/media/'+(bundled?'assets/':'')+encodeURIComponent(uploadId));
+  if(request===adminMediaRequest&&dialog.open&&dialog.isConnected)content.innerHTML=adminMediaDetails(file,uses,usageToken);
  }catch(error){
   if(request===adminMediaRequest&&dialog.open&&dialog.isConnected)content.textContent=error.message;
  }
@@ -1965,7 +1965,7 @@ document.addEventListener('submit',e=>{const form=e.target;if(!form.matches('[da
  }
  if(kind==='admin-media-delete'){
   const hash=location.hash.slice(1);
-  await api('/api/admin/media/'+encodeURIComponent(form.dataset.id),'DELETE',{confirm:true});
+  await api('/api/admin/media/'+encodeURIComponent(form.dataset.id),'DELETE',{confirm:true,usageToken:form.dataset.usageToken});
   form.closest('dialog')?.close();
   if(location.hash.slice(1)===hash)await renderAccountPage(hash);
   notify('Media file deleted.');

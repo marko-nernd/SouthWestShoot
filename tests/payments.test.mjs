@@ -171,6 +171,61 @@ test('approved paid shoot checkout, signed reconciliation and out-of-order refun
   assert.equal(audit.length,1);
  });
 
+ await t.test('destination villa inventory and Stripe line items are role-specific',async()=>{
+  const sets='/api/admin/destination-travel';
+  const villa={model:{priceCents:10000,spots:1},photographer:{priceCents:15000,spots:1}};
+  const bad=await post(sets,{name:'Invalid villa',travel:{villa:{...villa,model:{priceCents:15,spots:1}}}},admin);
+  assert.equal(bad.status,400);
+  const saved=await post(sets,{name:'Host villa test',travel:{villa}},admin);
+  assert.equal(saved.status,201);
+  const {set}=await saved.json();
+  assert.deepEqual(set.travel.villa,villa);
+  const createdShoot=await post('/api/admin/events',{title:'Villa destination',category:'Destination',
+   destinationTravelSetId:set.id,status:'published',location:'Punta Cana',startsAt:'2099-01-01',
+   image:'/assets/hero.jpg',modelSpots:3,photographerSpots:3,modelPriceCents:5000,photographerPriceCents:7500},admin);
+  assert.equal(createdShoot.status,201);
+  const {event}=await createdShoot.json();
+  const getEvent=async Cookie=>(await (await fetch(base+'/api/public',{headers:{Cookie}})).json()).events.find(e=>e.id===event.id);
+  assert.deepEqual((await getEvent(member)).villaOffer,{priceCents:10000,remaining:1});
+  assert.deepEqual((await getEvent(photographer)).villaOffer,{priceCents:15000,remaining:1});
+  assert.equal((await getEvent(member)).destinationTravel.villa,undefined);
+  const book=(Cookie,includeVilla)=>post('/api/requests',{eventId:event.id,includeVilla},Cookie);
+  session.id='cs_test_villa_model';
+  const booked=await book(member,true);
+  assert.equal(booked.status,201);
+  const reservation=await booked.json();
+  assert.equal(reservation.totalCents,15625);
+  assert.deepEqual(created.line_items.map(item=>[item.price_data.product_data.name,item.price_data.unit_amount]),
+   [['Villa destination',5000],['Host villa lodging',10000],['Service fee',250],['Processing fee',375]]);
+  const expiry={id:session.id,metadata:created.metadata};
+  const secondModel=await login('second-model');
+  assert.equal((await book(secondModel,true)).status,409);
+  assert.equal((await getEvent(secondModel)).villaOffer.remaining,0);
+  assert.equal((await getEvent(photographer)).villaOffer.remaining,1);
+
+  session.id='cs_test_villa_photo';
+  const photo=await (await book(photographer,true)).json();
+  assert.equal(photo.totalCents,23313);
+  assert.equal(photo.villaCents,15000);
+  assert.equal((await webhook('checkout.session.expired',expiry)).status,200);
+  assert.equal((await getEvent(secondModel)).villaOffer.remaining,1);
+  session.id='cs_test_villa_model_second';
+  const confirmed=await (await book(secondModel,true)).json();
+  assert.equal((await webhook('checkout.session.completed',{id:session.id,metadata:created.metadata,
+   payment_status:'paid',currency:'usd',amount_total:confirmed.totalCents,payment_intent:'pi_test_villa'})).status,200);
+  const status=await (await fetch(base+'/api/my-requests/'+confirmed.requestId,{headers:{Cookie:secondModel}})).json();
+  assert.equal(status.request.status,'approved');
+  assert.equal(status.request.villaCents,10000);
+  assert.equal(status.request.payment.amount_cents,15625);
+  assert.ok(status.request.invoiceQr);
+  session.id='cs_test_admission_only_after_villa';
+  const rebooked=await (await book(member,false)).json();
+  assert.equal(rebooked.requestId,reservation.requestId);
+  assert.equal(rebooked.totalCents,5375);
+  assert.equal(rebooked.villaCents,undefined);
+  assert.deepEqual(created.line_items.map(item=>item.price_data.unit_amount),[5000,250,125]);
+ });
+
  await t.test('admin model test uses a private shoot with normal model booking and fee calculation',async()=>{
   const path='/api/admin/payments/model-test';
   assert.equal((await post(path,{},member)).status,403);

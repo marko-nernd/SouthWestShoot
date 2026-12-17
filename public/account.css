@@ -566,3 +566,9 @@
  .shoot-day-actions { grid-column: 1 / -1; }
 }
 #delete-draft-dialog .event-flyer-preview { width: min(100%, 150px); margin-bottom: 12px; }
+
+.villa-options { min-width: 0; border: 0; padding: 0; margin: 0; }
+.villa-options .form-grid + .form-grid { margin-top: 12px; }
+.shoot-villa-option { display: flex; align-items: flex-start; gap: 10px; margin-block: 12px; cursor: pointer; }
+.shoot-villa-option input { width: 18px; height: 18px; margin-top: .2em; accent-color: var(--orange); }
+.shoot-villa-option small { display: block; color: #a2aaa0; }

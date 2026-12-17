@@ -240,7 +240,11 @@ function transactionDetails(request) {
  if(payment.service_fee_cents||payment.processing_fee_cents!=null){
   const discount=payment.discount_cents??0;
   const subtotal=payment.amount_cents-payment.service_fee_cents-(payment.processing_fee_cents??0)+discount;
-  const breakdown=[['Admission subtotal',formatPrice(subtotal)+' USD']];
+  const villa=request.villaCents;
+  const breakdown=villa==null?[['Admission subtotal',formatPrice(subtotal)+' USD']]:[
+   ['Shoot admission',formatPrice(subtotal-villa)+' USD'],['Host villa lodging',formatPrice(villa)+' USD'],
+   ['Subtotal',formatPrice(subtotal)+' USD']
+  ];
   if(discount)breakdown.push(['Discount'+(payment.discount_code?' · '+esc(payment.discount_code):''),'−'+formatPrice(discount)+' USD']);
   if(payment.service_fee_cents)breakdown.push(['Service fee',formatPrice(payment.service_fee_cents)+' USD']);
   if(payment.processing_fee_cents)breakdown.push(['Processing fee',formatPrice(payment.processing_fee_cents)+' USD']);
@@ -362,11 +366,14 @@ function checkoutPage(request) {
  const total=payment?.amount_cents??request.admissionCents;
  const fee=payment?.service_fee_cents??0;
  const processing=payment?.processing_fee_cents;
- const discount=payment?.discount_cents??0;
+ const discount=payment?.discount_cents??0,villa=request.villaCents;
+ const subtotal=total-fee-(processing??0)+discount;
  return page('Complete your <em>booking.</em>','CHECKOUT',`<section class="booking-checkout">
   <div class="work-panel booking-summary"><p class="eyebrow">YOUR RESERVATION</p><h2>${esc(brandText(event.title))}</h2>
    <div>${eventScheduleMarkup(event)}</div>${event.location?`<p>${esc(event.location)}</p>`:''}
-   <dl><div class="booking-admission"><dt>${esc(roleLabel(currentUser.role))} admission</dt><dd data-checkout-admission>${formatPrice(total-fee-(processing??0)+discount)}</dd></div>
+   <dl><div class="booking-admission"><dt>${esc(roleLabel(currentUser.role))} admission</dt><dd data-checkout-admission>${formatPrice(subtotal-(villa??0))}</dd></div>
+   ${villa!=null?`<div><dt>Host villa lodging</dt><dd>${formatPrice(villa)}</dd></div>
+    <div><dt>Subtotal</dt><dd data-checkout-subtotal>${formatPrice(subtotal)}</dd></div>`:''}
    <div data-checkout-discount ${discount?'':'hidden'}><dt>Discount</dt><dd>−${formatPrice(discount)}</dd></div>
    <div data-checkout-fee ${fee?'':'hidden'}><dt>Service fee</dt><dd>${formatPrice(fee)}</dd></div>
    <div data-checkout-processing ${processing!=null?'':'hidden'}><dt>Processing fee</dt><dd>${formatPrice(processing??0)}</dd></div>
@@ -416,7 +423,10 @@ async function mountBookingCheckout(requestId,hash) {
   if(!target.isConnected)return;
   if(Number.isInteger(payment.totalCents)){
    total.textContent=formatPrice(payment.totalCents)+' USD';
-   $('[data-checkout-admission]').textContent=formatPrice(payment.totalCents-payment.serviceFeeCents-payment.processingFeeCents+(payment.discountCents??0));
+   const subtotal=payment.totalCents-payment.serviceFeeCents-payment.processingFeeCents+(payment.discountCents??0);
+   $('[data-checkout-admission]').textContent=formatPrice(subtotal-(payment.villaCents??0));
+   const subtotalText=$('[data-checkout-subtotal]');
+   if(subtotalText)subtotalText.textContent=formatPrice(subtotal);
    const fee=$('[data-checkout-fee]'),processing=$('[data-checkout-processing]');
    $('dd',fee).textContent=formatPrice(payment.serviceFeeCents);
    $('dd',processing).textContent=formatPrice(payment.processingFeeCents);
@@ -516,6 +526,7 @@ function requestStatusDetails(request) {
  const refundDue=cancellation?Math.max(0,cancellation.refund_total_cents-(payment?.refunded_cents??0)):0;
  return `
   ${request.note?`<p class="request-note">${esc(request.note)}</p>`:''}
+  ${!paid&&request.villaCents!=null?`<p>Host villa lodging · ${formatPrice(request.villaCents)}</p>`:''}
   ${testMode&&amount>0?'<p class="panel-intro">Stripe test mode. No money is collected.</p>':''}
   ${paid?transactionDetails(request):`<div>${eventScheduleMarkup(event)}</div>${event.location?`<p>${esc(event.location)}</p>`:''}
    <p>Request status ${badge(status)}</p>
@@ -1158,6 +1169,20 @@ function destinationTravelFields(travel) {
    ${notes('Arrival and check-in','arrival','Where to check in and what time to arrive')}
   </fieldset>`;
 }
+function hostVillaFields(villa){
+ const roleFields=(role,label)=>`<div class="form-grid">
+  ${field(label+' villa price (USD)',role+'VillaPrice',villa?.[role]?.priceCents/100||'0','number','min="0" step="0.01" max="999999.99" required')}
+  ${field(label+' villa spots',role+'VillaSpots',villa?.[role]?.spots??0,'number','min="0" step="1" max="10000" required')}
+ </div>`;
+ return `<fieldset class="destination-travel-group">
+  <legend>Host villa</legend>
+  <label class="check-label"><input type="checkbox" name="villaEnabled" data-villa-toggle ${villa?'checked':''}> Host offers villa lodging</label>
+  <fieldset class="villa-options" data-villa-options ${villa?'':'disabled hidden'}>
+   <p class="help-copy">Guests can add one villa spot during booking. Limits apply separately to each shoot using this travel set.</p>
+   ${roleFields('model','Model')}${roleFields('photographer','Photographer')}
+  </fieldset>
+ </fieldset>`;
+}
 function destinationTravelDraft(set) {
  return {name:set.name.slice(0,113)+' (copy)',travel:set.travel};
 }
@@ -1173,7 +1198,7 @@ function adminDestinationTravel({sets,editor,fromShoot}) {
   <form class="platform-form" data-form="destination-travel-set" data-id="${esc(editing||'')}">
    ${field('Travel set name','setName',editor.name,'text','required maxlength="120" placeholder="e.g. Sedona weekend"')}
    <p class="help-copy">The set name appears in Admin. The details below appear on every published shoot using the set. ${fromShoot?'After saving, select this set in the shoot editor.':''}</p>
-   ${destinationTravelFields(editor.travel??{})}${formMessage}
+   ${destinationTravelFields(editor.travel??{})}${hostVillaFields(editor.travel?.villa)}${formMessage}
    <div class="form-actions"><button type="submit" class="button">Save travel set</button><a class="quiet-button" href="#admin/destination-travel">Cancel</a></div>
   </form></section>`:''}
  ${list?ledgerTable('Saved travel sets',['Set name','Airport','Hotel','Actions'],list):'<p>No destination travel sets yet.</p>'}`;
@@ -2024,8 +2049,8 @@ function profilePayload() {
  const {avatar,portfolio=[]}=currentUser.profile??{};
  return {avatar,portfolio};
 }
-async function bookShoot(eventId) {
- const result=await api('/api/requests','POST',{eventId,prepareOnly:true});
+async function bookShoot(eventId,includeVilla) {
+ const result=await api('/api/requests','POST',{eventId,prepareOnly:true,includeVilla});
  const hash=(result.status==='approved'?'invoice/':'checkout/')+encodeURIComponent(result.requestId);
  if(route==='shoot'){location.assign('/#'+hash);return;}
  if(location.hash.slice(1)===hash)await renderAccountPage(hash);else location.hash=hash;
@@ -2314,7 +2339,11 @@ document.addEventListener('submit',e=>{const form=e.target;if(!form.matches('[da
  }
  if(kind==='settings'){await api('/api/admin/settings','PATCH',data);await loadPublic();notify('Website content saved.');$('.form-message',form).textContent='Your changes are saved.';}
  if(kind==='destination-travel-set'){
-  const {setName,...travel}=data;
+  const {setName,villaEnabled,modelVillaPrice,modelVillaSpots,photographerVillaPrice,photographerVillaSpots,...travel}=data;
+  if(villaEnabled)travel.villa={
+   model:{priceCents:Math.round(Number(modelVillaPrice)*100),spots:Number(modelVillaSpots)},
+   photographer:{priceCents:Math.round(Number(photographerVillaPrice)*100),spots:Number(photographerVillaSpots)}
+  };
   const setId=form.dataset.id;
   await api('/api/admin/destination-travel'+(setId?'/'+encodeURIComponent(setId):''),setId?'PATCH':'POST',{name:setName,travel});
   if(form.isConnected)location.hash='admin/destination-travel';
@@ -2602,7 +2631,8 @@ document.addEventListener('click',e=>{
  if(b.matches('[data-apply]')){
   if(!currentUser){location.assign('/#login');notify('Sign in or create an account to request a spot.','warning');return;}
   if(currentUser.status!=='approved'||currentUser.role==='admin'){notify(currentUser.role==='admin'?'Manage attendance from your admin workspace.':'Your account needs admin approval first.','warning');return;}
-  accountAction(b,()=>bookShoot(b.dataset.apply));
+  const villa=$('[data-include-villa]',b.closest('.shoot-page')??main);
+  accountAction(b,()=>bookShoot(b.dataset.apply,villa?.checked));
  }
 });
 document.addEventListener('toggle',e=>{
@@ -2668,6 +2698,16 @@ function validateWebsiteImage(file){
 let profileUploadInProgress=false;
 document.addEventListener('change',event=>{
  const select=event.target;
+ if(select.matches('[data-villa-toggle]')){
+  const options=$('[data-villa-options]',select.closest('form'));
+  options.disabled=options.hidden=!select.checked;
+ }
+ if(select.matches('[data-include-villa]')){
+  const shoot=events.find(event=>event.id===select.dataset.includeVilla);
+  const summary=$('[data-shoot-admission]',select.closest('.shoot-page'));
+  if(shoot&&summary)summary.innerHTML=shootAdmission(shoot,select.checked);
+ }
+
  if(!select.matches('[data-staff-level]'))return;
  const group=$('[data-staff-pages]',select.form);
  group.hidden=group.disabled=select.value==='admin';

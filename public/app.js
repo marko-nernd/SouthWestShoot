@@ -126,16 +126,26 @@ let shootServiceFee=250,shootProcessingRate=0.025;
 function shootRolePrices(event) {
  return `<p class="shoot-role-prices">Photographers <strong>${admissionLabel(admissionPrice(event,'photographer'))}</strong> · Models <strong>${admissionLabel(admissionPrice(event,'model'))}</strong></p>`;
 }
-function shootAdmission(event) {
+function shootAdmission(event,includeVilla=false) {
  if(priceRole!==currentUser?.role)return '<p>Admission pricing is temporarily unavailable.</p>';
  if (!Number.isInteger(event.admissionCents)) return '<p>Admission pricing is temporarily unavailable.</p>';
- const admission=event.admissionCents, processing=Math.round(admission*shootProcessingRate);
+ const admission=event.admissionCents,villa=includeVilla?event.villaOffer?.priceCents:null;
+ const subtotal=admission+(villa??0),processing=Math.round(subtotal*shootProcessingRate);
  return `<dl class="shoot-price">
   <div class="shoot-price-admission"><dt>${roleLabel(currentUser.role)} admission</dt><dd>${admissionLabel(admission)}</dd></div>
-  ${admission?`<div><dt>Service fee</dt><dd>${formatPrice(shootServiceFee)}</dd></div>
+  ${villa!=null?`<div><dt>Host villa lodging</dt><dd>${formatPrice(villa)}</dd></div><div><dt>Subtotal</dt><dd>${formatPrice(subtotal)}</dd></div>`:''}
+  ${subtotal?`<div><dt>Service fee</dt><dd>${formatPrice(shootServiceFee)}</dd></div>
   <div><dt>Processing fee (${new Intl.NumberFormat('en-US',{style:'percent',maximumFractionDigits:2}).format(shootProcessingRate)})</dt><dd>${formatPrice(processing)}</dd></div>
-  <div class="shoot-price-total"><dt>Total</dt><dd>${formatPrice(admission+shootServiceFee+processing)}</dd></div>`:''}
+  <div class="shoot-price-total"><dt>Total</dt><dd>${formatPrice(subtotal+shootServiceFee+processing)}</dd></div>`:''}
  </dl>`;
+}
+function shootVillaOption(event){
+ const offer=event.villaOffer;
+ if(!offer)return '';
+ if(!offer.remaining)return '<p class="help-copy">Host villa lodging is sold out for your role.</p>';
+ return `<label class="shoot-villa-option"><input type="checkbox" data-include-villa="${escapeHTML(event.id)}">
+  <span>Add host villa lodging <strong>${formatPrice(offer.priceCents)}</strong>
+   <small>${offer.remaining} ${offer.remaining===1?'spot':'spots'} available</small></span></label>`;
 }
 const eventDateMarkup = event => event.startsAt
  ? `<time datetime="${escapeHTML(event.startsAt)}">${escapeHTML(eventDate(event))}</time>`
@@ -527,7 +537,9 @@ function shootPage(shoot,{preview=false}={}) {
   ? `<p>Past event. Dates and prices on this flyer are historical.</p><button class="button outline" data-inquire>Ask about future shoots ${arrow}</button>`
   : siteMaintenance?'<p class="notice">Bookings are paused during maintenance.</p>':!currentUser
    ? `${shootRolePrices(shoot)}<a class="button" href="/#signup">Register to Get a Spot ${arrow}</a>`
-   : `<button class="button" data-apply="${escapeHTML(shoot.id)}" ${full||roleFull?'disabled':''}>${full?'Shoot is full':roleFull?`${roleLabel(role)} spots are full`:`Request a Spot ${arrow}`}</button>${shootAdmission(shoot)}`;
+   : `${!full&&!roleFull?shootVillaOption(shoot):''}
+    <button class="button" data-apply="${escapeHTML(shoot.id)}" ${full||roleFull?'disabled':''}>${full?'Shoot is full':roleFull?`${roleLabel(role)} spots are full`:`Request a Spot ${arrow}`}</button>
+    <div data-shoot-admission>${shootAdmission(shoot)}</div>`;
  return `<section class="section shoot-page">
   ${back}
   ${preview?'<p class="notice">Private draft preview. This shoot has not been published.</p>':''}

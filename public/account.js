@@ -489,6 +489,22 @@ async function mountBookingCheckout(requestId,hash) {
   target.replaceChildren(link);
  }
 }
+function shootRatingPanel(request) {
+ if(request.ratingSubmitted===true)return '<p class="notice" role="status">Rating submitted.</p>';
+ if(request.ratingSubmitted!==false)return '';
+ const choices=Array.from({length:10},(_,index)=>{
+  const stars=(index+1)/2;
+  return `<label class="shoot-rating-step"><input type="radio" name="stars" value="${stars}"
+   aria-label="${stars} ${stars===1?'star':'stars'}" required><span aria-hidden="true">★</span></label>`;
+ }).join('');
+ return `<form class="platform-form shoot-rating-form" data-form="shoot-rating" data-id="${esc(request.id)}">
+  <fieldset><legend>Rate this shoot</legend>
+   <p class="panel-intro">Only Admin and Super Admin can see your rating.</p>
+   <div class="shoot-rating-stars">${choices}</div>
+  </fieldset>
+  ${formMessage}<button type="submit" class="quiet-button">Submit rating</button>
+ </form>`;
+}
 function requestStatusDetails(request) {
  const {event,status,payment,admissionCents,cancellation,cancellationQuote}=request;
  const amount=payment?.amount_cents??admissionCents;
@@ -505,7 +521,8 @@ function requestStatusDetails(request) {
    ${requestPayment(request)}`}
   ${cancellation?`<p class="notice"><strong>Attendance cancelled.</strong> ${refundDue?`Refund requested for ${formatPrice(refundDue)}.`:'No refund balance remains.'}</p>`:''}
   ${cancellationQuote?`<button type="button" class="quiet-button danger" data-cancel-attendance="${esc(request.id)}" data-refund-cents="${cancellationQuote.remaining}">Cancel attendance</button>`:''}
-  ${payment?.status==='pending'?`<button class="quiet-button" type="button" data-refresh-request="${esc(request.id)}">Refresh payment status</button>`:''}`;
+  ${payment?.status==='pending'?`<button class="quiet-button" type="button" data-refresh-request="${esc(request.id)}">Refresh payment status</button>`:''}
+  ${shootRatingPanel(request)}`;
 }
 function requestStatusPage(request) {
  const paid=request.payment?.status==='paid';
@@ -559,15 +576,11 @@ async function verificationPanel() {
 const securityCodeField=()=>field('Verification code','code','','text','inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{8}" minlength="8" maxlength="8" required');
 function changeEmailPanel() {
  return `<section class="work-panel"><h2>Change your email</h2>
-  <p class="panel-intro">Current email <strong>${esc(currentUser.email)}</strong>. Your sign-in email changes after you verify the new address.</p>
-  <form data-form="email-change-code" class="platform-form security-form">
+  <p class="panel-intro">We’ll send a confirmation link to your current email, <strong>${esc(currentUser.email)}</strong>. The link expires in one hour. After confirming, sign in with your new email and your existing password.</p>
+  <form data-form="email-change-request" class="platform-form security-form">
    ${field('New email address','email','','email','autocomplete="email" maxlength="254" required')}
    ${field('Current password','password','','password','autocomplete="current-password" required')}
-   ${formMessage}<button class="quiet-button" type="submit">Send verification code</button>
-  </form>
-  <form data-form="email-change-confirm" class="platform-form security-form security-code-step" hidden>
-   <p data-code-recipient></p>${securityCodeField()}${formMessage}
-   <button class="button" type="submit">Confirm email change</button>
+   ${formMessage}<button class="quiet-button" type="submit">Send confirmation link</button>
   </form>
  </section>`;
 }
@@ -611,7 +624,7 @@ function requestRows(requests) {
   return `<tr><td>${ledgerDate(event.startsAt)}</td><td>${esc(brandText(event.title))}</td><td>${badge(request.status)}</td><td>${esc(paymentStatus)}</td>
     <td><div class="ledger-actions">
      ${payment?.status==='paid'?'':requestPayment(request)}
-     <button type="button" data-view-request-status="${esc(request.id)}">View status ↗</button>
+     <button type="button" data-view-request-status="${esc(request.id)}">${request.ratingSubmitted===false?'Rate shoot':'View status'} ↗</button>
      ${canWithdraw?`<button type="button" data-withdraw="${esc(request.id)}">Withdraw</button>`:''}
     </div></td></tr>`;
  }).join('');
@@ -839,7 +852,7 @@ function workspaceShell(active,body,admin=false,current=active){
    ['payments','Payments'],['notifications','Notifications'],['website','Website content'],['media','Media'],
    ['settings','Settings'],['emails','Email templates'],['security','My password']]
   : [['overview','Dashboard'],['profile','My profile'],['portfolio','Portfolio'],['requests','My shoot requests'],
-   ['payments','Payments'],['notifications','Notifications'],['security','Account security']];
+   ['payments','Payments'],['notifications','Notifications'],['security','Account settings']];
  const link=([id,label])=>{
   const href=admin?'admin/'+id:id==='overview'?'dashboard':'dashboard/'+id;
   const selected=current===id?' aria-current="page"':id==='shoots'&&active==='destination-travel'?' aria-current="location"':'';
@@ -1237,6 +1250,7 @@ function adminShoots({events,removedDrafts=[]}) {
   <td><div class="ledger-actions"><button type="button" data-edit-event="${esc(event.id)}" aria-label="Edit ${esc(brandText(event.title))}">Edit ↗</button>
    ${event.status==='draft'?`<a class="quiet-button" href="#admin/shoot-preview/${encodeURIComponent(event.id)}" aria-label="Preview ${esc(brandText(event.title))}">Preview ↗</a>
    <button type="button" data-remove-draft="${esc(event.id)}" aria-label="Remove ${esc(brandText(event.title))}">Remove</button>`:''}
+   ${event.ratingsAvailable&&hasStaff('admin-operations')?`<a class="quiet-button" href="${shootUrl(event.id)}">View ratings ↗</a>`:''}
   </div></td>
  </tr>`).join('');
  const removed=removedDrafts.slice().sort((a,b)=>b.removedDraftAt.localeCompare(a.removedDraftAt)).map(draft=>`<tr>
@@ -1739,6 +1753,28 @@ async function renderAccountPage(hash){const version=++accountPageVersion;const 
    <a class="text-button" href="#login">Back to sign in ↗</a>
   </section>`));return;
  }
+ if(view==='confirm-email-change'){
+  show(page('Confirming your <em>email change…</em>','ACCOUNT SETTINGS',`<section class="account-narrow work-panel">
+   <p role="status">Checking your confirmation link…</p>
+  </section>`));
+  try{
+   await api('/api/account/email-change/confirm','POST',{token:sub});
+   if(version!==accountPageVersion||location.hash.slice(1)!==hash)return;
+   await loadSession().catch(()=>{currentUser=null;});
+   await loadPublic().catch(()=>{priceRole=null;});
+   if(version!==accountPageVersion||location.hash.slice(1)!==hash)return;
+   updateAccountHeader();
+   location.replace('#login');
+   notify('Email updated. Sign in with your new email and existing password.');
+  }catch(error){
+   const next=currentUser?(currentUser.role==='admin'?'admin/security':'dashboard/security'):'login';
+   show(page('Check your <em>confirmation link.</em>','ACCOUNT SETTINGS',`<section class="account-narrow work-panel">
+    <p class="panel-intro error-copy" role="alert">${esc(error.message)}</p>
+    <a class="button" href="#${next}">${currentUser?'Account settings':'Sign in'} ↗</a>
+   </section>`));
+  }
+  return;
+ }
  if(view==='verify-email'){
   if(!sub){
    if(currentUser&&!currentUser.requiresEmailVerification){location.hash=currentUser.role==='admin'?'admin':'dashboard';return;}
@@ -2081,13 +2117,23 @@ document.addEventListener('submit',e=>{const form=e.target;if(!form.matches('[da
  }
  if(kind==='profile'){currentUser=(await api('/api/profile','PATCH',{...data,available:form.elements.available.checked,published:form.elements.published.checked})).user;notify('Profile saved.');$('.form-message',form).textContent='Your profile is saved.';updateAccountHeader();}
  if(kind==='password'){if(data.password!==data.confirm)throw new Error('New passwords do not match.');await api('/api/password','POST',data);await refreshAccount();notify('Password changed. Other sessions have been signed out.');render();}
- if(kind==='email-change-code')await showAccountCodeStep(form,'email-change',{route:'/api/account/email/code',data});
- if(kind==='email-change-confirm'){
-  const {user}=await api('/api/account/email/confirm','POST',data);
-  currentUser=user;
-  updateAccountHeader();
-  await renderAccountPage(location.hash.slice(1));
-  notify('Email changed and verified.');
+ if(kind==='email-change-request'){
+  await api('/api/account/email-change','POST',data);
+  form.reset();
+  const message=$('.form-message',form);
+  message.classList.remove('error-copy');
+  message.textContent='Confirmation link sent to your current email address.';
+  return;
+ }
+ if(kind==='shoot-rating'){
+  const {id}=form.dataset;
+  await api('/api/requests/'+encodeURIComponent(id)+'/rating','POST',{stars:Number(data.stars)});
+  for(const button of document.querySelectorAll('[data-view-request-status]')){
+   if(button.dataset.viewRequestStatus===id)button.textContent='View status ↗';
+  }
+  form.outerHTML='<p class="notice" role="status">Rating submitted.</p>';
+  notify('Rating submitted.');
+  return;
  }
  if(kind==='delete-account-code')await showAccountCodeStep(form,'delete-account',{route:'/api/account/delete/code',data});
  if(kind==='delete-account-confirm'){

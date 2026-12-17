@@ -528,3 +528,33 @@
   .workspace-developer summary { padding: 12px; }
   .workspace-developer-links { margin-inline-start: 0; }
 }
+
+.shoot-rating-form { margin-top: 1.25rem; }
+.shoot-rating-form fieldset { min-width: 0; border: 0; padding: 0; margin: 0; }
+.shoot-rating-form legend { font-weight: 700; }
+.shoot-rating-stars { display: inline-flex; max-width: 100%; }
+.shoot-rating-stars .shoot-rating-step {
+ display: block; position: relative; width: clamp(13px, 5vw, 22px); height: 44px;
+ overflow: hidden; cursor: pointer; color: #a5a8a4;
+}
+.shoot-rating-step input {
+ position: absolute; width: 1px; height: 1px; min-height: 0; padding: 0; margin: 0;
+ opacity: 0;
+}
+.shoot-rating-step span {
+ position: absolute; width: 200%; left: 0; text-align: center;
+ font: 1.65rem/44px system-ui, sans-serif;
+}
+.shoot-rating-step:nth-child(even) span { right: 0; left: auto; }
+.shoot-rating-step:has(input:checked),
+.shoot-rating-step:has(~ .shoot-rating-step input:checked) { color: var(--orange); }
+@media (hover: hover) {
+ .shoot-rating-stars:has(:hover) .shoot-rating-step { color: #a5a8a4; }
+ .shoot-rating-stars:has(:hover) .shoot-rating-step:hover,
+ .shoot-rating-stars:has(:hover) .shoot-rating-step:has(~ .shoot-rating-step:hover) { color: var(--orange); }
+}
+.shoot-rating-step:has(input:focus-visible) { outline: 2px solid currentColor; outline-offset: -2px; }
+.shoot-admin-ratings { border-top: 1px solid var(--line, #3e4344); margin-top: 1.25rem; padding-top: 1.25rem; }
+.shoot-admin-ratings ul { list-style: none; margin: .6rem 0 0; padding: 0; }
+.shoot-admin-ratings li { display: flex; justify-content: space-between; gap: 1rem; padding: .3rem 0; }
+.shoot-admin-ratings small { opacity: .75; text-transform: capitalize; }

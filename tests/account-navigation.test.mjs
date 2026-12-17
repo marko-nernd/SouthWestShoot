@@ -481,16 +481,16 @@ test('member dashboard highlights the next confirmed shoot, its invoice, and unp
 });
 
 
-test('Account security shows the password meter and two-step account actions',()=>{
+test('Account settings shows password security, an email confirmation link request and two-step deletion',()=>{
  const source=readFileSync(new URL('../public/account.js',import.meta.url),'utf8');
  const context={document:{addEventListener(){}},escapeHTML:value=>String(value??'')};
  const [password,email,deletion]=runInNewContext(source+`\ncurrentUser={email:'example@example.test'};[passwordForm(),changeEmailPanel(),deleteAccountPanel()]`,context);
  assert.match(password,/class="platform-form security-form"/);
  assert.match(password,/aria-describedby="change-strength-label change-strength-hint"/);
  assert.match(password,/<meter min="0" max="4"/);
- assert.match(email,/data-form="email-change-code"/);
- assert.match(email,/data-form="email-change-confirm"[^>]+hidden/);
- assert.match(email,/autocomplete="one-time-code"/);
+ assert.match(email,/data-form="email-change-request"/);
+ assert.match(email,/confirmation link to your current email/);
+ assert.match(email,/autocomplete="current-password"/);
  assert.match(deletion,/<dialog id="delete-account-dialog"/);
  assert.match(deletion,/data-form="delete-account-confirm"[^>]+hidden/);
  assert.match(deletion,/Permanently delete account/);
@@ -708,4 +708,17 @@ test('staff account dropdown offers a separate, cancelable delete confirmation',
  assert.match(dialog,/data-form="staff-delete" data-id="staff-1"/);
  assert.match(dialog,/type="button"[^>]*data-close autofocus>Cancel/);
  assert.match(dialog,/type="submit"[^>]*>Confirm delete/);
+});
+
+test('shoot ratings show five stars with half steps and hide the submitted score',()=>{
+ const source=readFileSync(new URL('../public/account.js',import.meta.url),'utf8');
+ const context={document:{addEventListener(){}},escapeHTML:value=>String(value??'')};
+ const [eligible,submitted,unavailable]=runInNewContext(source+`\n
+  [shootRatingPanel({id:'booking',ratingSubmitted:false}),
+   shootRatingPanel({id:'booking',ratingSubmitted:true}),shootRatingPanel({id:'booking'})]`,context);
+ assert.deepEqual(Array.from(eligible.matchAll(/name="stars" value="([^"]+)"/g),match=>Number(match[1])),
+  [0.5,1,1.5,2,2.5,3,3.5,4,4.5,5]);
+ assert.match(submitted,/Rating submitted/);
+ assert.doesNotMatch(submitted,/name="stars"/);
+ assert.equal(unavailable,'');
 });

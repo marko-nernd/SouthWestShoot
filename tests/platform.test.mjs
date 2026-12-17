@@ -927,28 +927,35 @@ test('the mobile API exposes versioned public content and keeps draft and sandbo
  assert.ok(!list.some(entry=>entry.id===testId));
 });
 
-test('members confirm email changes and deletion with emailed codes',async()=>{
+test('email changes require a link sent to the current address and deletion still requires a code',async()=>{
  const uid=id(),address='security-member@example.test',newAddress='security-new@example.test';
  await app.store.run("INSERT INTO users(id,email,name,role,password,status,created) VALUES(?,?,?,'model',?,'approved',?)",
   uid,address,'Security Fixture',await hashPassword(password),new Date().toISOString());
  const session=await login(address),otherSession=await login(address);
  const latestMail=(address,subject)=>outgoing.findLast(message=>message.to.address===address&&message.subject===subject);
  const readCode=message=>message.text.match(/code is (\d{8})/)[1];
- const codeRoute='/api/account/email/code',confirmRoute='/api/account/email/confirm';
- assert.equal((await call(codeRoute,'POST',{email:newAddress,password:'incorrect'},session)).status,400);
- assert.equal(await app.store.one('SELECT 1 FROM account_challenges WHERE user_id=?',uid),undefined);
- assert.equal((await call(codeRoute,'POST',{email:'security-delivery-fails@example.test',password},session)).status,503);
- assert.equal(await app.store.one('SELECT 1 FROM account_challenges WHERE user_id=?',uid),undefined);
- assert.equal((await call(codeRoute,'POST',{email:newAddress,password},session)).status,200);
- const emailCode=readCode(latestMail(newAddress,'Confirm your new Southwest Shoot email address'));
+ const route='/api/account/email-change';
+ assert.equal((await call(route,'POST',{email:newAddress,password:'incorrect'},session)).status,400);
+ assert.equal(await app.store.one('SELECT 1 FROM account_email_changes WHERE user_id=?',uid),undefined);
+ assert.equal((await call('/api/account/email/code','POST',{email:newAddress,password},session)).status,400);
+ assert.equal((await call(route,'POST',{email:newAddress,password},session)).status,200);
+ const confirmation=latestMail(address,'Confirm your Southwest Shoot email change');
+ assert.ok(confirmation.text.includes(newAddress));
+ assert.equal(latestMail(newAddress,confirmation.subject),undefined);
+ const token=confirmation.text.match(/#confirm-email-change\/([a-f0-9]+)/)[1];
  assert.equal((await call('/api/me','GET',undefined,session)).data.user.email,address);
- assert.equal((await call(confirmRoute,'POST',{code:emailCode},otherSession)).status,400);
- assert.equal((await call(confirmRoute,'POST',{code:emailCode},session)).data.user.email,newAddress);
- assert.equal((await call(confirmRoute,'POST',{code:emailCode},session)).status,400);
+ const saved=await app.store.one('SELECT token,expires FROM account_email_changes WHERE user_id=?',uid);
+ assert.notEqual(saved.token,token);
+ await app.store.run('UPDATE account_email_changes SET expires=0 WHERE user_id=?',uid);
+ assert.equal((await call(route+'/confirm','POST',{token})).status,400);
+ await app.store.run('UPDATE account_email_changes SET expires=? WHERE user_id=?',saved.expires,uid);
+ assert.equal((await call(route+'/confirm','POST',{token})).status,200);
+ assert.equal((await call(route+'/confirm','POST',{token})).status,400);
+ assert.equal((await call('/api/me','GET',undefined,session)).data.user,null);
  assert.equal((await call('/api/me','GET',undefined,otherSession)).data.user,null);
- assert.equal((await call('/api/email-verification','GET',undefined,session)).data.verified,true);
  assert.equal((await call('/api/login','POST',{email:address,password})).status,401);
  const signIn=await login(newAddress);
+ assert.equal((await call('/api/email-verification','GET',undefined,signIn)).data.verified,false);
  const image='data:image/png;base64,'+(await sharp({create:{width:30,height:30,channels:3,background:'#e87324'}}).png().toBuffer()).toString('base64');
  const uploaded=await call('/api/uploads','POST',{purpose:'profile',data:image},signIn);
  assert.equal(uploaded.status,201);
@@ -1009,7 +1016,7 @@ test('native signup and account security use member bearer sessions and emailed 
  assert.equal((await native('/me/account/email/code','POST',{email:updated,password},token)).status,200);
  const codeFor=target=>outgoing.findLast(message=>message.to.address===target&&message.text.includes('code is '))
   .text.match(/code is (\d{8})/)[1];
- const code=codeFor(updated);
+ const code=codeFor(address);
  const other=(await native('/auth/sign-in','POST',{email:address,password})).data.accessToken;
  assert.equal((await native('/me/account/email/confirm','POST',{code},other)).status,400);
  assert.equal((await native('/me/account/email/confirm','POST',{code},token)).data.user.email,updated);
@@ -1369,3 +1376,54 @@ test('white-label settings brand page HTML, favicons, and custom email copy and 
  assert.equal((await call('/api/admin/members/'+uid,'DELETE',undefined,admin)).status,200);
 });
 test('admin website changes persist and logout invalidates its session',async()=>{const settings=(await call('/api/public')).data.settings;assert.equal((await call('/api/admin/settings','PATCH',{...settings,headline:'Updated test headline'},admin)).status,200);assert.equal((await call('/api/public')).data.settings.headline,'Updated test headline');assert.equal((await call('/api/logout','POST',{},admin)).status,200);assert.equal((await call('/api/admin/overview','GET',undefined,admin)).status,401);});
+
+test('only confirmed attendees rate completed shoots and only admins see the scores',async()=>{
+ const now=new Date().toISOString(),hash=await hashPassword(password);
+ const createUser=async(role)=>{
+  const uid=id(),address=uid+'@ratings.example.test';
+  await app.store.run("INSERT INTO users(id,email,name,role,password,status,created) VALUES(?,?,?,?,?,'approved',?)",
+   uid,address,role,role,hash,now);
+  return {uid,address};
+ };
+ const modelUser=await createUser('model'),photoUser=await createUser('photographer');
+ const manager=await createUser('admin'),regularAdmin=await createUser('admin');
+ for(const [user,level] of [[manager,'manager'],[regularAdmin,'admin']]){
+  await app.store.run('INSERT INTO staff_access(user_id,level) VALUES(?,?)',user.uid,level);
+ }
+ const modelSession=await login(modelUser.address),photoSession=await login(photoUser.address);
+ const managerSession=await login(manager.address),adminSession=await login(regularAdmin.address);
+ const seed=async(endsAt,modelPriceCents=0)=>{
+  const eventId=id(),requestId=id();
+  await app.store.run('INSERT INTO events VALUES(?,?)',eventId,JSON.stringify({id:eventId,title:'Ratings fixture',
+   status:'published',startsAt:'2020-01-01T10:00:00-07:00',endsAt,modelPriceCents,photographerPriceCents:0}));
+  await app.store.run('INSERT INTO requests VALUES(?,?,?,?,?,?,?)',requestId,eventId,modelUser.uid,'approved','',now,now);
+  return {eventId,requestId};
+ };
+ const past=await seed('2020-01-01T15:00:00-07:00');
+ const ongoing=await seed(new Date(Date.now()+86_400_000).toISOString());
+ const unpaid=await seed('2020-01-02T15:00:00-07:00',5000);
+ const rate=(booking,stars,session=modelSession)=>call('/api/requests/'+booking+'/rating','POST',{stars},session);
+ assert.equal((await rate(past.requestId,4.2)).status,400);
+ assert.equal((await rate(ongoing.requestId,4.5)).status,403);
+ assert.equal((await rate(unpaid.requestId,4.5)).status,403);
+ assert.equal((await rate(past.requestId,4.5,photoSession)).status,404);
+ assert.equal((await call('/api/my-requests/'+past.requestId,'GET',undefined,modelSession)).data.request.ratingSubmitted,false);
+ assert.equal((await rate(past.requestId,4.5)).status,201);
+ assert.equal((await rate(past.requestId,5)).status,409);
+ const photoBooking=id();
+ await app.store.run('INSERT INTO requests VALUES(?,?,?,?,?,?,?)',photoBooking,past.eventId,photoUser.uid,'approved','',now,now);
+ assert.equal((await rate(photoBooking,0.5,photoSession)).status,201);
+ const request=(await call('/api/my-requests/'+past.requestId,'GET',undefined,modelSession)).data.request;
+ assert.equal(request.ratingSubmitted,true);
+ assert.equal(request.half_stars,undefined);
+ const route='/api/admin/events/'+past.eventId+'/attendees';
+ assert.equal((await call(route,'GET',undefined,modelSession)).status,403);
+ const limited=await call(route,'GET',undefined,managerSession);
+ assert.equal(limited.status,200);
+ assert.equal(limited.data.ratings,undefined);
+ for(const session of [await login('admin@example.test'),adminSession]){
+  const result=await call(route,'GET',undefined,session);
+  assert.equal(result.status,200);
+  assert.deepEqual(result.data.ratings.map(rating=>[rating.role,rating.half_stars]).sort(),[['model',9],['photographer',1]]);
+ }
+});

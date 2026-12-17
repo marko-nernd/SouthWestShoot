@@ -310,14 +310,14 @@ function renderEvents() {
 function updateCount(){$$('.saved-count').forEach(e=>e.textContent=saved.size);}
 const breadcrumbPages={
  shoots:'The shoots', members:'Creatives', about:'Our community', saved:'Saved shoots',
- login:'Sign in', signup:'Join the community', support:'Support', 'verify-email':'Verify email',
+ login:'Sign in', signup:'Join the community', support:'Support', 'verify-email':'Verify email', 'confirm-email-change':'Confirm email change',
  'forgot-password':'Forgot password', reset:'Reset password', 'mobile-payment':'Return to the app', invoice:'Shoot request', checkout:'Checkout'
 };
 const workspaceBreadcrumbs={
  admin:{'tester-invites':'Tester invites',staff:'Staff access',members:'Members & approvals',shoots:'Manage shoots',requests:'Attendance requests',payments:'Payments',
   notifications:'Notifications',website:'Website content',media:'Media',settings:'Settings',emails:'Email templates',api:'API',activity:'Activity log',security:'My password'},
  dashboard:{profile:'My profile',preview:'Public profile preview',portfolio:'Portfolio',requests:'My shoot requests',payments:'Payments',
-  notifications:'Notifications',security:'Account security'}
+  notifications:'Notifications',security:'Account settings'}
 };
 function breadcrumbTrail(hash,title=''){
  const [view,sub,detail]=hash.split('/');
@@ -364,11 +364,11 @@ function render(){stopStripeCheckout();
 const profilePath=location.pathname?.match(/^\/(model|photographer)\/([^/]+)\/?$/);
 const shootPath=location.pathname?.match(/^\/shoots\/([A-Za-z0-9_-]+)\/?$/);
 const shoot=shootPath?events.find(event=>event.id===shootPath[1]):null;
-const hash=location.hash.slice(1)||(profilePath?'member':shootPath?'shoot':'home'),next=hash.split('/')[0];route=['home','shoot','shoots','about','saved','login','signup','dashboard','admin','members','member','reset','forgot-password','verify-email','invoice','checkout','support','mobile-payment'].includes(next)?next:'home';
+const hash=location.hash.slice(1)||(profilePath?'member':shootPath?'shoot':'home'),next=hash.split('/')[0];route=['home','shoot','shoots','about','saved','login','signup','dashboard','admin','members','member','reset','forgot-password','verify-email','confirm-email-change','invoice','checkout','support','mobile-payment'].includes(next)?next:'home';
 updateAccountHeader();
 renderBreadcrumbs(route===next?hash:route,shoot?.title?brandText(shoot.title):'');
 if(route==='member'&&profilePath&&!location.hash)void renderNamedProfile(profilePath[1],profilePath[2]);
-else if(['login','signup','dashboard','admin','members','member','reset','forgot-password','verify-email','invoice','checkout','support'].includes(route)){renderAccountPage(hash);}
+else if(['login','signup','dashboard','admin','members','member','reset','forgot-password','verify-email','confirm-email-change','invoice','checkout','support'].includes(route)){renderAccountPage(hash);}
 else {main.innerHTML=route==='mobile-payment'?`<section class="page-heading"><h1>Return to the app</h1>
  <p>Open the Southwest Shoot app and check your booking for the latest payment status.</p></section>`:route==='shoot'?shootPage(shoot):route==='home'?home():route==='shoots'||route==='saved'?shoots(route==='saved'):`<section class="page-heading"><p class="eyebrow"><span class="dot"></span> ROOTED IN THE SOUTHWEST</p><h1>Make work.<br><em>Make connections.</em></h1><p>A creative community for people who would rather be out making something.</p></section>${community()}${cta()}`;
 if(route==='shoot'&&shoot){
@@ -379,7 +379,7 @@ if(route==='shoot'&&shoot){
 }
 if(['shoots','saved'].includes(route)){$('#event-search').value=search;renderEvents();}}
 $$('[data-route]').forEach(a=>{if(a.dataset.route===(route==='shoot'?'shoots':route))a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');});
-$('#mobile-nav').hidden=true;$('.menu-toggle').setAttribute('aria-expanded','false');updateCount();document.title=`${{home:'Create something out here.',shoot:brandText(shoot?.title)||'Shoot unavailable',shoots:'The shoots',about:'Our community',saved:'Saved shoots',members:'Meet the creatives',member:'Creative profile',login:'Sign in',signup:'Join the community',dashboard:'My workspace',admin:'Admin workspace',reset:'Reset password','forgot-password':'Forgot password','verify-email':'Verify email',invoice:'Shoot request',checkout:'Checkout',support:'Support','mobile-payment':'Return to the app'}[route]} — ${siteTitle()}`;
+$('#mobile-nav').hidden=true;$('.menu-toggle').setAttribute('aria-expanded','false');updateCount();document.title=`${{home:'Create something out here.',shoot:brandText(shoot?.title)||'Shoot unavailable',shoots:'The shoots',about:'Our community',saved:'Saved shoots',members:'Meet the creatives',member:'Creative profile',login:'Sign in',signup:'Join the community',dashboard:'My workspace',admin:'Admin workspace',reset:'Reset password','forgot-password':'Forgot password','verify-email':'Verify email', 'confirm-email-change':'Confirm email change',invoice:'Shoot request',checkout:'Checkout',support:'Support','mobile-payment':'Return to the app'}[route]} — ${siteTitle()}`;
 startPartnerCarousel();
 startHeroCarousel();
 if(route==='home'&&!matchMedia('(prefers-reduced-motion: reduce)').matches)playHero();}
@@ -419,12 +419,17 @@ function notify(message,type='success') {
  if(toast.showPopover&&!toast.matches(':popover-open'))toast.showPopover();
  toastTimer=setTimeout(dismissToast,4000);
 }
-function adminShootSummary(attendees,liveNetCents,testNetCents) {
+function adminShootSummary(attendees,liveNetCents,testNetCents,ratings) {
+ const rows=ratings?.map(rating=>`<li><span>${escapeHTML(rating.name)} <small>${escapeHTML(rating.role)}</small></span>
+  <strong>${rating.half_stars/2} / 5</strong></li>`).join('');
  return `<dl class="shoot-admin-payments">
   <div><dt>Live payments</dt><dd>${formatPrice(liveNetCents)}</dd></div>
   ${testNetCents?`<div class="shoot-admin-test-payments"><dt>Stripe test payments</dt><dd>${formatPrice(testNetCents)}</dd></div>`:''}
  </dl>
- ${shootRosters(attendees,true)}`;
+ ${shootRosters(attendees,true)}
+ ${ratings?`<section class="shoot-admin-ratings"><h3>Private shoot ratings (${ratings.length})</h3>
+  ${rows?`<ul>${rows}</ul>`:'<p>No ratings submitted yet.</p>'}
+ </section>`:''}`;
 }
 const destinationIdLabels={
  none:'No ID required by the organizer', 'photo-id':'Government-issued photo ID',
@@ -471,9 +476,9 @@ function destinationTravelSection(shoot) {
 }
 async function loadAdminShootAttendees(eventId,holder) {
  try{
-  const {attendees,liveNetCents,testNetCents}=await api('/api/admin/events/'+encodeURIComponent(eventId)+'/attendees');
+  const {attendees,liveNetCents,testNetCents,ratings}=await api('/api/admin/events/'+encodeURIComponent(eventId)+'/attendees');
   if(!holder.isConnected)return;
-  holder.innerHTML=adminShootSummary(attendees,liveNetCents,testNetCents);
+  holder.innerHTML=adminShootSummary(attendees,liveNetCents,testNetCents,ratings);
  }catch(error){if(holder.isConnected)holder.textContent=error.message;}
 }
 function shootRosterAvatars(members,admin=false) {

@@ -686,3 +686,23 @@ test('Developer groups the allowed admin links and shortcuts to the Settings mai
  assert.doesNotMatch(activity,/href="#admin\/settings\/maintenance"/);
  assert.doesNotMatch(render(['overview','members']),/class="workspace-developer"/);
 });
+
+test('staff account dropdown offers a separate, cancelable delete confirmation',()=>{
+ const source=readFileSync(new URL('../public/account.js',import.meta.url),'utf8');
+ const {adminStaff,staffDeleteConfirmation}=runInNewContext(source+'\n({adminStaff,staffDeleteConfirmation})',{
+  document:{addEventListener(){}},escapeHTML:value=>String(value).replaceAll('<','&lt;').replaceAll('>','&gt;')
+ });
+ const markup=adminStaff({staff:[
+  {id:'staff-1',name:'Test Staff',level:'admin',enabled:true,email:'staff@example.test'},
+  {id:'owner',name:'Owner',level:'super-admin',enabled:true,email:'owner@example.test'},
+ ],pages:{},defaults:{editor:[]}});
+ const details=markup.match(/<details[^>]*>[\s\S]*?<\/details>/)[0];
+ assert.match(details,/<summary>Test Staff/);
+ assert.match(details,/type="button"[^>]+data-remove-staff="staff-1"[^>]*>Delete access<\/button>/);
+ assert.doesNotMatch(markup,/data-remove-staff="owner"/);
+ const dialog=staffDeleteConfirmation('staff-1','Test <Staff>');
+ assert.match(dialog,/Test &lt;Staff&gt;/);
+ assert.match(dialog,/data-form="staff-delete" data-id="staff-1"/);
+ assert.match(dialog,/type="button"[^>]*data-close autofocus>Cancel/);
+ assert.match(dialog,/type="submit"[^>]*>Confirm delete/);
+});

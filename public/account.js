@@ -1598,9 +1598,9 @@ function adminStaff({staff,pages,defaults,adminLimit=3}){
     ${staffPageChecks(pages,person.pages??defaults[person.level||'editor']??[],person.level)}
     ${formMessage}<button class="quiet-button" type="submit">Save access</button>
    </form>
-   <button type="button" class="quiet-button danger" data-remove-staff="${esc(person.id)}" data-staff-name="${esc(person.name)}">Remove staff account</button>
    ${person.setupPending&&person.enabled?`<form class="platform-form" data-form="staff-setup" data-id="${esc(person.id)}">
     ${formMessage}<button type="submit" class="quiet-button">Resend setup email</button></form>`:''}
+   <button type="button" class="quiet-button danger" data-remove-staff="${esc(person.id)}" data-staff-name="${esc(person.name)}">Delete access</button>
   </details>`).join('')}
  </section>
  <section class="work-panel"><h2>Add staff account</h2>
@@ -1613,7 +1613,19 @@ function adminStaff({staff,pages,defaults,adminLimit=3}){
    ${staffPageChecks(pages,defaults.editor,'editor')}
    ${formMessage}<button class="button" type="submit">Create account and send invitation</button>
   </form>
- </section>`;
+ </section>
+ <dialog id="staff-delete-dialog" class="staff-delete-dialog" aria-labelledby="staff-delete-title" aria-describedby="staff-delete-description"></dialog>`;
+}
+function staffDeleteConfirmation(id,name){
+ return `<h2 id="staff-delete-title">Delete staff access?</h2>
+  <p id="staff-delete-description">Permanently remove <strong>${esc(name)}</strong>’s staff account. This signs them out and cancels any pending setup link.</p>
+  <form class="platform-form" data-form="staff-delete" data-id="${esc(id)}">
+   ${formMessage}
+   <div class="form-actions">
+    <button type="button" class="quiet-button" data-close autofocus>Cancel</button>
+    <button type="submit" class="quiet-button danger">Confirm delete</button>
+   </div>
+  </form>`;
 }
 function adminActivity({people,activity,person,page,pages}) {
  if(people){
@@ -1966,6 +1978,16 @@ document.addEventListener('submit',e=>{const form=e.target;if(!form.matches('[da
   if(location.hash.slice(1)==='admin/payments')await renderAccountPage('admin/payments');
   const messages={cancelled:'Payment cancelled.',refunded:'Payment refunded.',refund_pending:'Stripe is processing the refund.',refund_failed:'The refund failed. Open Stripe for details.'};
   notify(messages[result.status],{refund_pending:'warning',refund_failed:'danger'}[result.status]??'success');
+  return;
+ }
+ if(kind==='staff-delete'){
+  await api('/api/admin/staff/'+encodeURIComponent(form.dataset.id),'DELETE');
+  if(form.isConnected){
+   form.closest('dialog').close();
+   const hash=location.hash.slice(1);
+   if(hash==='admin/staff')await renderAccountPage(hash);
+  }
+  notify('Staff access deleted.');
   return;
  }
  if(kind==='staff-invite'||kind==='staff-access'||kind==='staff-setup'){
@@ -2323,12 +2345,10 @@ document.addEventListener('click',e=>{
  if(b.matches('[data-request-decision]'))accountAction(b,async()=>{await api('/api/admin/requests/'+b.dataset.requestDecision,'PATCH',{status:b.dataset.status});await loadPublic();await renderAccountPage(location.hash.slice(1));notify('Attendance request updated.');});
  if(b.matches('[data-withdraw]'))accountAction(b,async()=>{await api('/api/requests/'+b.dataset.withdraw,'PATCH',{});await loadPublic();await renderAccountPage(location.hash.slice(1));notify('Request withdrawn.');});
  if(b.matches('[data-reset-user]'))accountAction(b,async()=>{const d=await api('/api/admin/reset/'+b.dataset.resetUser,'POST',{}),container=$('#reset-'+b.dataset.resetUser);container.innerHTML=`<p class="help-copy">Send this private link directly to the member. It expires in 60 minutes and works once. No email has been sent.</p><label>Private reset link<input readonly value="${esc(location.origin+'/'+d.path)}"></label>`;});
- if(b.matches('[data-remove-staff]')&&window.confirm(`Permanently remove ${b.dataset.staffName}’s staff account? Their access and any pending setup link will be revoked.`)){
-  accountAction(b,async()=>{
-   await api('/api/admin/staff/'+encodeURIComponent(b.dataset.removeStaff),'DELETE');
-   if(location.hash==='#admin/staff')await renderAccountPage('admin/staff');
-   notify('Staff account removed.');
-  });
+ if(b.matches('[data-remove-staff]')){
+  const dialog=$('#staff-delete-dialog');
+  dialog.innerHTML=staffDeleteConfirmation(b.dataset.removeStaff,b.dataset.staffName);
+  dialog.showModal();
  }
  if(b.matches('[data-delete-member]')){
   const member=adminMemberRecords.get(b.dataset.deleteMember);

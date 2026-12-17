@@ -257,9 +257,11 @@ function transactionDetails(request) {
  </div>`;
 }
 const ledgerDateFormat=new Intl.DateTimeFormat('en-US',{month:'numeric',day:'numeric',year:'numeric',timeZone:'America/Phoenix'});
-function ledgerDate(value) {
+function ledgerDate(value,timeZone) {
  const date=new Date(value);
- return value&&Number.isFinite(date.getTime())?`<time datetime="${date.toISOString()}">${ledgerDateFormat.format(date)}</time>`:'—';
+ if(!value||!Number.isFinite(date.getTime()))return '—';
+ const formatter=timeZone?new Intl.DateTimeFormat('en-US',{month:'numeric',day:'numeric',year:'numeric',timeZone}):ledgerDateFormat;
+ return `<time datetime="${date.toISOString()}">${formatter.format(date)}</time>`;
 }
 function ledgerTable(label,columns,rows) {
  return `<div class="admin-payment-scroll" tabindex="0" role="region" aria-label="${esc(label)}">
@@ -621,7 +623,7 @@ function requestRows(requests) {
   const {event,payment}=request;
   const canWithdraw=request.status!=='withdrawn'&&(!payment||payment.status==='expired'||payment.refunded_cents===payment.amount_cents);
   const paymentStatus=payment?paymentLabel(payment):request.admissionCents===0?'Free':'—';
-  return `<tr><td>${ledgerDate(event.startsAt)}</td><td>${esc(brandText(event.title))}</td><td>${badge(request.status)}</td><td>${esc(paymentStatus)}</td>
+  return `<tr><td>${ledgerDate(event.startsAt,event.timeZone)}</td><td>${esc(brandText(event.title))}</td><td>${badge(request.status)}</td><td>${esc(paymentStatus)}</td>
     <td><div class="ledger-actions">
      ${payment?.status==='paid'?'':requestPayment(request)}
      <button type="button" data-view-request-status="${esc(request.id)}">${request.ratingSubmitted===false?'Rate shoot':'View status'} ↗</button>
@@ -1099,18 +1101,27 @@ function scheduleRow(day={}) {
   ${field('Date','shootDate',day.date,'date')}
   ${field('Start time','startTime',day.startTime,'time')}
   ${field('End time','endTime',day.endTime,'time')}
-  <button type="button" class="quiet-button" data-remove-shoot-day>Remove date</button>
+  <div class="form-actions shoot-day-actions">
+   <button type="button" class="quiet-button" data-duplicate-shoot-day>Duplicate</button>
+   <button type="button" class="quiet-button" data-remove-shoot-day>Remove date</button>
+  </div>
  </div>`;
 }
 function legacyScheduleDay(event) {
  if(!event.startsAt)return {};
- const [date,startTime]=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Phoenix',dateStyle:'short',timeStyle:'short'}).format(new Date(event.startsAt)).split(' ');
+ const [date,startTime]=new Intl.DateTimeFormat('sv-SE',{timeZone:event.timeZone||'America/Phoenix',dateStyle:'short',timeStyle:'short'}).format(new Date(event.startsAt)).split(' ');
  return {date,startTime};
 }
 function scheduleEditor(event) {
  const days=event.schedule?.length?event.schedule:[legacyScheduleDay(event)];
  const legacy=event.startsAt&&!event.schedule?.length;
- return `<fieldset class="shoot-schedule-editor" ${legacy?'data-legacy-day':''}><legend>Shoot schedule (Arizona time)</legend>
+ const timeZone=event.timeZone||(event.startsAt?'America/Phoenix':'');
+ const zones=['UTC',...(Intl.supportedValuesOf?.('timeZone')??['America/Phoenix'])];
+ return `<fieldset class="shoot-schedule-editor" ${legacy?'data-legacy-day':''}><legend>Shoot schedule (event local time)</legend>
+  <label class="shoot-time-zone">Event time zone
+   <input name="timeZone" list="shoot-time-zones" value="${esc(timeZone)}" placeholder="Search by city or region" autocomplete="off" maxlength="100">
+   <datalist id="shoot-time-zones">${zones.map(zone=>`<option value="${esc(zone)}">`).join('')}</datalist>
+  </label>
   <div class="shoot-schedule-rows" data-shoot-days>${days.map(scheduleRow).join('')}</div>
   <button type="button" class="quiet-button" data-add-shoot-day>Add another date</button>
  </fieldset>`;
@@ -1234,8 +1245,9 @@ function adminShootDate(event) {
  const calendarDate=value=>new Date(/^\d{4}-\d{2}-\d{2}$/.test(value)?value+'T12:00:00-07:00':value);
  const start=calendarDate(event.startsAt),end=calendarDate(event.endsAt);
  if(!event.startsAt||!Number.isFinite(start.getTime()))return event.status==='archived'&&event.year?esc(event.year):'Unscheduled';
- const startLabel=ledgerDateFormat.format(start);
- const endLabel=end>start?ledgerDateFormat.format(end):startLabel;
+ const formatter=event.timeZone?new Intl.DateTimeFormat('en-US',{month:'numeric',day:'numeric',year:'numeric',timeZone:event.timeZone}):ledgerDateFormat;
+ const startLabel=formatter.format(start);
+ const endLabel=end>start?formatter.format(end):startLabel;
  const date=(value,label)=>`<time datetime="${esc(value)}">${label}</time>`;
  return date(event.startsAt,startLabel)+(startLabel===endLabel?'':`–${date(event.endsAt,endLabel)}`);
 }
@@ -1255,15 +1267,50 @@ function adminShoots({events,removedDrafts=[]}) {
  </tr>`).join('');
  const removed=removedDrafts.slice().sort((a,b)=>b.removedDraftAt.localeCompare(a.removedDraftAt)).map(draft=>`<tr>
   <td>${esc(brandText(draft.title))}</td><td><div class="ledger-actions"><button type="button" data-restore-draft="${esc(draft.id)}"
-   aria-label="Restore ${esc(brandText(draft.title))}">Restore</button></div></td></tr>`).join('');
+   aria-label="Restore ${esc(brandText(draft.title))}">Restore</button>
+   ${hasStaff('admin-operations')?`<button type="button" class="danger" data-delete-draft="${esc(draft.id)}"
+    aria-label="Permanently delete ${esc(brandText(draft.title))}" aria-haspopup="dialog">Delete permanently</button>`:''}
+  </div></td></tr>`).join('');
  return `<div class="panel-heading"><h2>Manage shoots</h2><div class="form-actions">
   ${hasStaff('travel')?'<a class="quiet-button" href="#admin/destination-travel">Destination Travel</a>':''}
   <button class="button small" type="button" data-new-event>+ New shoot</button>
  </div></div>
   <div id="event-editor"></div>
   <div class="admin-shoot-list">${rows?ledgerTable('Manage shoots',['Date','Shoot','Location','Spots left','Admission','Status','Actions'],rows):'<p>No shoots yet.</p>'}</div>
-  ${removed?`<details class="work-panel"><summary>Removed drafts (${removedDrafts.length})</summary>
-   ${ledgerTable('Removed drafts',['Shoot','Actions'],removed)}</details>`:''}`;
+  ${removed?`<details class="work-panel" data-removed-drafts><summary>Removed drafts (${removedDrafts.length})</summary>
+   ${ledgerTable('Removed drafts',['Shoot','Actions'],removed)}</details>`:''}
+  ${removed&&hasStaff('admin-operations')?`<dialog id="delete-draft-dialog" aria-labelledby="delete-draft-title">
+   <button class="close" type="button" data-close aria-label="Close draft deletion">×</button>
+   <h2 id="delete-draft-title">Permanently delete draft?</h2>
+   <div data-delete-draft-content></div>
+  </dialog>`:''}`;
+}
+async function openDraftDeletion(eventId){
+ const dialog=$('#delete-draft-dialog'),content=$('[data-delete-draft-content]',dialog);
+ dialog.dataset.eventId=eventId;
+ content.innerHTML='<p role="status">Checking the draft and its flyer…</p>';
+ dialog.showModal();
+ try{
+  const draft=await api('/api/admin/events/'+encodeURIComponent(eventId)+'/delete-draft');
+  if(!dialog.open||!dialog.isConnected||dialog.dataset.eventId!==eventId)return;
+  content.innerHTML=`<form class="platform-form" data-form="delete-draft" data-id="${esc(eventId)}" data-usage-token="${esc(draft.usageToken)}">
+   <p><strong>${esc(brandText(draft.title))}</strong> will be removed from the website and database. This cannot be undone.</p>
+   ${draft.image?`<section class="admin-media-usage">
+    <h3>Draft flyer</h3><img class="event-flyer-preview" src="${esc(asset(draft.image))}" alt="Draft flyer">
+    <h3>Other places using the flyer</h3>
+    ${draft.uses.length?`<ul>${draft.uses.map(use=>`<li><span>${esc(use.type)}</span> <a href="${esc(use.href)}" target="_blank" rel="noopener">${esc(brandText(use.label))}</a></li>`).join('')}</ul>`:'<p>No other uses found.</p>'}
+    ${draft.uploadId?`<label class="check-label"><input type="checkbox" name="uploadId" value="${esc(draft.uploadId)}"> Also permanently delete this flyer</label>
+     ${draft.uses.length?'<p class="notice">Deleting the flyer also removes it from the places listed above. Pages that require an image will use a default.</p>':''}`:`<p class="help-copy">${draft.bundled?'This flyer stays with the site assets.':'The uploaded flyer could not be found.'}</p>`}
+   </section>`:''}
+   ${formMessage}<div class="form-actions">
+    <button type="button" class="quiet-button" data-close>Cancel</button>
+    <button type="submit" class="quiet-button danger">Delete permanently</button>
+   </div>
+  </form>`;
+  $('[data-close]',content).focus();
+ }catch(error){
+  if(dialog.open&&dialog.isConnected&&dialog.dataset.eventId===eventId)content.textContent=error.message;
+ }
 }
 function attendanceAction(request) {
  const {status,automatic,payment_status,amount_cents,refunded_cents}=request;
@@ -1999,6 +2046,16 @@ document.addEventListener('submit',e=>{const form=e.target;if(!form.matches('[da
   data.specialtyList=formData.getAll('specialty');
   delete data.specialty;
  }
+ if(kind==='delete-draft'){
+  await api('/api/admin/events/'+encodeURIComponent(form.dataset.id)+'/delete-draft','DELETE',
+   {confirm:true,uploadId:data.uploadId,usageToken:form.dataset.usageToken});
+  form.closest('dialog').close();
+  await Promise.all([loadPublic(),renderAccountPage(location.hash.slice(1))]);
+  const removed=$('[data-removed-drafts]');
+  if(removed)removed.open=true;
+  notify(data.uploadId?'Draft and flyer permanently deleted.':'Draft permanently deleted.');
+  return;
+ }
  if(kind==='admin-media-delete'){
   const hash=location.hash.slice(1);
   await api('/api/admin/media/'+encodeURIComponent(form.dataset.id),'DELETE',{confirm:true,usageToken:form.dataset.usageToken});
@@ -2266,16 +2323,18 @@ document.addEventListener('submit',e=>{const form=e.target;if(!form.matches('[da
   return;
  }
  if(kind==='event'){
-  const {modelSpots,photographerSpots,shootDate,startTime,endTime,destinationTravelSetId,
+  const {modelSpots,photographerSpots,shootDate,startTime,endTime,timeZone,destinationTravelSetId,
    included,arrivalWindow,departureWindow,modelPacking,photographerPacking,...fields}=data;
   const beforeBooking=fields.category==='Destination'?{included,arrivalWindow,departureWindow,modelPacking,photographerPacking}:undefined;
   const days=$$('[data-shoot-day]',form).map(row=>({date:$('[name=shootDate]',row).value,startTime:$('[name=startTime]',row).value,endTime:$('[name=endTime]',row).value})).filter(day=>day.date||day.startTime||day.endTime);
   const previous=adminData?.events.find(event=>event.id===form.dataset.id);
   const legacy=previous&&$('[data-legacy-day]',form)&&legacyScheduleDay(previous);
-  const keepLegacy=legacy&&days.length===1&&days[0].date===legacy.date&&days[0].startTime===legacy.startTime&&!days[0].endTime;
+  const zone=timeZone.trim();
+  if(days.length&&!zone)throw new Error('Choose the time zone where the shoot takes place.');
+  const keepLegacy=legacy&&zone===(previous.timeZone||'America/Phoenix')&&days.length===1&&days[0].date===legacy.date&&days[0].startTime===legacy.startTime&&!days[0].endTime;
   if((modelSpots==='')!==(photographerSpots===''))throw new Error('Enter both limits to split spots by role.');
   const spots=modelSpots===''?{}:{modelSpots:Number(modelSpots),photographerSpots:Number(photographerSpots)};
-  const payload={...fields,...spots,beforeBooking,destinationTravelSetId:destinationTravelSetId==='existing'?undefined:destinationTravelSetId,photographerPriceCents:Math.round(Number(data.photographerPrice)*100),modelPriceCents:Math.round(Number(data.modelPrice)*100),...(keepLegacy?{}:{schedule:days})};await api('/api/admin/events'+(form.dataset.id?'/'+form.dataset.id:''),form.dataset.id?'PATCH':'POST',payload);await loadPublic();await renderAccountPage(location.hash.slice(1));notify('Shoot saved.');}
+  const payload={...fields,...spots,timeZone:zone,beforeBooking,destinationTravelSetId:destinationTravelSetId==='existing'?undefined:destinationTravelSetId,photographerPriceCents:Math.round(Number(data.photographerPrice)*100),modelPriceCents:Math.round(Number(data.modelPrice)*100),...(keepLegacy?{}:{schedule:days})};await api('/api/admin/events'+(form.dataset.id?'/'+form.dataset.id:''),form.dataset.id?'PATCH':'POST',payload);await loadPublic();await renderAccountPage(location.hash.slice(1));notify('Shoot saved.');}
  });});
 async function accountAction(button,fn){if(button.disabled)return;button.disabled=true;try{await fn();}catch(e){notify(e.message,'danger');}finally{button.disabled=false;}}
 document.addEventListener('click',e=>{
@@ -2509,6 +2568,7 @@ document.addEventListener('click',e=>{
    notify('Attendance cancelled.');
   });
  }
+ if(b.matches('[data-delete-draft]'))void openDraftDeletion(b.dataset.deleteDraft);
  if(b.matches('[data-remove-draft],[data-restore-draft]')){
   const eventId=b.dataset.removeDraft||b.dataset.restoreDraft,removed=b.hasAttribute('data-remove-draft');
   accountAction(b,async()=>{
@@ -2519,11 +2579,18 @@ document.addEventListener('click',e=>{
  }
  if(b.matches('[data-new-event],[data-edit-event]')){const e=b.dataset.editEvent?adminData.events.find(e=>e.id===b.dataset.editEvent):{};$('#event-editor').innerHTML=eventEditor(e,adminData.travelSets);$('#event-editor').scrollIntoView({behavior:'smooth',block:'start'});$('[name=title]',$('#event-editor')).focus({preventScroll:true});}
  if(b.matches('[data-cancel-event]'))$('#event-editor').innerHTML='';
- if(b.matches('[data-add-shoot-day]')){
+ if(b.matches('[data-add-shoot-day],[data-duplicate-shoot-day]')){
   const rows=$('[data-shoot-days]',b.closest('form'));
   if(rows.children.length>=30){notify('A shoot can have up to 30 dates.','warning');return;}
-  rows.insertAdjacentHTML('beforeend',scheduleRow());
-  $('[name=shootDate]',rows.lastElementChild).focus();
+  const source=b.closest('[data-shoot-day]');
+  if(source){
+   const times={startTime:$('[name=startTime]',source).value,endTime:$('[name=endTime]',source).value};
+   source.insertAdjacentHTML('afterend',scheduleRow(times));
+   $('[name=shootDate]',source.nextElementSibling).focus();
+  }else{
+   rows.insertAdjacentHTML('beforeend',scheduleRow());
+   $('[name=shootDate]',rows.lastElementChild).focus();
+  }
  }
  if(b.matches('[data-remove-shoot-day]')){
   const row=b.closest('[data-shoot-day]'),rows=row.parentElement;

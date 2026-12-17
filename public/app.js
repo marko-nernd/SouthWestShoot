@@ -115,7 +115,11 @@ function updateMaintenanceNotice() {
 }
 const usd = new Intl.NumberFormat('en-US', {style:'currency',currency:'USD'});
 const formatPrice = cents => usd.format(Number(cents)/100);
-const eventDate=e=>e.startsAt?new Intl.DateTimeFormat('en-US',{dateStyle:'medium',timeStyle:'short',timeZone:'America/Phoenix'}).format(new Date(e.startsAt))+' AZ':e.year;
+const shootLocalZone=event=>event.timeZone||'America/Phoenix';
+const shootDateOnly=value=>/^\d{4}-\d{2}-\d{2}$/.test(value);
+const eventDate=event=>event.startsAt?new Intl.DateTimeFormat('en-US',shootDateOnly(event.startsAt)
+ ?{dateStyle:'medium',timeZone:'UTC'}
+ :{dateStyle:'medium',timeStyle:'short',timeZone:shootLocalZone(event)}).format(new Date(event.startsAt)):event.year;
 const admissionPrice = (event, role) => (role === 'photographer' ? event.photographerPriceCents : event.modelPriceCents) ?? event.priceCents ?? 0;
 const admissionLabel = cents => cents ? formatPrice(cents) : 'Free';
 let shootServiceFee=250,shootProcessingRate=0.025;
@@ -136,35 +140,38 @@ function shootAdmission(event) {
 const eventDateMarkup = event => event.startsAt
  ? `<time datetime="${escapeHTML(event.startsAt)}">${escapeHTML(eventDate(event))}</time>`
  : escapeHTML(event.year);
-const scheduleTime = new Intl.DateTimeFormat('en-US',{hour:'numeric',minute:'2-digit',timeZone:'America/Phoenix'});
-const scheduleDay = new Intl.DateTimeFormat('en-US',{weekday:'short',month:'short',day:'numeric',year:'numeric',timeZone:'America/Phoenix'});
+const shootClock=timeZone=>new Intl.DateTimeFormat('en-US',{hour:'numeric',minute:'2-digit',timeZone});
+const shootBadgeDay=timeZone=>new Intl.DateTimeFormat('en-US',{month:'short',day:'numeric',timeZone});
+const shootWallClock=shootClock('UTC');
+const shootWallBadgeDay=shootBadgeDay('UTC');
+const shootScheduleDay=new Intl.DateTimeFormat('en-US',{weekday:'short',month:'short',day:'numeric',year:'numeric',timeZone:'UTC'});
 function eventScheduleMarkup(event) {
  if(!event.schedule?.length)return eventDateMarkup(event);
  return `<ul class="shoot-schedule">${event.schedule.map(day=>{
-  const start=new Date(`${day.date}T${day.startTime}:00-07:00`);
-  const end=new Date(`${day.date}T${day.endTime}:00-07:00`);
-  return `<li><time datetime="${start.toISOString()}">${scheduleDay.format(start)}</time><span>${scheduleTime.format(start)}–${scheduleTime.format(end)} AZ</span></li>`;
+  const start=new Date(`${day.date}T${day.startTime}:00Z`);
+  const end=new Date(`${day.date}T${day.endTime}:00Z`);
+  return `<li><time datetime="${escapeHTML(day.date)}">${shootScheduleDay.format(start)}</time><span>${shootWallClock.format(start)}–${shootWallClock.format(end)} local</span></li>`;
  }).join('')}</ul>`;
 }
-const shootBadgeDate=new Intl.DateTimeFormat('en-US',{month:'short',day:'numeric',timeZone:'America/Phoenix'});
 function shootDateBadge(event) {
  if(event.schedule?.length>1){
   const shown=event.schedule.slice(0,3),remaining=event.schedule.length-shown.length;
   return `<div class="event-date-badge event-date-badge-days">${shown.map(day=>{
-   const start=new Date(`${day.date}T${day.startTime}:00-07:00`);
-   return `<time datetime="${start.toISOString()}"><strong>${shootBadgeDate.format(start)}</strong>
-    <span>${scheduleTime.format(start).replace(':00','')} AZ</span></time>`;
+   const localStart=`${day.date}T${day.startTime}`;
+   const start=new Date(localStart+':00Z');
+   return `<time datetime="${escapeHTML(localStart)}"><strong>${shootWallBadgeDay.format(start)}</strong>
+    <span>${shootWallClock.format(start).replace(':00','')}</span></time>`;
   }).join('')}${remaining?`<span>+${remaining} ${remaining===1?'date':'dates'}</span>`:''}</div>`;
  }
- const startValue=event.startsAt;
- const dateOnly=/^\d{4}-\d{2}-\d{2}$/.test(startValue);
- const start=new Date(dateOnly?`${startValue}T12:00:00-07:00`:startValue);
+ const startValue=event.startsAt,dateOnly=shootDateOnly(startValue);
+ const start=new Date(startValue);
  if(!startValue||!Number.isFinite(start.getTime())){
   return event.year?`<span class="event-date-badge"><strong>${escapeHTML(event.year)}</strong></span>`:'';
  }
+ const zone=dateOnly?'UTC':shootLocalZone(event),day=shootBadgeDay(zone);
  const end=new Date(event.endsAt);
- const date=Number.isFinite(end.getTime())&&end>start?shootBadgeDate.formatRange(start,end):shootBadgeDate.format(start);
- const time=dateOnly?'':scheduleTime.format(start).replace(':00','')+' AZ';
+ const date=Number.isFinite(end.getTime())&&end>start?day.formatRange(start,end):day.format(start);
+ const time=dateOnly?'':shootClock(zone).format(start).replace(':00','');
  return `<time class="event-date-badge" datetime="${escapeHTML(startValue)}">
   <strong>${escapeHTML(date)}</strong>
   ${time?`<span>${escapeHTML(time)}</span>`:''}

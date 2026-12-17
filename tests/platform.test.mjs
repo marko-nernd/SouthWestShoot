@@ -87,6 +87,25 @@ test('shoot schedules sort dates and compute capacity from both roles',async()=>
  assert.equal((await create([{...first,endTime:'09:59'}])).status,400);
  assert.equal((await create([{...first,date:'2099-02-29'}])).status,400);
 });
+test('destination schedules store real opening and closing times with local daylight saving',async()=>{
+ const create=(timeZone,schedule)=>call('/api/admin/events','POST',{title:'Local schedule',status:'draft',
+  location:'Los Angeles',image:'/assets/hero.jpg',capacity:1,timeZone,schedule},admin);
+ const winter={date:'2030-01-15',startTime:'09:00',endTime:'11:30'};
+ const summer={date:'2030-07-15',startTime:'09:00',endTime:'11:30'};
+ const local=await create('America/Los_Angeles',[summer,winter]);
+ assert.equal(local.status,201);
+ assert.equal(local.data.event.timeZone,'America/Los_Angeles');
+ assert.deepEqual(local.data.event.schedule,[winter,summer]);
+ assert.equal(local.data.event.startsAt,'2030-01-15T17:00:00.000Z');
+ assert.equal(local.data.event.endsAt,'2030-07-15T18:30:00.000Z');
+ const abroad=await create('Asia/Bangkok',[{...winter,date:'2030-01-01',startTime:'03:00'}]);
+ assert.equal(abroad.status,201);
+ assert.equal(abroad.data.event.startsAt,'2029-12-31T20:00:00.000Z');
+ assert.equal(abroad.data.event.year,'2030');
+ assert.equal((await create('Invalid/Zone',[winter])).status,400);
+ const gap=await create('America/Los_Angeles',[{date:'2030-03-10',startTime:'02:30',endTime:'03:30'}]);
+ assert.equal(gap.status,400);
+});
 test('shoot prices are scoped to the signed-in role and new categories are saved',async()=>{
  for(const [session,price] of [['',undefined],[model,0],[photographer,3200]]){
   const {data}=await call('/api/public','GET',undefined,session);
@@ -1158,6 +1177,43 @@ test('media details require current usage confirmation and detach a removed draf
  assert.equal(Number((await app.store.one("SELECT COUNT(*) AS total FROM audit WHERE action='media.deleted' AND detail LIKE ?",id+'%')).total),1);
 });
 
+test('permanent deletion only removes discarded drafts and deletes their flyer only when requested',async()=>{
+ const image='data:image/png;base64,'+(await sharp({create:{width:10,height:12,channels:3,background:'#a15d24'}}).png().toBuffer()).toString('base64');
+ const upload=(await call('/api/uploads','POST',{purpose:'event',data:image},admin)).data;
+ const {filename}=await app.store.one('SELECT filename FROM uploads WHERE id=?',upload.id);
+ const route='/api/admin/events';
+ const create=async(title)=>(await call(route,'POST',{title,status:'draft',image:upload.url,capacity:1},admin)).data.event.id;
+ const remove=eventId=>call(route+'/'+eventId+'/draft-disposition','POST',{removed:true},admin);
+ const first=await create('Delete draft without flyer');
+ const second=await create('Delete draft with flyer');
+ const shared=await create('Keep shoot with reused flyer');
+ const firstRoute=route+'/'+first+'/delete-draft',secondRoute=route+'/'+second+'/delete-draft';
+ assert.equal((await call(firstRoute,'DELETE',{confirm:true},admin)).status,404);
+ assert.equal((await remove(first)).status,200);
+ assert.equal((await remove(second)).status,200);
+ assert.equal((await call(firstRoute,'DELETE',{confirm:true})).status,401);
+ assert.equal((await call(firstRoute,'DELETE',{},admin)).status,400);
+ assert.equal((await call(firstRoute,'DELETE',{confirm:true},admin)).status,200);
+ assert.equal(await app.store.one('SELECT id FROM events WHERE id=?',first),undefined);
+ await access(path.join(dir,'uploads',filename));
+ assert.equal((await call(route+'/'+first+'/draft-disposition','POST',{removed:false},admin)).status,404);
+
+ const review=(await call(secondRoute,'GET',undefined,admin)).data;
+ assert.equal(review.uploadId,upload.id);
+ assert.deepEqual(review.uses.map(use=>use.label),['Keep shoot with reused flyer · draft']);
+ const settingsRoute='/api/admin/settings';
+ assert.equal((await call(settingsRoute,'PATCH',{communityImage:upload.url},admin)).status,200);
+ const deletion={confirm:true,uploadId:upload.id,usageToken:review.usageToken};
+ assert.equal((await call(secondRoute,'DELETE',deletion,admin)).status,409);
+ const refreshed=(await call(secondRoute,'GET',undefined,admin)).data;
+ assert.ok(refreshed.uses.some(use=>use.label==='Homepage community image'));
+ assert.equal((await call(secondRoute,'DELETE',{...deletion,usageToken:refreshed.usageToken},admin)).status,200);
+ assert.equal(await app.store.one('SELECT id FROM events WHERE id=?',second),undefined);
+ assert.equal(await app.store.one('SELECT id FROM uploads WHERE id=?',upload.id),undefined);
+ await assert.rejects(access(path.join(dir,'uploads',filename)),{code:'ENOENT'});
+ assert.equal((await call(route+'/'+shared+'/preview','GET',undefined,admin)).data.event.image,'/assets/hero.jpg');
+ assert.equal((await call('/api/public')).data.settings.communityImage,'/assets/studio.jpg');
+});
 test('community images preview privately and publish with the saved description and framing',async()=>{
  const route='/api/admin/settings',library='/api/admin/media?kind=website-images';
  const original=(await call('/api/public')).data.settings;

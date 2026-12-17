@@ -558,3 +558,11 @@
 .shoot-admin-ratings ul { list-style: none; margin: .6rem 0 0; padding: 0; }
 .shoot-admin-ratings li { display: flex; justify-content: space-between; gap: 1rem; padding: .3rem 0; }
 .shoot-admin-ratings small { opacity: .75; text-transform: capitalize; }
+
+.shoot-schedule-editor .shoot-time-zone { max-width: 24rem; margin-bottom: 12px; }
+.shoot-day-actions { gap: 6px; flex-wrap: wrap; }
+.shoot-day-actions .quiet-button { min-height: 44px; }
+@media (max-width: 600px) {
+ .shoot-day-actions { grid-column: 1 / -1; }
+}
+#delete-draft-dialog .event-flyer-preview { width: min(100%, 150px); margin-bottom: 12px; }

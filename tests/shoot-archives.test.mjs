@@ -136,7 +136,7 @@ test('shoot cards place the short Arizona date and time on the flyer',()=>{
  const html=card(event);
  assert.ok(html.indexOf('class="event-date-badge"')<html.indexOf('class="event-meta"'));
  assert.match(html,/May 1.{1,5}3/);
- assert.match(html,/<span>9 AM AZ<\/span>/);
+ assert.match(html,/<span>9 AM<\/span>/);
  assert.doesNotMatch(html,/class="shoot-date"/);
  assert.match(shootDateBadge({startsAt:'2099-05-01'}),/May 1/);
  assert.doesNotMatch(shootDateBadge({startsAt:'2099-05-01'}),/ AM | PM /);
@@ -145,8 +145,8 @@ test('shoot cards place the short Arizona date and time on the flyer',()=>{
   {date:'2099-05-01',startTime:'09:00',endTime:'12:00'},
   {date:'2099-05-03',startTime:'13:30',endTime:'17:00'}
  ]});
- assert.match(individual,/<strong>May 1<\/strong>\s*<span>9 AM AZ<\/span>/);
- assert.match(individual,/<strong>May 3<\/strong>\s*<span>1:30 PM AZ<\/span>/);
+ assert.match(individual,/<strong>May 1<\/strong>\s*<span>9 AM<\/span>/);
+ assert.match(individual,/<strong>May 3<\/strong>\s*<span>1:30 PM<\/span>/);
 });
 
 test('homepage shoot cards reuse the flyer date badge and show title, location and type on one metadata row',()=>{

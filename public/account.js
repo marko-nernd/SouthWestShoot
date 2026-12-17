@@ -1574,22 +1574,23 @@ function staffPageChecks(pages,selection,level){
    <input type="checkbox" name="staffPage" value="${esc(key)}" ${checked(selection.includes(key))}> ${esc(label)}</label>`).join('')}</div>
  </fieldset>`;
 }
-function adminStaff({staff,pages,defaults}){
+function adminStaff({staff,pages,defaults,adminLimit=3}){
  staffDefaultPages=defaults;
- const adminFilled=staff.some(person=>person.enabled&&person.level==='admin');
+ const activeAdmins=staff.filter(person=>person.enabled&&person.level==='admin').length;
+ const adminFilled=activeAdmins>=adminLimit;
  return `<section class="work-panel">
   <h2>Staff access</h2>
-  <p>One Super Admin controls staff access. There is one active Admin slot. You can add multiple Managers or Editors.</p>
+  <p>One Super Admin manages staff access. Admin slots in use: ${activeAdmins} of ${adminLimit}. You can add multiple Managers or Editors.</p>
   <ul>
    <li><strong>Admin</strong> manages site operations, payments, and settings.</li>
+   <li>Staff invitations are emailed and expire after 24 hours. Pending invitations reserve an Admin slot.</li>
    <li>Choose which pages each Manager and Editor can open.</li>
   </ul>
-  <div data-staff-setup class="reset-result"></div>
  </section>
  <section class="work-panel"><h2>Staff accounts</h2>
   ${!staff.length?'<p>No staff accounts added yet.</p>':''}
   ${staff.filter(person=>person.level!=='super-admin').map(person=>`<details class="email-template">
-   <summary>${esc(person.name)} <span>${esc(staffLabels[person.level]||'Unassigned')} · ${person.enabled?'Active':'Disabled'}</span></summary>
+   <summary>${esc(person.name)} <span>${esc(staffLabels[person.level]||'Unassigned')} · ${!person.enabled?'Disabled':person.setupPending?'Setup pending':'Active'}</span></summary>
    <p>${esc(person.email)}</p>
    <form class="platform-form" data-form="staff-access" data-id="${esc(person.id)}">
     <label>Staff level<select name="level" data-staff-level>${staffLevelOptions(person.level||'editor')}</select></label>
@@ -1597,8 +1598,9 @@ function adminStaff({staff,pages,defaults}){
     ${staffPageChecks(pages,person.pages??defaults[person.level||'editor']??[],person.level)}
     ${formMessage}<button class="quiet-button" type="submit">Save access</button>
    </form>
+   <button type="button" class="quiet-button danger" data-remove-staff="${esc(person.id)}" data-staff-name="${esc(person.name)}">Remove staff account</button>
    ${person.setupPending&&person.enabled?`<form class="platform-form" data-form="staff-setup" data-id="${esc(person.id)}">
-    ${formMessage}<button type="submit" class="quiet-button">Create a new setup link</button></form>`:''}
+    ${formMessage}<button type="submit" class="quiet-button">Resend setup email</button></form>`:''}
   </details>`).join('')}
  </section>
  <section class="work-panel"><h2>Add staff account</h2>
@@ -1609,7 +1611,7 @@ function adminStaff({staff,pages,defaults}){
     ${adminFilled?'':'<option value="admin">Admin</option>'}<option value="manager">Manager</option><option value="editor" selected>Editor</option>
    </select></label>
    ${staffPageChecks(pages,defaults.editor,'editor')}
-   ${formMessage}<button class="button" type="submit">Create staff account</button>
+   ${formMessage}<button class="button" type="submit">Create account and send invitation</button>
   </form>
  </section>`;
 }
@@ -1974,13 +1976,9 @@ document.addEventListener('submit',e=>{const form=e.target;if(!form.matches('[da
    :await api('/api/admin/staff/'+id,'PATCH',{level:data.level,enabled:form.elements.enabled.checked,pages});
   if(!form.isConnected)return;
   await renderAccountPage(location.hash.slice(1));
-  const holder=$('[data-staff-setup]');
-  if(result.setupPath&&holder){
-   holder.innerHTML=`<p>Share this one-time setup link privately with the staff member. It expires in 60 minutes.</p>
-    <label>Setup link<input readonly value="${esc(location.origin+result.setupPath)}"></label>`;
-   holder.scrollIntoView({block:'nearest'});
-  }
-  notify(result.setupPath?'Setup link created.':'Staff access updated.');
+  if(kind==='staff-access')notify('Staff access updated.');
+  else if(result.emailSent)notify('Setup email sent. The link expires in 24 hours.');
+  else notify('Email delivery failed. Use Resend setup email on the pending staff account.','warning');
   return;
  }
  if(kind==='tester-invite'){
@@ -2325,6 +2323,13 @@ document.addEventListener('click',e=>{
  if(b.matches('[data-request-decision]'))accountAction(b,async()=>{await api('/api/admin/requests/'+b.dataset.requestDecision,'PATCH',{status:b.dataset.status});await loadPublic();await renderAccountPage(location.hash.slice(1));notify('Attendance request updated.');});
  if(b.matches('[data-withdraw]'))accountAction(b,async()=>{await api('/api/requests/'+b.dataset.withdraw,'PATCH',{});await loadPublic();await renderAccountPage(location.hash.slice(1));notify('Request withdrawn.');});
  if(b.matches('[data-reset-user]'))accountAction(b,async()=>{const d=await api('/api/admin/reset/'+b.dataset.resetUser,'POST',{}),container=$('#reset-'+b.dataset.resetUser);container.innerHTML=`<p class="help-copy">Send this private link directly to the member. It expires in 60 minutes and works once. No email has been sent.</p><label>Private reset link<input readonly value="${esc(location.origin+'/'+d.path)}"></label>`;});
+ if(b.matches('[data-remove-staff]')&&window.confirm(`Permanently remove ${b.dataset.staffName}’s staff account? Their access and any pending setup link will be revoked.`)){
+  accountAction(b,async()=>{
+   await api('/api/admin/staff/'+encodeURIComponent(b.dataset.removeStaff),'DELETE');
+   if(location.hash==='#admin/staff')await renderAccountPage('admin/staff');
+   notify('Staff account removed.');
+  });
+ }
  if(b.matches('[data-delete-member]')){
   const member=adminMemberRecords.get(b.dataset.deleteMember);
   if(member&&window.confirm(`Permanently delete ${member.name} and all their uploaded files? Any payment history will be kept without their account details.`)){

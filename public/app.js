@@ -438,9 +438,14 @@ function notify(message,type='success') {
  if(toast.showPopover&&!toast.matches(':popover-open'))toast.showPopover();
  toastTimer=setTimeout(dismissToast,4000);
 }
+function collaborationPreference(value){
+ return value==='yes'?'Yes':value==='no'?'No':'Not provided';
+}
 function shootRatingRows(ratings){
- return ratings.map(rating=>`<li><span>${escapeHTML(rating.name)} <small>${escapeHTML(rating.role)}</small></span>
-  <strong>${rating.half_stars/2} / 5</strong></li>`).join('');
+ return ratings.map(rating=>`<li><div class="shoot-rating-feedback"><span>${escapeHTML(rating.name)} <small>${escapeHTML(rating.role)}</small></span>
+  ${Object.hasOwn(rating,'work_again')?`<p class="rating-preference">Work together again: <strong>${collaborationPreference(rating.work_again)}</strong></p>`:''}
+  ${rating.comment?`<p class="rating-comment">${escapeHTML(rating.comment)}</p>`:''}</div>
+  <strong class="rating-score">${rating.half_stars/2} / 5</strong></li>`).join('');
 }
 function ratingAverage(ratings){
  return ratings.length?(ratings.reduce((total,rating)=>total+rating.half_stars,0)/(2*ratings.length)).toFixed(2):'—';
@@ -488,10 +493,10 @@ function ratingWorkflowPreview(attendees){
  const people=[...attendees.model.map(person=>({...person,role:'model'})),
   ...attendees.photographer.map(person=>({...person,role:'photographer'}))];
  const examples=[people.find(person=>person.role==='model'),people.find(person=>person.role==='photographer')].filter(Boolean)
-  .map((person,index)=>({...person,half_stars:index===0?9:10}));
+  .map((person,index)=>({...person,half_stars:index===0?9:10,comment:index===0?'Great location and an organized shoot.':'Enjoyed the experience.'}));
  if(!examples.length)return '';
  const peers=examples.flatMap(reviewer=>examples.filter(target=>target.id!==reviewer.id).map(target=>({
-  ...reviewer,target_user_id:target.id,target_name:target.name,target_role:target.role
+  ...reviewer,target_user_id:target.id,target_name:target.name,target_role:target.role,comment:"Professional and easy to collaborate with.",work_again:"yes"
  })));
  return `<details class="shoot-admin-ratings rating-workflow-preview">
   <summary>Preview rating workflow</summary>

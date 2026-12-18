@@ -1516,7 +1516,7 @@ test('event and attendee ratings open the next day and remain private to admins'
  const ongoing=await seed(new Date(Date.now()+86_400_000).toISOString());
  const sameDay=await seed(now);
  const unpaid=await seed('2020-01-02T15:00:00-07:00',5000);
- const rate=(booking,stars,session=modelSession)=>call('/api/requests/'+booking+'/rating','POST',{stars},session);
+ const rate=(booking,stars,session=modelSession,feedback={})=>call('/api/requests/'+booking+'/rating','POST',{stars,...feedback},session);
  assert.equal((await rate(past.requestId,4.2)).status,400);
  assert.equal((await rate(ongoing.requestId,4.5)).status,403);
  assert.equal((await rate(sameDay.requestId,4.5)).status,403);
@@ -1524,7 +1524,9 @@ test('event and attendee ratings open the next day and remain private to admins'
  assert.equal((await rate(unpaid.requestId,4.5)).status,403);
  assert.equal((await rate(past.requestId,4.5,photoSession)).status,404);
  assert.equal((await call('/api/my-requests/'+past.requestId,'GET',undefined,modelSession)).data.request.ratingSubmitted,false);
- assert.equal((await rate(past.requestId,4.5)).status,201);
+ assert.equal((await rate(past.requestId,4.5,modelSession,{comment:'x'.repeat(1001)})).status,400);
+ assert.equal((await rate(past.requestId,4.5,modelSession,{workAgain:'yes'})).status,400);
+ assert.equal((await rate(past.requestId,4.5,modelSession,{comment:'Great event'})).status,201);
  assert.equal((await rate(past.requestId,5)).status,409);
  const attendanceRoute='/api/admin/events/'+past.eventId+'/attendees';
  const eligible=await call(attendanceRoute,'GET',undefined,adminSession);
@@ -1539,15 +1541,16 @@ test('event and attendee ratings open the next day and remain private to admins'
  assert.equal(photoDetails.payment,undefined);
  assert.equal(photoDetails.peerRatingTargets[0].id,modelUser.uid);
  assert.equal(photoDetails.peerRatingTargets[0].half_stars,undefined);
- const peerRate=(booking,targetUserId,stars,session=modelSession)=>
-  call('/api/requests/'+booking+'/rating','POST',{targetUserId,stars},session);
+ const peerRate=(booking,targetUserId,stars,session=modelSession,feedback={})=>
+  call('/api/requests/'+booking+'/rating','POST',{targetUserId,stars,...feedback},session);
  assert.equal((await peerRate(past.requestId,modelUser.uid,4)).status,400);
  assert.equal((await peerRate(past.requestId,otherModel.uid,4)).status,403);
  assert.equal((await peerRate(sameDay.requestId,photoUser.uid,4)).status,403);
  assert.equal((await peerRate(past.requestId,photoUser.uid,4.2)).status,400);
- assert.equal((await peerRate(past.requestId,photoUser.uid,4.5)).status,201);
+ assert.equal((await peerRate(past.requestId,photoUser.uid,4.5,modelSession,{workAgain:'maybe'})).status,400);
+ assert.equal((await peerRate(past.requestId,photoUser.uid,4.5,modelSession,{comment:'Professional photographer',workAgain:'yes'})).status,201);
  assert.equal((await peerRate(past.requestId,photoUser.uid,5)).status,409);
- assert.equal((await peerRate(photoBooking,modelUser.uid,5,photoSession)).status,201);
+ assert.equal((await peerRate(photoBooking,modelUser.uid,5,photoSession,{comment:'Different creative styles',workAgain:'no'})).status,201);
  assert.equal((await call(attendanceRoute,'POST',{memberId:otherModel.uid},adminSession)).status,201);
  assert.equal((await peerRate(past.requestId,otherModel.uid,4)).status,201);
  assert.equal((await rate(photoBooking,0.5,photoSession)).status,201);
@@ -1555,7 +1558,7 @@ test('event and attendee ratings open the next day and remain private to admins'
  assert.equal(request.ratingSubmitted,true);
  assert.equal(request.half_stars,undefined);
  assert.equal(request.peerRatingsPending,0);
- assert.ok(request.peerRatingTargets.every(target=>target.submitted===true&&target.half_stars===undefined));
+ assert.ok(request.peerRatingTargets.every(target=>target.submitted===true&&target.half_stars===undefined&&target.comment===undefined&&target.work_again===undefined));
  const route='/api/admin/events/'+past.eventId+'/attendees';
  assert.equal((await call(route,'GET',undefined,modelSession)).status,403);
  const limited=await call(route,'GET',undefined,managerSession);
@@ -1570,11 +1573,16 @@ test('event and attendee ratings open the next day and remain private to admins'
  assert.equal(received[0].half_stars,9);
  assert.equal(received[0].event_id,past.eventId);
  assert.equal(received[0].eventTitle,'Ratings fixture');
+ assert.equal(received[0].comment,'Professional photographer');
+ assert.equal(received[0].work_again,'yes');
  for(const session of [await login('admin@example.test'),adminSession]){
   const result=await call(route,'GET',undefined,session);
   assert.equal(result.status,200);
   assert.deepEqual(result.data.ratings.map(rating=>[rating.role,rating.half_stars]).sort(),[['model',9],['photographer',1]]);
   assert.equal(result.data.peerRatings.length,3);
+  assert.equal(result.data.ratings.find(rating=>rating.role==='model').comment,'Great event');
+  assert.equal(result.data.peerRatings.find(rating=>rating.target_user_id===modelUser.uid).work_again,'no');
+  assert.equal(result.data.peerRatings.find(rating=>rating.target_user_id===otherModel.uid).work_again,null);
   assert.ok(result.data.peerRatings.some(rating=>rating.target_user_id===photoUser.uid&&rating.half_stars===9));
   assert.ok(result.data.peerRatings.some(rating=>rating.target_user_id===modelUser.uid&&rating.half_stars===10));
   assert.ok(result.data.peerRatings.some(rating=>rating.target_user_id===otherModel.uid&&rating.half_stars===8));

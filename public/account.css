@@ -558,6 +558,13 @@
 .shoot-admin-ratings ul { list-style: none; margin: .6rem 0 0; padding: 0; }
 .shoot-admin-ratings li { display: flex; justify-content: space-between; gap: 1rem; padding: .3rem 0; }
 .shoot-admin-ratings small { opacity: .75; text-transform: capitalize; }
+.shoot-rating-feedback { min-width: 0; }
+.rating-comment { white-space: pre-wrap; overflow-wrap: anywhere; }
+td.rating-comment { min-width: 12rem; max-width: 22rem; white-space: pre-wrap; }
+.shoot-rating-feedback p { margin: .35rem 0 0; }
+.rating-preference { font-size: .85rem; }
+.rating-score { white-space: nowrap; align-self: start; }
+.shoot-rating-form textarea { resize: vertical; }
 
 .shoot-schedule-editor .shoot-time-zone { max-width: 24rem; margin-bottom: 12px; }
 .shoot-day-actions { gap: 6px; flex-wrap: wrap; }

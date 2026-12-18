@@ -286,8 +286,13 @@ test('View status opens the booking details in place with links to the opposite 
 
 test('admin member and attendance information stays in a compact table row',()=>{
  const source=readFileSync(new URL('../public/account.js',import.meta.url),'utf8');
+ const appSource=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const node={addEventListener(){}};
+ const collaborationPreference=runInNewContext(appSource+'\ncollaborationPreference',{
+  document:{querySelector:()=>node,querySelectorAll:()=>[],addEventListener(){}},window:{addEventListener(){}}
+ });
  const {adminMembers,adminRequests,adminMemberProfile}=runInNewContext(source+'\n({adminMembers,adminRequests,adminMemberProfile})',{
-  document:{addEventListener(){}},escapeHTML:String
+  document:{addEventListener(){}},escapeHTML:String,collaborationPreference
  });
  const recorded='2026-12-11T16:00:00Z';
  const member={id:'member-id',name:'Example Model',role:'model',email:'model@example.test',status:'approved',lastLoginAt:recorded,profile:{}};
@@ -302,13 +307,17 @@ test('admin member and attendance information stays in a compact table row',()=>
  assert.match(memberRows,/data-edit-member="member-id"/);
  assert.match(memberRows,/href="#admin\/members\/member-id"/);
  const ratingsPage=adminMemberProfile(member,[
-  {name:'Example Photographer',role:'photographer',event_id:'event-1',eventTitle:'Desert shoot',half_stars:9,created:recorded},
+  {name:'Example Photographer',role:'photographer',event_id:'event-1',eventTitle:'Desert shoot',half_stars:9,created:recorded,comment:'Great communication',work_again:'yes'},
   {name:'Another Model',role:'model',event_id:'event-2',eventTitle:'Beach shoot',half_stars:10,created:recorded}
  ]);
  assert.match(ratingsPage,/Private ratings received/);
  assert.match(ratingsPage,/<strong>4.75<\/strong>/);
  assert.match(ratingsPage,/Individual attendee ratings/);
  assert.match(ratingsPage,/Example Photographer/);
+ assert.match(ratingsPage,/Work together again/);
+ assert.match(ratingsPage,/<td>Yes<\/td>/);
+ assert.match(ratingsPage,/Great communication/);
+ assert.match(ratingsPage,/Not provided/);
  assert.match(ratingsPage,/href="\/shoots\/event-1">Desert shoot/);
  assert.equal((attendance.match(/<tbody><tr>/g)||[]).length,1);
  assert.match(attendance,/#admin\/members\/member-id/);
@@ -770,6 +779,12 @@ test('shoot ratings show five stars with half steps and hide the submitted score
   {id:'target',name:'Example photographer',role:'photographer',submitted:false}]})`,context);
  assert.match(peer,/Rate Example photographer/);
  assert.match(peer,/data-target-user-id="target"/);
+ assert.match(peer,/name="comment"[^>]*maxlength="1000"/);
+ assert.match(peer,/name="workAgain"/);
+ assert.match(peer,/<option value="yes">/);
+ assert.match(peer,/<option value="no">/);
+ assert.match(eligible,/name="comment"/);
+ assert.doesNotMatch(eligible,/name="workAgain"/);
  assert.equal((peer.match(/name="stars"/g)||[]).length,10);
 });
 

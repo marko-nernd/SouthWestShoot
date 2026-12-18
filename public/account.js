@@ -574,6 +574,8 @@ function shootRatingCard(request,target,preview){
    ${target?`<div class="rating-attendee">${avatar({name:target.name,profile:{avatar:target.avatar}})}<span>${esc(roleLabel(target.role))}</span></div>`:''}
    <div class="shoot-rating-stars">${choices}</div>
   </fieldset>
+  <label>Comment (optional)<textarea name="comment" rows="3" maxlength="1000" placeholder="Share feedback about ${target?'this attendee':'this shoot'}."></textarea></label>
+  ${target?'<label>Would you work with this person again?<select name="workAgain"><option value="">Choose a preference (optional)</option><option value="yes">Yes, I would work with them again</option><option value="no">No, I would prefer not to work with them again</option></select></label>':''}
   ${preview?'<button type="button" class="quiet-button" disabled>Submit rating (preview)</button></div>':
    `${formMessage}<button type="submit" class="quiet-button">Submit rating</button></form>`}`;
 }
@@ -582,7 +584,7 @@ function shootRatingPanel(request,preview=false) {
  const targets=request.peerRatingTargets??[];
  return `<section class="shoot-rating-panel" data-rating-panel>
   <h3>Rate your experience</h3>
-  <p class="panel-intro">Only Admin and Super Admin can see your ratings. Select a score from 0.5 to 5 stars.</p>
+  <p class="panel-intro">Only Admin and Super Admin can see your ratings, comments and collaboration preferences. Select a score from 0.5 to 5 stars.</p>
   ${shootRatingCard(request,null,preview)}
   ${targets.length?`<h3 class="peer-rating-heading">Rate other attendees</h3>
    <div class="peer-rating-list">${targets.map(target=>shootRatingCard(request,target,preview)).join('')}</div>`:''}
@@ -1142,6 +1144,8 @@ function adminMemberProfile(user,ratings){
   <td>${esc(rating.name)} <small>${esc(roleLabel(rating.role))}</small></td>
   <td><a class="member-admin-link" href="/shoots/${encodeURIComponent(rating.event_id)}">${esc(brandText(rating.eventTitle))}</a>${rating.eventStartsAt?`<small class="rating-event-date">${ledgerDate(rating.eventStartsAt,rating.eventTimeZone)}</small>`:''}</td>
   <td><strong>${rating.half_stars/2} / 5</strong></td>
+  <td>${esc(collaborationPreference(rating.work_again))}</td>
+  <td class="rating-comment">${rating.comment?esc(rating.comment):'—'}</td>
   <td>${ledgerDate(rating.created)}</td>
  </tr>`).join('');
  return `<section class="work-panel admin-member-profile">
@@ -1152,7 +1156,7 @@ function adminMemberProfile(user,ratings){
   ${ratings?`<section class="admin-member-ratings">
    <h3>Private ratings received</h3>
    <div class="member-average-rating"><strong>${average??'—'}</strong><span>/ 5 · ${ratings.length} ${ratings.length===1?'rating':'ratings'}</span></div>
-   ${rows?ledgerTable('Individual attendee ratings',['Reviewer','Event attended','Rating','Submitted'],rows):'<p>No ratings received yet.</p>'}
+   ${rows?ledgerTable('Individual attendee ratings',['Reviewer','Event attended','Rating','Work together again','Comment','Submitted'],rows):'<p>No ratings received yet.</p>'}
   </section>`:''}
   ${memberPortfolioContent(user)}
   <dialog id="admin-member-dialog" aria-labelledby="admin-member-dialog-title"></dialog>
@@ -2385,7 +2389,8 @@ document.addEventListener('submit',e=>{const form=e.target;if(!form.matches('[da
  }
  if(kind==='shoot-rating'){
   const {id}=form.dataset;
-  await api('/api/requests/'+encodeURIComponent(id)+'/rating','POST',{stars:Number(data.stars),targetUserId:form.dataset.targetUserId});
+  await api('/api/requests/'+encodeURIComponent(id)+'/rating','POST',{stars:Number(data.stars),targetUserId:form.dataset.targetUserId,
+   comment:data.comment,workAgain:data.workAgain});
   const panel=form.closest('[data-rating-panel]'),label=$('legend',form).textContent;
   form.outerHTML=`<div class="rating-complete"><strong>${esc(label)}</strong><p class="notice" role="status">Rating submitted.</p></div>`;
   if(panel&&!$('[data-form="shoot-rating"]',panel)){

@@ -321,15 +321,11 @@ function memberDashboard(requests,user,publicMember) {
    <a class="button small" href="#shoots">Browse Shoots ↗</a>
   </div></div>
  <div class="stat-grid dashboard-stats">
-  <a href="#dashboard/requests"><span>Upcoming confirmed shoots</span><strong>${confirmed.length}</strong></a>
-  <a href="#dashboard/payments"><span>Payments to finish</span><strong>${paymentDue.length}</strong></a>
-  <a href="#dashboard/requests"><span>Requests awaiting review</span><strong>${awaitingReview.length}</strong></a>
+  <a href="#dashboard/requests"><span>UPCOMING CONFIRMED SHOOTS</span><strong>${confirmed.length}</strong></a>
+  <a href="#dashboard/payments"><span>PAYMENTS TO FINISH</span><strong>${paymentDue.length}</strong></a>
+  <a href="#dashboard/requests"><span>REQUESTS AWAITING REVIEW</span><strong>${awaitingReview.length}</strong></a>
+  <a href="#dashboard/requests"><span>RATINGS AVAILABLE</span><strong>${ratingDue.length}</strong></a>
  </div>
- ${ratingDue.length?`<section class="work-panel dashboard-panel"><h2>Ratings available</h2>
-  <p class="panel-intro">Rate the completed shoot and the people you attended with.</p>
-  ${ratingDue.map(request=>`<div class="dashboard-rating-row"><strong>${esc(brandText(request.event.title))}</strong>
-   <button type="button" class="quiet-button" data-view-request-status="${esc(request.id)}">Rate event &amp; attendees</button></div>`).join('')}
- </section>`:''}
  ${due?`<section class="work-panel dashboard-panel"><h2>Payment due</h2><p>${esc(brandText(due.event.title))}</p>
   <div class="dashboard-actions">${requestPayment(due)}<button type="button" class="quiet-button" data-view-request-status="${esc(due.id)}">View status</button></div>
  </section>`:''}

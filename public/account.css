@@ -222,7 +222,8 @@
  .dashboard-heading { flex-wrap: wrap; }
  .dashboard-header-actions { justify-content: flex-start; }
 }
-.dashboard-stats { grid-template-columns: repeat(auto-fit,minmax(min(130px,100%),1fr)); }
+.dashboard-stats { grid-template-columns: repeat(4,minmax(0,1fr)); }
+@media (max-width: 1050px) { .dashboard-stats { grid-template-columns: repeat(2,minmax(0,1fr)); } }
 .dashboard-stats a { padding: 16px; gap: 12px; }
 .dashboard-stats strong { font-size: 32px; }
 .dashboard-panel h3 { font-size: 18px; margin-bottom: 8px; }
@@ -641,7 +642,6 @@ td.rating-comment { min-width: 12rem; max-width: 22rem; white-space: pre-wrap; }
 .peer-rating-list > *, .rating-complete { border: 1px solid var(--line); padding: 12px; }
 .rating-attendee { display: flex; align-items: center; gap: 8px; margin-block: 8px; }
 .rating-attendee .member-avatar { width: 40px; height: 40px; font-size: 14px; }
-.dashboard-rating-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 0; }
 .peer-rating-group { border-top: 1px solid var(--line); padding: 10px 0; margin-top: 12px; }
 .peer-rating-group h4 a, .member-admin-link { color: var(--orange); }
 .member-rating-preview { border: 1px solid var(--line); margin: 12px 0; padding: 12px; }

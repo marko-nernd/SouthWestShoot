@@ -992,8 +992,10 @@ function memberProfileStats(u) {
   </details>`;
  }else overview.push(['Camera / equipment',[p.cameraBrand,p.cameraModel].filter(Boolean).join(' ')||p.camera,'camera']);
  const specialties=p.specialtyList??String(p.specialties??'').split(',').map(item=>item.trim()).filter(Boolean);
- const cards=profileStatCards(overview);
- return `${model?`<div class="model-profile-facts${cards?'':' model-profile-facts-empty'}">${cards}${details}</div>`:cards}
+ const cards=profileStatCards(model?overview.slice(0,1):overview);
+ const availability=model?profileStatCards(overview.slice(1)):'';
+ return `${model?`<div class="model-profile-facts${cards?'':' model-profile-facts-empty'}">${cards}${details}
+  ${availability?`<div class="model-profile-availability">${availability}</div>`:''}</div>`:cards}
   ${specialties.length?`<section class="creative-specialties"><h2 class="eyebrow icon-label">${uiIcon('specialties')}Specialties</h2><ul>${specialties.map(item=>`<li>${esc(item)}</li>`).join('')}</ul></section>`:''}`;
 }
 function memberProfileContent(u) {

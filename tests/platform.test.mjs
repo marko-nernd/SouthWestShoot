@@ -315,7 +315,7 @@ test('free bookings confirm immediately and cannot exceed the role limit',async(
  assert.equal((await call('/api/requests','POST',{eventId:event.id},photographer)).status,400);
 });
 test('removing a photo deletes its upload row and file after its last profile reference',async()=>{
- const image='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aN1sAAAAASUVORK5CYII=';
+ const image='data:image/png;base64,'+(await sharp({create:{width:20,height:20,channels:3,background:'#dd6030'}}).png().toBuffer()).toString('base64');
  const created=await call('/api/uploads','POST',{data:image,purpose:'profile'},model);
  assert.equal(created.status,201);
  const removed=created.data.id;
@@ -336,34 +336,42 @@ test('removing a photo deletes its upload row and file after its last profile re
  assert.equal((await fetch(base+'/media/'+removed)).status,404);
  assert.equal((await fetch(base+'/media/'+upload,{headers:{Cookie:photographer}})).status,200);
 });
-test('Selected work enforces four uploads and preserves existing larger portfolios',async()=>{
- const uid=id(),email='portfolio-limit@example.test';
- await app.store.run("INSERT INTO users(id,email,name,role,password,status,created) VALUES(?,?,?,'model',?,'approved',?)",
-  uid,email,'Portfolio Fixture',await hashPassword(password),new Date().toISOString());
- const session=await login(email);
- const photo='data:image/png;base64,'+(await sharp({create:{width:20,height:20,channels:3,background:'#dd6030'}}).png().toBuffer()).toString('base64');
- const upload=purpose=>call('/api/uploads','POST',{purpose,data:photo},session);
- const refs=[];
- for(let index=0;index<4;index++){
-  const result=await upload('portfolio');
-  assert.equal(result.status,201);
-  refs.push(result.data.id);
-  assert.deepEqual(result.data.user.profile.portfolio,refs);
+test('Selected work enforces role-specific limits, compresses uploads and preserves existing larger portfolios',async()=>{
+ const image=await sharp({create:{width:2000,height:1800,channels:3,background:'#dd6030'}}).png().toBuffer();
+ const photo='data:image/png;base64,'+image.toString('base64');
+ for(const [role,limit] of [['model',10],['photographer',3]]){
+  const uid=id(),email=role+'-portfolio-limit@example.test';
+  await app.store.run("INSERT INTO users(id,email,name,role,password,status,created) VALUES(?,?,?,?,?,'approved',?)",
+   uid,email,'Portfolio Fixture',role,await hashPassword(password),new Date().toISOString());
+  const session=await login(email);
+  const upload=purpose=>call('/api/uploads','POST',{purpose,data:photo},session);
+  const refs=[];
+  for(let index=0;index<limit;index++){
+   const result=await upload('portfolio');
+   assert.equal(result.status,201);
+   refs.push(result.data.id);
+   assert.deepEqual(result.data.user.profile.portfolio,refs);
+  }
+  assert.equal((await upload('portfolio')).status,409);
+  assert.equal((await app.store.all('SELECT id FROM uploads WHERE owner=?',uid)).length,limit);
+  const stored=await app.store.one('SELECT * FROM uploads WHERE id=?',refs[0]);
+  assert.equal(stored.mime,'image/webp');
+  assert.ok(stored.size<=500*1024);
+  const metadata=await sharp(await readFile(path.join(dir,'uploads',stored.filename))).metadata();
+  assert.equal(metadata.width,1600);
+  const extra=(await upload('profile')).data.id;
+  const backup=(await upload('profile')).data.id;
+  assert.equal((await call('/api/profile','PATCH',{portfolio:[...refs,extra]},session)).status,409);
+  await app.store.run('UPDATE users SET profile=? WHERE id=?',JSON.stringify({portfolio:[...refs,extra]}),uid);
+  const edit=await call('/api/profile','PATCH',{bio:'An update'},session);
+  assert.equal(edit.status,200);
+  assert.deepEqual(edit.data.user.profile.portfolio,[...refs,extra]);
+  assert.equal((await upload('portfolio')).status,409);
+  assert.equal((await call('/api/profile','PATCH',{portfolio:[...refs,backup]},session)).status,409);
+  assert.equal((await call('/api/profile','PATCH',{portfolio:refs.slice(0,limit-1)},session)).status,200);
+  assert.equal((await upload('portfolio')).status,201);
+  assert.equal((await call('/api/admin/members/'+uid,'DELETE',undefined,admin)).status,200);
  }
- assert.equal((await upload('portfolio')).status,409);
- assert.equal((await app.store.all('SELECT id FROM uploads WHERE owner=?',uid)).length,4);
- const extra=(await upload('profile')).data.id;
- const backup=(await upload('profile')).data.id;
- assert.equal((await call('/api/profile','PATCH',{portfolio:[...refs,extra]},session)).status,409);
- await app.store.run('UPDATE users SET profile=? WHERE id=?',JSON.stringify({portfolio:[...refs,extra]}),uid);
- const edit=await call('/api/profile','PATCH',{bio:'An update'},session);
- assert.equal(edit.status,200);
- assert.deepEqual(edit.data.user.profile.portfolio,[...refs,extra]);
- assert.equal((await upload('portfolio')).status,409);
- assert.equal((await call('/api/profile','PATCH',{portfolio:[...refs,backup]},session)).status,409);
- assert.equal((await call('/api/profile','PATCH',{portfolio:refs.slice(0,3)},session)).status,200);
- assert.equal((await upload('portfolio')).status,201);
- assert.equal((await call('/api/admin/members/'+uid,'DELETE',undefined,admin)).status,200);
 });
 test('unpublishing a profile immediately hides its images and suspending revokes sessions',async()=>{assert.equal((await call('/api/profile','PATCH',{name:'Test Model',published:false,avatar:upload,portfolio:[upload]},model)).status,200);assert.equal((await fetch(base+'/media/'+upload,{headers:{Cookie:photographer}})).status,404);assert.ok(!(await call('/api/members')).data.members.some(member=>member.id===modelId));assert.equal((await call('/api/admin/users/'+modelId,'PATCH',{status:'suspended'},admin)).status,200);assert.equal((await call('/api/me','GET',undefined,model)).data.user,null);assert.equal((await call('/api/login','POST',{email:'model@example.test',password})).status,403);});
 test('password reset links expire, work once, and invalidate sessions',async()=>{const r=await call('/api/admin/reset/'+photoId,'POST',{},admin);assert.equal(r.status,200);let token=r.data.path.split('/')[1];await app.store.run('UPDATE resets SET expires=0 WHERE user_id=?',photoId);assert.equal((await call('/api/reset-password','POST',{token,password:'Reset123'})).status,400);token=(await call('/api/admin/reset/'+photoId,'POST',{},admin)).data.path.split('/')[1];assert.equal((await call('/api/reset-password','POST',{token,password:'Seven77'})).status,400);assert.equal((await call('/api/reset-password','POST',{token,password:'Reset123'})).status,200);assert.equal((await call('/api/reset-password','POST',{token,password})).status,400);assert.equal((await call('/api/me','GET',undefined,photographer)).data.user,null);assert.equal((await call('/api/login','POST',{email:'photo@example.test',password})).status,401);assert.equal((await call('/api/login','POST',{email:'photo@example.test',password:'Reset123'})).status,200);});

@@ -4,6 +4,7 @@ import {mkdtemp,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import Stripe from 'stripe';
+import sharp from 'sharp';
 import {createApp} from '../server.mjs';
 import {hashPassword} from '../lib/auth.mjs';
 import {createPayments} from '../lib/payments.mjs';
@@ -625,13 +626,13 @@ test('mobile sessions switch securely between hosted, embedded and native checko
  const profile=await call('/api/v1/me/profile',{token,method:'PATCH',data:{firstName:'Mobile',lastName:'Member',bio:'Mobile edit'}});
  assert.equal((await profile.json()).user.profile.bio,'Mobile edit');
  const photo=await call('/api/v1/me/photos',{method:'POST',token,data:{
-  data:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/f9sAAAAASUVORK5CYII='
+  data:'data:image/png;base64,'+(await sharp({create:{width:20,height:20,channels:3,background:'#dd6030'}}).png().toBuffer()).toString('base64')
  }});
  assert.equal(photo.status,201);
  const {id:photoId,url:photoPath}=await photo.json();
  assert.equal(photoPath,'/api/v1/me/photos/'+photoId);
  assert.equal((await call(photoPath,{token:alternate})).status,404);
- assert.equal((await call(photoPath,{token})).headers.get('content-type'),'image/png');
+ assert.equal((await call(photoPath,{token})).headers.get('content-type'),'image/webp');
  await store.run('UPDATE users SET profile=? WHERE id=?',JSON.stringify({published:true,avatar:photoId,location:'Phoenix, AZ'}),'owner');
  const directory=async (path,bearer)=>(await call('/api/v1/members'+path,{token:bearer})).json();
  const guestDirectory=(await directory('')).members;
@@ -644,14 +645,14 @@ test('mobile sessions switch securely between hosted, embedded and native checko
  const staffToken=(await (await adminLogin('operator')).json()).accessToken;
  assert.equal((await directory('',staffToken)).members[0].name,'Mobile Member');
  assert.equal((await directory('/owner',staffToken)).member.profile.location,'Phoenix, AZ');
- assert.equal((await call(adminPath+'files/'+photoId,{token:staffToken})).headers.get('content-type'),'image/png');
+ assert.equal((await call(adminPath+'files/'+photoId,{token:staffToken})).headers.get('content-type'),'image/webp');
  await store.run("INSERT INTO users(id,email,name,role,password,status,created) VALUES(?,?,?,'admin',?,'approved',?)",
   'directory-editor','directory-editor@example.test','Directory editor',hash,created);
  await store.run("INSERT INTO staff_access(user_id,level) VALUES(?,'editor')",'directory-editor');
  const editorToken=(await (await adminLogin('directory-editor')).json()).accessToken;
  assert.equal((await directory('/owner',editorToken)).member.blurred,true);
  assert.equal((await call(photoPath)).status,401);
- assert.equal((await call(photoPath,{token:alternate})).headers.get('content-type'),'image/png');
+ assert.equal((await call(photoPath,{token:alternate})).headers.get('content-type'),'image/webp');
  assert.equal((await call('/api/v1/members/alternate',{token})).status,404);
 
  const reserve=(bearer)=>call('/api/v1/bookings',{token:bearer,method:'POST',data:{eventId:shoot.id}});

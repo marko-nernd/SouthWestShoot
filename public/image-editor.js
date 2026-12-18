@@ -41,7 +41,7 @@ const encodeCanvas=(canvas,type,quality)=>new Promise((resolve,reject)=>{
 async function compressProfileCrop(image,crop,avatar) {
  const canvas=document.createElement('canvas');
  let edge=avatar?512:1600;
- const maxBytes=(avatar?250:900)*1024;
+ const maxBytes=(avatar?250:500)*1024;
  let type='image/webp';
  try {
   for(let attempt=0;attempt<5;attempt++){

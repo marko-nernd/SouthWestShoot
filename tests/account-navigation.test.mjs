@@ -520,7 +520,8 @@ test('member dashboard highlights the next confirmed shoot, its invoice, and unp
  assert.match(html,/href="#checkout\/unpaid">Pay \$28\.13/);
  assert.match(html,/href="\/shoots\/next-shoot">Desert studio/);
  assert.match(html,/href="#invoice\/paid">Open invoice/);
- assert.match(html,/Published profile · Profile photo added/);
+ assert.doesNotMatch(html,/<h2>Your profile<\/h2>/);
+ assert.match(html,/class="dashboard-header-actions">[\s\S]*?View Profile[\s\S]*?Edit Profile[\s\S]*?Manage Photos[\s\S]*?Browse Shoots/);
  assert.doesNotMatch(html,/Cancelled shoot/);
 });
 

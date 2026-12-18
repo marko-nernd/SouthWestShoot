@@ -216,6 +216,12 @@
 .account-menu-panel button { background: none; border: 0; border-top: 1px solid var(--line); }
 .account-menu-panel a:hover, .account-menu-panel button:hover { color: var(--orange); background: #ffffff0d; }
 .dashboard-heading h2 { line-height: 1.15; overflow-wrap: anywhere; }
+.dashboard-header-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
+.dashboard-header-actions .button.small, .dashboard-header-actions .quiet-button { display: inline-flex; min-height: 45px; white-space: nowrap; padding: 10px 12px; font-size: 12px; }
+@media (max-width: 760px) {
+ .dashboard-heading { flex-wrap: wrap; }
+ .dashboard-header-actions { justify-content: flex-start; }
+}
 .dashboard-stats { grid-template-columns: repeat(auto-fit,minmax(min(130px,100%),1fr)); }
 .dashboard-stats a { padding: 16px; gap: 12px; }
 .dashboard-stats strong { font-size: 32px; }

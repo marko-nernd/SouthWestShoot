@@ -192,7 +192,7 @@ function profileForm() {
    ${formMessage}<button class="button" type="submit">Save my profile ↗</button>
   </form></section>`;
 }
-const portfolioPhotoLimit=4;
+const portfolioPhotoLimit=role=>role==='model'?10:3;
 function portfolioThumbnail(ref,name,index){
  const title=`Portfolio photo ${index+1} by ${name}`;
  return `<button type="button" class="portfolio-thumbnail" data-view-portfolio="${esc(ref)}" data-photo-title="${esc(title)}"
@@ -201,10 +201,10 @@ function portfolioThumbnail(ref,name,index){
  </button>`;
 }
 function portfolioPanel(){
- const p=currentUser.profile||{},photos=p.portfolio??[];
+ const p=currentUser.profile||{},photos=p.portfolio??[],limit=portfolioPhotoLimit(currentUser.role);
  return `<section class="work-panel">
   <h2>Selected work</h2>
-  <p class="panel-intro">Add up to four portfolio photos, plus a separate profile photo. You can crop JPEG, PNG, or WebP images up to 30 MB before uploading.</p>
+  <p class="panel-intro">Add up to ${limit} portfolio photos (${photos.length} uploaded), plus a separate profile photo. Crop JPEG, PNG or WebP images up to 30 MB. Photos are automatically compressed for storage.</p>
   <div class="avatar-editor">${avatar(currentUser)}
    <label class="upload-label">Upload profile photo<input type="file" accept="image/jpeg,image/png,image/webp" data-upload="avatar"></label>
    ${p.avatar?'<button class="quiet-button" data-remove-avatar>Remove photo</button>':''}
@@ -213,7 +213,7 @@ function portfolioPanel(){
    ${portfolioThumbnail(ref,currentUser.name,index)}
    <button type="button" data-remove-portfolio="${esc(ref)}" aria-label="Remove portfolio photo ${index+1}">×</button>
   </div>`).join('')}</div>
-  ${photos.length<portfolioPhotoLimit?'<label class="upload-label">+ Add portfolio photo<input type="file" accept="image/jpeg,image/png,image/webp" data-upload="portfolio"></label>':'<p class="help-copy">Remove a photo to add another. Selected work has four upload slots.</p>'}
+  ${photos.length<limit?'<label class="upload-label">+ Add portfolio photo<input type="file" accept="image/jpeg,image/png,image/webp" data-upload="portfolio"></label>':`<p class="help-copy">Remove a photo to make room. Selected work has ${limit} upload slots.</p>`}
   <p class="form-message" id="upload-status" role="status"></p>
  </section>`;
 }
@@ -314,7 +314,12 @@ function memberDashboard(requests,user,publicMember) {
  const next=confirmed[0],due=paymentDue[0],profile=user.profile??{};
  const firstName=profile.firstName||user.name?.trim().split(/\s+/)[0];
  return `<div class="panel-heading dashboard-heading"><h2>${firstName?`Welcome, ${esc(firstName)}`:'Welcome back'}</h2>
-  <a class="button small" href="#shoots">Browse shoots ↗</a></div>
+  <div class="dashboard-header-actions">
+   <a class="quiet-button" href="${esc(publicMember?.profileUrl||'/#dashboard/preview')}" target="_blank" rel="noopener noreferrer">View Profile ↗</a>
+   <a class="quiet-button" href="#dashboard/profile">Edit Profile</a>
+   <a class="quiet-button" href="#dashboard/portfolio">Manage Photos</a>
+   <a class="button small" href="#shoots">Browse Shoots ↗</a>
+  </div></div>
  <div class="stat-grid dashboard-stats">
   <a href="#dashboard/requests"><span>Upcoming confirmed shoots</span><strong>${confirmed.length}</strong></a>
   <a href="#dashboard/payments"><span>Payments to finish</span><strong>${paymentDue.length}</strong></a>
@@ -334,11 +339,6 @@ function memberDashboard(requests,user,publicMember) {
    ${next.event.location?`<p>${esc(next.event.location)}</p>`:''}
    <div class="dashboard-actions"><button type="button" class="quiet-button" data-view-request-status="${esc(next.id)}">View status</button>${next.invoiceQr?`<a class="quiet-button" href="#invoice/${encodeURIComponent(next.id)}">Open invoice</a>`:''}</div>`
    :'<p>You have no upcoming confirmed shoots.</p>'}
- </section>
- <section class="work-panel dashboard-panel"><h2>Your profile</h2>
-  <p>${user.status==='pending'?'Account approval pending':profile.published?'Published profile':'Private profile'} · ${profile.avatar?'Profile photo added':'Profile photo missing'}</p>
-  <div class="dashboard-actions"><a class="quiet-button" href="${esc(publicMember?.profileUrl||'/#dashboard/preview')}" target="_blank" rel="noopener noreferrer">View Profile ↗</a>
-   <a class="quiet-button" href="#dashboard/profile">Edit profile</a><a class="quiet-button" href="#dashboard/portfolio">Manage photos</a></div>
  </section>`;
 }
 function memberPayments(requests) {
@@ -3022,7 +3022,7 @@ document.addEventListener('change',async e=>{
  if(!input.matches('[data-upload]')||!input.files?.length)return;
  const purpose=input.dataset.upload,eventFlyer=purpose==='event',partner=purpose==='partner',slide=purpose==='slide';
  const profileUpload=!eventFlyer&&!partner&&!slide,slideItem=slide?input.closest('[data-slide-row]'):null,partnerItem=partner?input.closest('[data-partner-row]'):null;
- if(purpose==='portfolio'&&(currentUser.profile?.portfolio?.length??0)>=portfolioPhotoLimit){
+ if(purpose==='portfolio'&&(currentUser.profile?.portfolio?.length??0)>=portfolioPhotoLimit(currentUser.role)){
   input.value='';
   notify('Remove a portfolio photo before adding another.','warning');
   return;

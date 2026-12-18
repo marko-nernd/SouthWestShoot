@@ -617,3 +617,7 @@
 .website-media-sources { flex-wrap: wrap; margin-block: 10px; }
 .website-media-sources button[aria-pressed="true"] { color: var(--orange); border-color: var(--orange); }
 .website-media-video { display: grid; place-items: center; width: 100%; aspect-ratio: 4 / 3; background: var(--ink); }
+
+.shoot-past-attendance { margin-top: 1.25rem; border-top: 1px solid var(--line); padding-top: 1.25rem; }
+.rating-workflow-preview > summary { cursor: pointer; font-weight: 700; color: var(--orange); }
+.rating-preview-admin { margin-top: 20px; }

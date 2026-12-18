@@ -743,14 +743,16 @@ test('staff account dropdown offers a separate, cancelable delete confirmation',
 test('shoot ratings show five stars with half steps and hide the submitted score',()=>{
  const source=readFileSync(new URL('../public/account.js',import.meta.url),'utf8');
  const context={document:{addEventListener(){}},escapeHTML:value=>String(value??'')};
- const [eligible,submitted,unavailable]=runInNewContext(source+`\n
+ const [eligible,submitted,unavailable,preview]=runInNewContext(source+`\n
   [shootRatingPanel({id:'booking',ratingSubmitted:false}),
-   shootRatingPanel({id:'booking',ratingSubmitted:true}),shootRatingPanel({id:'booking'})]`,context);
+   shootRatingPanel({id:'booking',ratingSubmitted:true}),shootRatingPanel({id:'booking'}),shootRatingPanel({ratingSubmitted:false},true)]`,context);
  assert.deepEqual(Array.from(eligible.matchAll(/name="stars" value="([^"]+)"/g),match=>Number(match[1])),
   [0.5,1,1.5,2,2.5,3,3.5,4,4.5,5]);
  assert.match(submitted,/Rating submitted/);
  assert.doesNotMatch(submitted,/name="stars"/);
  assert.equal(unavailable,'');
+ assert.match(preview,/Submit rating \(preview\)/);
+ assert.doesNotMatch(preview,/data-form="shoot-rating"/);
 });
 
 test('draft checkout previews calculate each role without rendering a live Stripe form',()=>{

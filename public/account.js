@@ -552,7 +552,7 @@ async function mountBookingCheckout(requestId,hash) {
   target.replaceChildren(link);
  }
 }
-function shootRatingPanel(request) {
+function shootRatingPanel(request,preview=false) {
  if(request.ratingSubmitted===true)return '<p class="notice" role="status">Rating submitted.</p>';
  if(request.ratingSubmitted!==false)return '';
  const choices=Array.from({length:10},(_,index)=>{
@@ -560,13 +560,13 @@ function shootRatingPanel(request) {
   return `<label class="shoot-rating-step"><input type="radio" name="stars" value="${stars}"
    aria-label="${stars} ${stars===1?'star':'stars'}" required><span aria-hidden="true">★</span></label>`;
  }).join('');
- return `<form class="platform-form shoot-rating-form" data-form="shoot-rating" data-id="${esc(request.id)}">
+ return `${preview?'<div class="platform-form shoot-rating-form">':`<form class="platform-form shoot-rating-form" data-form="shoot-rating" data-id="${esc(request.id)}">`}
   <fieldset><legend>Rate this shoot</legend>
    <p class="panel-intro">Only Admin and Super Admin can see your rating.</p>
    <div class="shoot-rating-stars">${choices}</div>
   </fieldset>
-  ${formMessage}<button type="submit" class="quiet-button">Submit rating</button>
- </form>`;
+  ${preview?'<button type="button" class="quiet-button" disabled>Submit rating (preview)</button></div>':
+   `${formMessage}<button type="submit" class="quiet-button">Submit rating</button></form>`}`;
 }
 function requestStatusDetails(request) {
  const {event,status,payment,admissionCents,cancellation,cancellationQuote}=request;
@@ -2316,6 +2316,15 @@ document.addEventListener('submit',e=>{const form=e.target;if(!form.matches('[da
   const message=$('.form-message',form);
   message.classList.remove('error-copy');
   message.textContent='Confirmation link sent to your current email address.';
+  return;
+ }
+ if(kind==='past-attendee'){
+  const eventId=form.dataset.eventId;
+  await api('/api/admin/events/'+encodeURIComponent(eventId)+'/attendees','POST',{memberId:data.memberId});
+  const holder=$('[data-shoot-admin-roster]');
+  if(holder)await loadAdminShootAttendees(eventId,holder);
+  await loadPublic();
+  notify('Past attendance recorded.');
   return;
  }
  if(kind==='shoot-rating'){

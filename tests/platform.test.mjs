@@ -1508,7 +1508,7 @@ test('only confirmed attendees rate completed shoots and only admins see the sco
  const seed=async(endsAt,modelPriceCents=0)=>{
   const eventId=id(),requestId=id();
   await app.store.run('INSERT INTO events VALUES(?,?)',eventId,JSON.stringify({id:eventId,title:'Ratings fixture',
-   status:'published',startsAt:'2020-01-01T10:00:00-07:00',endsAt,modelPriceCents,photographerPriceCents:0}));
+   status:'published',startsAt:'2020-01-01T10:00:00-07:00',endsAt,capacity:2,modelPriceCents,photographerPriceCents:0}));
   await app.store.run('INSERT INTO requests VALUES(?,?,?,?,?,?,?)',requestId,eventId,modelUser.uid,'approved','',now,now);
   return {eventId,requestId};
  };
@@ -1523,8 +1523,17 @@ test('only confirmed attendees rate completed shoots and only admins see the sco
  assert.equal((await call('/api/my-requests/'+past.requestId,'GET',undefined,modelSession)).data.request.ratingSubmitted,false);
  assert.equal((await rate(past.requestId,4.5)).status,201);
  assert.equal((await rate(past.requestId,5)).status,409);
- const photoBooking=id();
- await app.store.run('INSERT INTO requests VALUES(?,?,?,?,?,?,?)',photoBooking,past.eventId,photoUser.uid,'approved','',now,now);
+ const attendanceRoute='/api/admin/events/'+past.eventId+'/attendees';
+ const eligible=await call(attendanceRoute,'GET',undefined,adminSession);
+ assert.ok(eligible.data.pastAttendeeCandidates.some(candidate=>candidate.id===photoUser.uid));
+ assert.equal((await call(attendanceRoute,'POST',{memberId:photoUser.uid},managerSession)).status,403);
+ assert.equal((await call('/api/admin/events/'+ongoing.eventId+'/attendees','POST',{memberId:photoUser.uid},adminSession)).status,409);
+ assert.equal((await call(attendanceRoute,'POST',{memberId:photoUser.uid},adminSession)).status,201);
+ assert.equal((await call(attendanceRoute,'POST',{memberId:photoUser.uid},adminSession)).status,409);
+ const photoBooking=(await app.store.one('SELECT id FROM requests WHERE event_id=? AND user_id=?',past.eventId,photoUser.uid)).id;
+ const photoDetails=(await call('/api/my-requests/'+photoBooking,'GET',undefined,photoSession)).data.request;
+ assert.equal(photoDetails.ratingSubmitted,false);
+ assert.equal(photoDetails.payment,undefined);
  assert.equal((await rate(photoBooking,0.5,photoSession)).status,201);
  const request=(await call('/api/my-requests/'+past.requestId,'GET',undefined,modelSession)).data.request;
  assert.equal(request.ratingSubmitted,true);

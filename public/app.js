@@ -438,9 +438,12 @@ function notify(message,type='success') {
  if(toast.showPopover&&!toast.matches(':popover-open'))toast.showPopover();
  toastTimer=setTimeout(dismissToast,4000);
 }
-function adminShootSummary(attendees,liveNetCents,testNetCents,ratings) {
- const rows=ratings?.map(rating=>`<li><span>${escapeHTML(rating.name)} <small>${escapeHTML(rating.role)}</small></span>
+function shootRatingRows(ratings){
+ return ratings.map(rating=>`<li><span>${escapeHTML(rating.name)} <small>${escapeHTML(rating.role)}</small></span>
   <strong>${rating.half_stars/2} / 5</strong></li>`).join('');
+}
+function adminShootSummary(attendees,liveNetCents,testNetCents,ratings) {
+ const rows=ratings?shootRatingRows(ratings):'';
  return `<dl class="shoot-admin-payments">
   <div><dt>Live payments</dt><dd>${formatPrice(liveNetCents)}</dd></div>
   ${testNetCents?`<div class="shoot-admin-test-payments"><dt>Stripe test payments</dt><dd>${formatPrice(testNetCents)}</dd></div>`:''}
@@ -449,6 +452,30 @@ function adminShootSummary(attendees,liveNetCents,testNetCents,ratings) {
  ${ratings?`<section class="shoot-admin-ratings"><h3>Private shoot ratings (${ratings.length})</h3>
   ${rows?`<ul>${rows}</ul>`:'<p>No ratings submitted yet.</p>'}
  </section>`:''}`;
+}
+function adminPastAttendancePanel(eventId,candidates){
+ if(!candidates?.length)return '';
+ return `<form class="platform-form shoot-past-attendance" data-form="past-attendee" data-event-id="${escapeHTML(eventId)}">
+  <h3>Record past attendance</h3>
+  <label>Member<select name="memberId" required><option value="">Choose a member</option>
+   ${candidates.map(member=>`<option value="${escapeHTML(member.id)}">${escapeHTML(member.name)} · ${escapeHTML(member.role)}</option>`).join('')}
+  </select></label>
+  <p class="help-copy">Record free attendance for this completed shoot so the member can submit a rating.</p>
+  ${formMessage}<button class="quiet-button" type="submit">Confirm attendance</button>
+ </form>`;
+}
+function ratingWorkflowPreview(attendees){
+ const examples=[...attendees.model.slice(0,1).map(person=>({...person,role:'model',half_stars:9})),
+  ...attendees.photographer.slice(0,1).map(person=>({...person,role:'photographer',half_stars:10}))];
+ if(!examples.length)return '';
+ return `<details class="shoot-admin-ratings rating-workflow-preview">
+  <summary>Preview rating workflow</summary>
+  <p class="panel-intro">Example only. These ratings are for demonstration and are never saved.</p>
+  <h3>Member view</h3>
+  ${shootRatingPanel({ratingSubmitted:false},true)}
+  <h3 class="rating-preview-admin">Example admin results</h3>
+  <ul>${shootRatingRows(examples)}</ul>
+ </details>`;
 }
 const destinationIdLabels={
  none:'No ID required by the organizer', 'photo-id':'Government-issued photo ID',
@@ -495,9 +522,10 @@ function destinationTravelSection(shoot) {
 }
 async function loadAdminShootAttendees(eventId,holder) {
  try{
-  const {attendees,liveNetCents,testNetCents,ratings}=await api('/api/admin/events/'+encodeURIComponent(eventId)+'/attendees');
+  const {attendees,liveNetCents,testNetCents,ratings,pastAttendeeCandidates}=await api('/api/admin/events/'+encodeURIComponent(eventId)+'/attendees');
   if(!holder.isConnected)return;
-  holder.innerHTML=adminShootSummary(attendees,liveNetCents,testNetCents,ratings);
+  holder.innerHTML=adminShootSummary(attendees,liveNetCents,testNetCents,ratings)
+   +adminPastAttendancePanel(eventId,pastAttendeeCandidates)+(ratings?ratingWorkflowPreview(attendees):'');
  }catch(error){if(holder.isConnected)holder.textContent=error.message;}
 }
 function shootRosterAvatars(members,admin=false) {

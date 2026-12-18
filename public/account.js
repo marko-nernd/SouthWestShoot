@@ -298,7 +298,7 @@ function ledgerTable(label,columns,rows) {
   <tbody>${rows}</tbody></table>
  </div>`;
 }
-function memberDashboard(requests,user) {
+function memberDashboard(requests,user,publicMember) {
  const upcoming=requests.filter(request=>isOpen(request.event))
   .sort((a,b)=>Date.parse(a.event.startsAt)-Date.parse(b.event.startsAt));
  const confirmed=upcoming.filter(request=>request.status==='approved'&&(request.payment
@@ -337,7 +337,7 @@ function memberDashboard(requests,user) {
  </section>
  <section class="work-panel dashboard-panel"><h2>Your profile</h2>
   <p>${user.status==='pending'?'Account approval pending':profile.published?'Published profile':'Private profile'} · ${profile.avatar?'Profile photo added':'Profile photo missing'}</p>
-  <div class="dashboard-actions"><a class="quiet-button" href="#dashboard/preview">Preview public profile ↗</a>
+  <div class="dashboard-actions"><a class="quiet-button" href="${esc(publicMember?.profileUrl||'/#dashboard/preview')}" target="_blank" rel="noopener noreferrer">View Profile ↗</a>
    <a class="quiet-button" href="#dashboard/profile">Edit profile</a><a class="quiet-button" href="#dashboard/portfolio">Manage photos</a></div>
  </section>`;
 }
@@ -1018,14 +1018,19 @@ function memberProfileStats(u) {
   ${availability?`<div class="model-profile-availability">${availability}</div>`:''}</div>`:cards}
   ${specialties.length?`<section class="creative-specialties"><h2 class="eyebrow icon-label">${uiIcon('specialties')}Specialties</h2><ul>${specialties.map(item=>`<li>${esc(item)}</li>`).join('')}</ul></section>`:''}`;
 }
-function memberProfileContent(u) {
+function memberPortfolioContent(u){
+ const photos=u.profile.portfolio;
+ return photos?.length?`<h2 class="portfolio-title">Selected work.</h2><div class="public-portfolio" data-portfolio-gallery>
+  ${photos.map((ref,index)=>portfolioThumbnail(ref,u.name,index)).join('')}</div>`:'';
+}
+function memberProfileContent(u,includePortfolio=true) {
  const p=u.profile;
  if(u.blurred)return `<div class="profile-cover guest-profile">${blurredProfile(u)}<div>${socialLinks(p)}<a class="button" href="/#login">Sign in to view this profile ↗</a></div></div>`;
  return `<div class="profile-cover">${avatar(u,'large')}<div>
   <p class="eyebrow">${roleLabel(u.role)}</p><p>${esc(p.bio||'This creative is still writing their introduction.')}</p>
   ${memberProfileStats(u)}
   ${socialLinks(p,true)}</div></div>
-  ${p.portfolio?.length?`<h2 class="portfolio-title">Selected work.</h2><div class="public-portfolio" data-portfolio-gallery>${p.portfolio.map((ref,index)=>portfolioThumbnail(ref,u.name,index)).join('')}</div>`:''}`;
+  ${includePortfolio?memberPortfolioContent(u):''}`;
 }
 function memberProfile(u) {
  return page(u.blurred?'Creative profile':esc(u.name),u.blurred?'SOUTHWEST SHOOT':'MEET THE CREATIVE',
@@ -1142,13 +1147,14 @@ function adminMemberProfile(user,ratings){
  return `<section class="work-panel admin-member-profile">
   <div class="panel-heading"><h2>${esc(user.name)}</h2><button type="button" class="quiet-button" data-edit-member="${esc(user.id)}">Edit member ↗</button></div>
   <p>${esc(user.email)} · ${esc(roleLabel(user.role))} · ${badge(user.status)}</p>
+  <a class="text-button" href="#admin/members">← Members &amp; approvals</a>
+  ${memberProfileContent(user,false)}
   ${ratings?`<section class="admin-member-ratings">
    <h3>Private ratings received</h3>
    <div class="member-average-rating"><strong>${average??'—'}</strong><span>/ 5 · ${ratings.length} ${ratings.length===1?'rating':'ratings'}</span></div>
    ${rows?ledgerTable('Individual attendee ratings',['Reviewer','Event attended','Rating','Submitted'],rows):'<p>No ratings received yet.</p>'}
   </section>`:''}
-  <a class="text-button" href="#admin/members">← Members &amp; approvals</a>
-  ${memberProfileContent(user)}
+  ${memberPortfolioContent(user)}
   <dialog id="admin-member-dialog" aria-labelledby="admin-member-dialog-title"></dialog>
  </section>`;
 }
@@ -2075,7 +2081,11 @@ async function renderAccountPage(hash){const version=++accountPageVersion;const 
   else if(active==='security')content=passwordForm()+await verificationPanel()+changeEmailPanel()+deleteAccountPanel();
   else {
    const {requests}=await api('/api/my-requests');
-   content=active==='overview'?memberDashboard(requests,currentUser):active==='payments'?memberPayments(requests):requestRows(requests);
+   if(active==='overview'){
+    const {member}=currentUser.status==='approved'&&currentUser.profile?.published
+     ?await api('/api/members/'+encodeURIComponent(currentUser.id)).catch(()=>({})):{};
+    content=memberDashboard(requests,currentUser,member);
+   }else content=active==='payments'?memberPayments(requests):requestRows(requests);
   }
   show(page('Your creative <em>workspace.</em>','SOUTHWEST SHOOT',workspaceShell(active,content)));
   return;

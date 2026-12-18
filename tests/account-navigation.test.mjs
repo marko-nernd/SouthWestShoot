@@ -474,7 +474,7 @@ test('member sign-in opens the dashboard and the header menu offers sign out',as
  assert.match(main.innerHTML,/Welcome, Jamie/);
  assert.match(main.innerHTML,/href="#dashboard" aria-current="page">.*>Dashboard<\/span>/);
  assert.match(main.innerHTML,/You have no upcoming confirmed shoots/);
- assert.match(main.innerHTML,/href="#dashboard\/preview">Preview public profile/);
+ assert.match(main.innerHTML,/href="\/#dashboard\/preview" target="_blank" rel="noopener noreferrer">View Profile/);
  location.hash='dashboard/preview';
  await context.renderAccountPage('dashboard/preview');
  assert.match(main.innerHTML,/PUBLIC PROFILE PREVIEW/);
@@ -486,6 +486,9 @@ test('member sign-in opens the dashboard and the header menu offers sign out',as
  await context.renderAccountPage('dashboard/preview');
  assert.match(main.innerHTML,/href="\/photographer\/jamie-example">Open published profile/);
  assert.match(main.innerHTML,/Saved member introduction/);
+ location.hash='dashboard';
+ await context.renderAccountPage('dashboard');
+ assert.match(main.innerHTML,/href="\/photographer\/jamie-example" target="_blank" rel="noopener noreferrer">View Profile/);
 });
 
 test('member dashboard highlights the next confirmed shoot, its invoice, and unpaid reservations',()=>{

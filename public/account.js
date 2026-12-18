@@ -141,6 +141,13 @@ function modelSizeFields(profile,preselectDefaults=false) {
   ${numberSelect('Feet','heightFeet',profile.heightFeet??oldHeight?.[1]??'',3,8,'ft')}
   ${numberSelect('Inches','heightInches',profile.heightInches??oldHeight?.[2]??'',0,11,'in')}
  </div>${profile.height&&!oldHeight&&profile.heightFeet===undefined?`<small>Current height ${esc(profile.height)}</small>`:''}</fieldset>
+ <fieldset class="profile-fieldset"><legend>${uiIcon('weight')}Weight</legend>
+  <label>Weight (lbs)<select name="weightLbs">
+   <option value="">Select weight</option>
+   ${Array.from({length:156},(_,index)=>95+index).map(value=>`<option value="${value}" ${String(profile.weightLbs)===String(value)?'selected':''}>${value} lbs</option>`).join('')}
+   <option value="250+" ${profile.weightLbs==='250+'?'selected':''}>250+ lbs</option>
+  </select></label>
+ </fieldset>
  <fieldset class="profile-fieldset"><legend>${uiIcon('tape')}Measurements (inches)</legend><div class="measurement-fields">
   ${numberSelect('Bust circumference','bustInches',profile.bustInches??oldSizes?.[1]??'',15,100,'in')}
   ${numberSelect('Waist','waistInches',profile.waistInches??oldSizes?.[2]??(preselectMeasurements?39:''),15,100,'in')}
@@ -951,21 +958,30 @@ function memberCard(u) {
 function directory(members){return page('Find your <em>people.</em>','MODELS & PHOTOGRAPHERS',`<section class="section light directory-section"><div class="toolbar"><div class="filters" aria-label="Filter members"><button class="chip active" data-member-role="all" aria-pressed="true">Everyone</button><button class="chip" data-member-role="model" aria-pressed="false">Models</button><button class="chip" data-member-role="photographer" aria-pressed="false">Photographers</button></div>${currentUser?'<label><span class="visually-hidden">Search creatives</span><input class="search" id="member-search" type="search" placeholder="Search name or location…"></label>':'<a class="text-button" href="#login">Sign in to view profiles ↗</a>'}</div><div class="creative-grid" id="member-results">${members.length?members.map(memberCard).join(''):'<div class="empty"><h2>Make the first introduction.</h2><p>Approved members appear here when they choose to publish their profiles.</p><a href="#signup" class="button">Join the community ↗</a></div>'}</div></section>`,`Meet the models and photographers behind the work. Find your next creative connection.`);}
 let directoryMembers=[],directoryRole='all';
 function filterMembers(){const query=$('#member-search')?.value.toLowerCase()??'';const rows=directoryMembers.filter(u=>(directoryRole==='all'||u.role===directoryRole)&&[u.name,u.profile.location,u.profile.specialties].filter(Boolean).join(' ').toLowerCase().includes(query));$('#member-results').innerHTML=rows.length?rows.map(memberCard).join(''):'<div class="empty"><h2>No matches yet.</h2><p>Try another name, location, or role.</p></div>';}
+function profileStatCards(stats) {
+ const facts=stats.filter(([,value])=>value);
+ return facts.length?`<dl class="creative-stats">${facts.map(([label,value,icon])=>`<div>
+  <dt class="profile-stat-label${icon==='bra'?' profile-stat-bra':''}">${uiIcon(icon)}<span>${label}</span></dt>
+  <dd>${esc(value)}</dd></div>`).join('')}</dl>`:'';
+}
 function memberProfileStats(u) {
- const p=u.profile;
- const stats=[['Location',p.location,'pin'],['Availability',p.available?'Open to collaborate':'','calendar'],
-  ['Height',u.role==='model'?p.height:'','height']];
- if(u.role==='model'){
-  if(p.bustBand&&p.bustCup)stats.push(['Bra size',`${p.bustBand} ${p.bustCup}`,'bra']);
+ const p=u.profile,model=u.role==='model';
+ const overview=[['Location',p.location,'pin'],['Availability',p.available?'Open to collaborate':'','calendar']];
+ let details='';
+ if(model){
+  const stats=[['Weight',p.weightLbs?`${p.weightLbs} lbs`:'','weight'],['Height',p.height,'height']];
   const measurements=[['Bust circumference',p.bustInches,'bust'],['Waist',p.waistInches,'waist'],['Hips',p.hipsInches,'hips']]
    .filter(([,value])=>Number(value)>0);
   stats.push(...(measurements.length?measurements.map(([label,value,icon])=>[label,`${value} in`,icon]):[['Measurements',p.measurements,'tape']]));
- }else stats.push(['Camera / equipment',[p.cameraBrand,p.cameraModel].filter(Boolean).join(' ')||p.camera,'camera']);
- const facts=stats.filter(([,value])=>value);
+  if(p.bustBand&&p.bustCup)stats.push(['Bra size',`${p.bustBand} ${p.bustCup}`,'bra']);
+  details=`<details class="model-stats-disclosure">
+   <summary><span class="icon-label">${uiIcon('tape')}Stats</span><span class="model-stats-chevron" aria-hidden="true"></span></summary>
+   ${profileStatCards(stats)||'<p class="model-stats-empty">No measurements added yet.</p>'}
+  </details>`;
+ }else overview.push(['Camera / equipment',[p.cameraBrand,p.cameraModel].filter(Boolean).join(' ')||p.camera,'camera']);
  const specialties=p.specialtyList??String(p.specialties??'').split(',').map(item=>item.trim()).filter(Boolean);
- return `${facts.length?`<dl class="creative-stats">${facts.map(([label,value,icon])=>`<div>
-  <dt class="profile-stat-label${icon==='bra'?' profile-stat-bra':''}">${uiIcon(icon)}<span>${label}</span></dt>
-  <dd>${esc(value)}</dd></div>`).join('')}</dl>`:''}
+ const cards=profileStatCards(overview);
+ return `${model?`<div class="model-profile-facts${cards?'':' model-profile-facts-empty'}">${cards}${details}</div>`:cards}
   ${specialties.length?`<section class="creative-specialties"><h2 class="eyebrow icon-label">${uiIcon('specialties')}Specialties</h2><ul>${specialties.map(item=>`<li>${esc(item)}</li>`).join('')}</ul></section>`:''}`;
 }
 function memberProfileContent(u) {

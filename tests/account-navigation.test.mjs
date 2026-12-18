@@ -387,7 +387,7 @@ test('a shoot avatar opens the member’s profile in a popup without navigating'
  const source=readFileSync(new URL('../public/account.js',import.meta.url),'utf8');
  const title={},content={firstElementChild:{isConnected:true}},dialog={open:false,showModal(){this.open=true;}};
  const model={id:'model-id',role:'model',name:'Example Model',profileUrl:'/model/example-model',
-  profile:{avatar:'portrait',bio:'My profile bio',height:'5 ft 8 in',location:'Phoenix, AZ',bustBand:36,bustCup:'DD',bustInches:39,waistInches:28,hipsInches:40,available:true,instagram:'https://www.instagram.com/example'}};
+  profile:{avatar:'portrait',bio:'My profile bio',height:'5 ft 8 in',weightLbs:'250+',location:'Phoenix, AZ',bustBand:36,bustCup:'DD',bustInches:39,waistInches:28,hipsInches:40,available:true,instagram:'https://www.instagram.com/example'}};
  const photographer={id:'photo-id',role:'photographer',name:'Example Photographer',profileUrl:'/photographer/example-photographer',
   profile:{cameraBrand:'Canon',cameraModel:'EOS R5'}};
  const context={model,photographer,
@@ -409,7 +409,11 @@ test('a shoot avatar opens the member’s profile in a popup without navigating'
  assert.match(content.innerHTML,/<dd>36 DD<\/dd>/);
  const fullModel=runInNewContext('memberProfile(model)',context);
  assert.match(fullModel,/<dd>36 DD<\/dd>/);
- for(const icon of ['pin','calendar','height','bra','bust','waist','hips']){
+ for(const html of [content.innerHTML,fullModel]){
+  assert.match(html,/<details class="model-stats-disclosure">/);
+  assert.match(html,/<dd>250\+ lbs<\/dd>/);
+ }
+ for(const icon of ['pin','calendar','height','weight','bra','bust','waist','hips']){
   assert.ok(content.innerHTML.includes('/icons.svg#'+icon));
   assert.ok(fullModel.includes('/icons.svg#'+icon));
  }
@@ -419,6 +423,7 @@ test('a shoot avatar opens the member’s profile in a popup without navigating'
  assert.match(content.innerHTML,/<dd>Canon EOS R5<\/dd>/);
  const fullPhotographer=runInNewContext('memberProfile(photographer)',context);
  assert.match(fullPhotographer,/<dd>Canon EOS R5<\/dd>/);
+ assert.doesNotMatch(fullPhotographer,/model-stats-disclosure/);
  assert.ok(content.innerHTML.includes('/icons.svg#camera'));
  assert.ok(fullPhotographer.includes('/icons.svg#camera'));
 });
@@ -663,6 +668,10 @@ test('new model measurement forms suggest waist and hips without replacing store
  });
  const selected=(html,name)=>html.match(new RegExp('<select name="'+name+'">([^]*?)</select>'))[1].match(/value="(\d+)" selected/)?.[1];
  const fresh=modelSizeFields({},true);
+ assert.match(fresh,/<option value="95"[^>]*>95 lbs/);
+ assert.match(fresh,/<option value="250\+"[^>]*>250\+ lbs/);
+ assert.match(modelSizeFields({weightLbs:'250+'}),/<option value="250\+" selected>/);
+ assert.match(modelSizeFields({weightLbs:140}),/<option value="140" selected>/);
  assert.equal(selected(fresh,'waistInches'),'39');
  assert.equal(selected(fresh,'hipsInches'),'43');
  assert.equal(selected(fresh,'bustInches'),undefined);

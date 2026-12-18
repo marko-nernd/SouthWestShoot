@@ -509,10 +509,13 @@ test('model profile fields store separate names, measurement choices, and canoni
  const route='/api/profile',session=signup.cookie;
  assert.equal((await call(route,'PATCH',{heightFeet:5,heightInches:12},session)).status,400);
  assert.equal((await call(route,'PATCH',{waistInches:101},session)).status,400);
+ assert.equal((await call(route,'PATCH',{weightLbs:94},session)).status,400);
+ assert.equal((await call(route,'PATCH',{weightLbs:251},session)).status,400);
+ assert.equal((await call(route,'PATCH',{weightLbs:'not a weight'},session)).status,400);
  assert.equal((await call(route,'PATCH',{bustBand:36},session)).status,400);
  assert.equal((await call(route,'PATCH',{bustBand:35,bustCup:'DD'},session)).status,400);
  assert.equal((await call(route,'PATCH',{youtubeHandle:'https://youtube.com/@sample'},session)).status,400);
- const result=await call(route,'PATCH',{firstName:'Samantha',lastName:'Van Model',heightFeet:5,heightInches:0,bustInches:36,bustBand:36,bustCup:'DD',waistInches:28,hipsInches:38,
+ const result=await call(route,'PATCH',{firstName:'Samantha',lastName:'Van Model',heightFeet:5,heightInches:0,weightLbs:135,bustInches:36,bustBand:36,bustCup:'DD',waistInches:28,hipsInches:38,
   specialtyList:['Glamour','Bikini','Editorial','Explicit','Bikini'],instagramHandle:'@sample.model',xHandle:'sample_model',youtubeHandle:'@sample-model',experience:12},session);
  assert.equal(result.status,200);
  assert.equal(result.data.user.name,'Samantha Van Model');
@@ -520,6 +523,7 @@ test('model profile fields store separate names, measurement choices, and canoni
  assert.equal(profile.firstName,'Samantha');
  assert.equal(profile.lastName,'Van Model');
  assert.equal(profile.height,'5 ft 0 in');
+ assert.equal(profile.weightLbs,135);
  assert.equal(profile.measurements,'Bust 36 in · Waist 28 in · Hips 38 in');
  assert.deepEqual(profile.specialtyList,['Glamour','Bikini','Editorial','Explicit']);
  assert.equal(profile.instagramHandle,'sample.model');
@@ -531,6 +535,14 @@ test('model profile fields store separate names, measurement choices, and canoni
  const edited=(await call('/api/me','GET',undefined,session)).data.user.profile;
  assert.equal(edited.height,'6 ft 1 in');
  assert.equal(edited.waistInches,28);
+ assert.equal(edited.weightLbs,135);
+ const highWeight=await call('/api/admin/members/'+signup.data.user.id,'PATCH',{
+  name:'Sam Van Model',email:'profile-fields@example.test',weightLbs:'250+'},admin);
+ assert.equal(highWeight.status,200);
+ assert.equal((await call('/api/me','GET',undefined,session)).data.user.profile.weightLbs,'250+');
+ const clearedWeight=await call(route,'PATCH',{weightLbs:''},session);
+ assert.equal(clearedWeight.status,200);
+ assert.equal(clearedWeight.data.user.profile.weightLbs,'');
  assert.equal(edited.bustBand,36);
  assert.equal(edited.bustCup,'DD');
  assert.equal(edited.youtube,'https://www.youtube.com/@sample-model');

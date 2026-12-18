@@ -720,13 +720,16 @@ test('homepage slides can be reordered, added with a photo, or removed',async()=
  assert.equal((await fetch(base+url)).status,200);
  const record=await app.store.one('SELECT filename FROM uploads WHERE id=?',upload.data.id);
  const filename=path.join(dir,'uploads',record.filename);
- const mp4=await readFile(new URL('../public/assets/hero.mp4',import.meta.url));
+ const mp4=await readFile(new URL('../public/media/assets/hero.mp4',import.meta.url));
  const uploadVideo=(cookie,body=mp4)=>fetch(base+endpoint+'/video',{method:'POST',headers:{Cookie:cookie,'X-SW-Request':'1','Content-Type':'video/mp4'},body});
  assert.equal((await uploadVideo(await login('other-model@example.test'),Buffer.from('not a video'))).status,403);
  assert.equal((await uploadVideo(admin,Buffer.from('not a video'))).status,400);
  const videoResponse=await uploadVideo(admin);
  assert.equal(videoResponse.status,201);
  const video=await videoResponse.json();
+ const videoPicker=await call('/api/admin/media?kind=website-videos','GET',undefined,admin);
+ assert.ok(videoPicker.data.media.some(file=>file.id===video.id));
+ assert.ok(videoPicker.data.media.every(file=>file.mime==='video/mp4'));
  assert.equal((await fetch(base+video.url)).status,404);
  const updated=[{...ordered[1],video:video.url}];
  assert.equal((await call(endpoint,'PATCH',{slides:updated},admin)).status,200);
@@ -1127,7 +1130,7 @@ test('global appearance settings validate and persist independently from website
  assert.equal((await call(route,'PATCH',{intro:'Updated introduction'},admin)).status,200);
  assert.deepEqual((await call('/api/public')).data.settings.branding,branding);
 });
-test('bundled images have a Media Assets folder and preserve their old URLs',async()=>{
+test('bundled images and videos have a Media Assets folder and preserve their old URLs',async()=>{
  const folder='/api/admin/media?kind=bundled';
  assert.equal((await call(folder)).status,401);
  const library=await call(folder,'GET',undefined,admin);
@@ -1142,10 +1145,14 @@ test('bundled images have a Media Assets folder and preserve their old URLs',asy
  assert.equal(edited.status,200);
  assert.equal(edited.data.event.image,'/media/assets/flyer-frosty.jpg');
  assert.equal((await call('/api/admin/events','POST',{...draft,image:'/media/assets/favicon.svg'},admin)).status,400);
+ assert.equal((await call('/api/admin/events','POST',{...draft,image:'/media/assets/hero.mp4'},admin)).status,400);
  assert.equal((await call('/api/admin/events','POST',{...draft,image:'/media/assets/missing.jpg'},admin)).status,400);
  const logo=library.data.media.find(file=>file.name==='logo.png');
  assert.equal(logo.path,'/media/assets/logo.png');
- assert.ok(library.data.media.every(file=>file.mime.startsWith('image/')));
+ const stockVideo=library.data.media.find(file=>file.name==='hero.mp4');
+ assert.equal(stockVideo.path,'/media/assets/hero.mp4');
+ assert.equal(stockVideo.mime,'video/mp4');
+ assert.ok(library.data.media.every(file=>file.mime.startsWith('image/')||file.mime==='video/mp4'));
  const current=await fetch(base+logo.path);
  const old=await fetch(base+'/assets/logo.png');
  assert.equal(current.status,200);
@@ -1153,13 +1160,36 @@ test('bundled images have a Media Assets folder and preserve their old URLs',asy
  assert.equal(current.headers.get('content-type'),'image/png');
  assert.deepEqual(Buffer.from(await current.arrayBuffer()),Buffer.from(await old.arrayBuffer()));
  assert.equal((await fetch(base+'/assets/hero.mp4',{method:'HEAD'})).status,200);
- assert.equal((await fetch(base+'/media/assets/hero.mp4',{method:'HEAD'})).status,404);
+ assert.equal((await fetch(base+'/media/assets/hero.mp4',{method:'HEAD'})).status,200);
  assert.equal((await fetch(base+'/media/assets/unknown.png')).status,404);
  const detail=await call('/api/admin/media/assets/logo.png','GET',undefined,admin);
  assert.ok(detail.data.uses.some(use=>use.label==='Website logo'));
  assert.equal((await call('/api/admin/media/assets/logo.png','DELETE',{confirm:true},admin)).status,404);
 });
 
+test('website sections reuse compatible media and preserve files still used elsewhere',async()=>{
+ const slidesRoute='/api/admin/slides',partnersRoute='/api/admin/partners',settingsRoute='/api/admin/settings';
+ const beforeSlides=(await call(slidesRoute,'GET',undefined,admin)).data.slides;
+ const beforePartners=(await call(partnersRoute,'GET',undefined,admin)).data.partners;
+ const beforeSettings=(await call('/api/public')).data.settings;
+ const image='data:image/png;base64,'+(await sharp({create:{width:30,height:30,channels:3,background:'#df8924'}}).png().toBuffer()).toString('base64');
+ const upload=(await call('/api/uploads','POST',{purpose:'slide',data:image},admin)).data;
+ const imageLibrary=(await call('/api/admin/media?kind=website-images','GET',undefined,admin)).data.media;
+ assert.ok(imageLibrary.some(file=>file.id===upload.id));
+ assert.equal((await call(slidesRoute,'PATCH',{slides:[...beforeSlides,
+  {headline:'Assets slide',image:'/media/assets/pool.jpg',video:'/media/assets/pool.mp4'},
+  {headline:'Shared slide',image:upload.url}]},admin)).status,200);
+ assert.equal((await call(partnersRoute,'PATCH',{partners:[...beforePartners,
+  {name:'Assets icon',image:'/media/assets/partner-bb.png'},{name:'Shared icon',image:upload.url}]},admin)).status,200);
+ assert.equal((await call(settingsRoute,'PATCH',{communityImage:'/media/assets/portrait.jpg'},admin)).status,200);
+ assert.equal((await call(slidesRoute,'PATCH',{slides:beforeSlides},admin)).status,200);
+ assert.equal((await fetch(base+upload.url)).status,200);
+ const media=(await call('/api/admin/media/'+upload.id,'GET',undefined,admin)).data;
+ assert.ok(media.uses.some(use=>use.type==='Partner logo'));
+ assert.equal((await call(partnersRoute,'PATCH',{partners:beforePartners},admin)).status,200);
+ assert.equal((await call(settingsRoute,'PATCH',{communityImage:beforeSettings.communityImage},admin)).status,200);
+ assert.equal((await call('/api/admin/media/'+upload.id,'DELETE',{confirm:true,usageToken:''},admin)).status,200);
+});
 test('media details require current usage confirmation and detach a removed draft flyer on deletion',async()=>{
  const image='data:image/png;base64,'+(await sharp({create:{width:10,height:12,channels:3,background:'#aa5d24'}}).png().toBuffer()).toString('base64');
  const created=await call('/api/uploads','POST',{purpose:'event',data:image},admin);

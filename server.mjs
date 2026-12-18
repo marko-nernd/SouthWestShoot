@@ -33,7 +33,7 @@ export async function createApp(options = {}) {
  });
  const bundledImages={index:false,redirect:false,maxAge:86400000};
  app.use('/media/assets',express.static(bundledMediaDirectory,{...bundledImages,fallthrough:false}));
- // Saved content and older clients still use /assets/ for these images.
+ // Saved content and older clients still use /assets/ for bundled media.
  app.use('/assets',express.static(bundledMediaDirectory,bundledImages));
  app.use(async (req, res, next) => {
   const url = new URL(req.url, 'http://localhost');

@@ -715,7 +715,7 @@ function mediaFileSize(bytes){
 function adminMedia({media,owners=[],ownerId,page,pages,total,bundled=false}) {
  return `<section class="work-panel admin-media"><h2>${bundled?'Assets':'Media library'}</h2>
   <div class="admin-media-toolbar">
-   <a class="quiet-button" href="${bundled?'#admin/media':'#admin/media/assets'}">${bundled?'← Media library':'Assets folder ↗'}</a>
+   <a class="quiet-button" href="${bundled?'#admin/media':'#admin/media/assets'}">${bundled?'← Media library':`${uiIcon('images')} Assets folder ↗`}</a>
    ${bundled?'':`<label>Uploaded by <select data-media-owner><option value="">All users</option>
     ${owners.map(owner=>`<option value="${esc(owner.id)}"${owner.id===ownerId?' selected':''}>${esc(owner.name)} · ${esc(owner.email)}</option>`).join('')}
    </select></label>`}
@@ -1446,7 +1446,10 @@ function partnerRow(logo={},index=0,list=[logo]) {
   <div class="partner-edit-preview">${logo.image?`<img src="${esc(asset(logo.image))}" alt="">`:'<span>No icon</span>'}</div>
   <div>${field('Partner name','partnerName',logo.name,'text','required maxlength="100"')}
    <input type="hidden" name="partnerImage" value="${esc(logo.image)}">
-   <label class="upload-label">Upload or replace icon<input type="file" accept="image/jpeg,image/png,image/webp" data-upload="partner"></label>
+   <div class="form-actions">
+    <button type="button" class="quiet-button" data-open-website-library="partnerImage">Choose from Media Library</button>
+    <label class="upload-label">Upload or replace icon<input type="file" accept="image/jpeg,image/png,image/webp" data-upload="partner"></label>
+   </div>
    <p class="form-message" data-partner-upload-status role="status"></p>
   </div>
   <div class="partner-row-actions">
@@ -1469,6 +1472,7 @@ function adminPartners(logos,columns) {
    ${field('Columns per slide','columns',columns,'number','min="1" max="24" step="1" required')}
    <div data-partner-rows>${logos.map(partnerRow).join('')}</div>
    ${formMessage}<div class="form-actions"><button class="button" type="submit">Save partner icons ↗</button><button class="quiet-button" type="button" data-add-partner>Add partner</button></div>
+   ${websiteMediaDialog('partner-library')}
   </form></section>`;
 }
 function testerInvites(configured,maintenance) {
@@ -1500,6 +1504,20 @@ let slideMediaChoices;
 function slideOptionList(choices,selected) {
  return Object.entries(choices).map(([url,label])=>`<option value="${esc(url)}"${url===selected?' selected':''}>${esc(label)}</option>`).join('');
 }
+function slideMediaPreview(image,video){
+ return video?`<video src="${esc(asset(video))}" ${image?`poster="${esc(asset(image))}"`:''} controls muted playsinline preload="metadata" aria-label="Slide video preview"></video>`
+  :image?`<img src="${esc(asset(image))}" alt="">`:'<span>No preview</span>';
+}
+function updateSlideMediaPreview(row){
+ $('.slide-edit-preview',row).innerHTML=slideMediaPreview($('[name=slideImage]',row).value,$('[name=slideVideo]',row).value);
+}
+function setSlideMedia(row,field,url,label,message){
+ const select=$('[name="'+field+'"]',row);
+ if(!Array.from(select.options).some(option=>option.value===url))select.add(new Option(label,url));
+ select.value=url;
+ updateSlideMediaPreview(row);
+ $('[data-slide-upload-status]',row).textContent=message;
+}
 function slideRow(slide={},index=0,list=[slide]) {
  const choices={...slideMediaChoices.images};
  if(slide.image?.startsWith('/media/'))choices[slide.image]='Uploaded image';
@@ -1508,7 +1526,7 @@ function slideRow(slide={},index=0,list=[slide]) {
  return `<fieldset class="slide-edit-row" data-slide-row>
   <legend>Slide ${index+1}</legend>
   <div class="slide-edit-media">
-   <div class="slide-edit-preview">${slide.image?`<img src="${esc(asset(slide.image))}" alt="">`:'<span>No preview</span>'}</div>
+   <div class="slide-edit-preview">${slideMediaPreview(slide.image,slide.video)}</div>
    <div class="slide-edit-actions">
     <button type="button" class="quiet-button" data-move-slide="up" ${index===0?'disabled':''}>Move up</button>
     <button type="button" class="quiet-button" data-move-slide="down" ${index===list.length-1?'disabled':''}>Move down</button>
@@ -1520,8 +1538,10 @@ function slideRow(slide={},index=0,list=[slide]) {
    ${field('Accent line','slideAccent',slide.accent,'text','maxlength="80"')}
    ${field('Text above headline','slideEyebrow',slide.eyebrow,'text','maxlength="100"')}
    ${field('Caption','slideCaption',slide.caption,'text','maxlength="120"')}
-   <label>Background image<select name="slideImage" required><option value="">Choose an image</option>${slideOptionList(choices,slide.image)}</select></label>
-   <label>Background video<select name="slideVideo"><option value="">None</option>${slideOptionList(videos,slide.video)}</select></label>
+   <div class="slide-media-choice"><label>Background image<select name="slideImage" required><option value="">Choose an image</option>${slideOptionList(choices,slide.image)}</select></label>
+    <button type="button" class="quiet-button" data-open-website-library="slideImage">Choose image from Media Library</button></div>
+   <div class="slide-media-choice"><label>Background video<select name="slideVideo"><option value="">None</option>${slideOptionList(videos,slide.video)}</select></label>
+    <button type="button" class="quiet-button" data-open-website-library="slideVideo">Choose video from Media Library</button></div>
   </div>
   <label class="upload-label">Upload background image<input type="file" accept="image/jpeg,image/png,image/webp" data-upload="slide"></label>
   <label class="upload-label">Upload MP4 video<input type="file" accept="video/mp4,.mp4" data-slide-video-upload></label>
@@ -1545,6 +1565,7 @@ function adminSlides({slides,images,videos}) {
    <div data-slide-rows>${slides.map(slideRow).join('')}</div>
    ${formMessage}<div class="form-actions"><button class="button" type="submit">Save slides</button>
     <button class="quiet-button" type="button" data-add-slide>Add slide</button></div>
+   ${websiteMediaDialog('slide-library')}
   </form>
  </section>`;
 }
@@ -1639,6 +1660,19 @@ function updateBrandingPreview(form) {
  applyBrandingTokens(preview.style,branding);
  $('[data-preview-title]',preview).textContent=branding.title||'Website title';
 }
+function websiteMediaSources(){
+ return `<div class="form-actions website-media-sources">
+  <button type="button" class="quiet-button" data-website-source="library" aria-pressed="true">Media Library</button>
+  <button type="button" class="quiet-button" data-website-source="assets" aria-pressed="false">Assets</button>
+ </div>`;
+}
+function websiteMediaDialog(id){
+ return `<dialog class="community-library" data-website-library aria-labelledby="${id}-title">
+  <button type="button" class="close" data-close aria-label="Close Media Library">×</button>
+  <h2 id="${id}-title" tabindex="-1">Choose media</h2>
+  ${websiteMediaSources()}<div data-image-library-results></div>
+ </dialog>`;
+}
 function adminCommunity(settings,images){
  const selected=settings.communityImage||defaultCommunityPhoto;
  const choices={...images};
@@ -1651,6 +1685,7 @@ function adminCommunity(settings,images){
     <div class="community-editor-controls">
      <label>Section image<select name="communityImage">${slideOptionList(choices,selected)}</select></label>
      <button type="button" class="quiet-button" data-open-community-library>Choose from Media Library</button>
+     <button type="button" class="quiet-button" data-select-community-file>Upload new image</button>
      <input type="file" accept="image/jpeg,image/png,image/webp" data-community-file hidden>
      <p class="help-copy" data-community-file-status role="status">JPEG, PNG, or WebP under 5 MB.</p>
      ${field('Image description','communityImageAlt',settings.communityImageAlt??defaultCommunityPhotoAlt,'text','maxlength="200"')}
@@ -1666,10 +1701,11 @@ function adminCommunity(settings,images){
     </div>
    </fieldset>
    ${formMessage}<div class="form-actions"><button class="button" type="submit">Publish community section</button></div>
-   <dialog class="community-library" aria-labelledby="community-library-title">
+   <dialog class="community-library" data-media-field="communityImage" aria-labelledby="community-library-title">
     <button type="button" class="close" data-close aria-label="Close Media Library">×</button>
     <h2 id="community-library-title" tabindex="-1">Choose a website image</h2>
     <p class="panel-intro">Select a photo to preview it. Publishing makes the selected photo visible on the website.</p>
+    ${websiteMediaSources()}
     <div data-image-library-results></div>
    </dialog>
   </form>
@@ -1685,30 +1721,35 @@ function updateCommunityPreview(form,photo){
 }
 async function loadImageLibrary(dialog,page=1,kind='website-images'){
  const results=$('[data-image-library-results]',dialog);
- const flyer=dialog.hasAttribute('data-flyer-library');
- results.innerHTML='<p role="status">Loading images…</p>';
+ const flyer=dialog.hasAttribute('data-flyer-library'),video=dialog.dataset.mediaField==='slideVideo';
+ results.innerHTML='<p role="status">Loading media…</p>';
  const loading=results.firstElementChild;
  try{
   const library=await api('/api/admin/media?kind='+encodeURIComponent(kind)+'&page='+page);
   if(!dialog.open||results.firstElementChild!==loading)return;
-  const cards=library.media.filter(file=>!flyer||file.mime!=='image/svg+xml').map(file=>{
+  const cards=library.media.filter(file=>video?file.mime==='video/mp4':['image/jpeg','image/png','image/webp'].includes(file.mime)).map(file=>{
    const label=file.name||mediaPurposeLabels[file.purpose]||'Website image';
    const date=file.created?transactionDate.format(new Date(file.created))+' AZ':'';
    const url=file.path||'/media/'+encodeURIComponent(file.id);
    return `<button type="button" class="community-library-image" data-image-library-choice="${esc(url)}" data-image-label="${esc(label)}"
     aria-label="Use ${esc(label)}${date?' uploaded '+esc(date):''}">
-    <img src="${esc(url)}" alt="" loading="lazy" width="240" height="180">
+    ${video?'<span class="website-media-video">MP4 video</span>':`<img src="${esc(url)}" alt="" loading="lazy" width="240" height="180">`}
     <strong>${esc(label)}</strong>${date?`<small>${esc(date)}</small>`:''}
    </button>`;
   }).join('');
   results.innerHTML=cards?`<div class="community-library-grid">${cards}</div>`:
-   `<p>${flyer?'No flyers in this folder yet.':'No website images in the Media Library yet. Upload one using Replace image.'}</p>`;
+   `<p>${flyer?'No flyers in this folder yet.':video?'No MP4 videos in this folder yet.':'No compatible website images in this folder yet.'}</p>`;
   if(library.pages>1)results.insertAdjacentHTML('beforeend',`<nav class="archive-pagination" aria-label="Media Library pages">
    <button type="button" class="quiet-button" data-image-library-page="${library.page-1}" data-image-kind="${esc(kind)}" ${library.page===1?'disabled':''}>Previous</button>
    <span>Page ${library.page} of ${library.pages}</span>
    <button type="button" class="quiet-button" data-image-library-page="${library.page+1}" data-image-kind="${esc(kind)}" ${library.page===library.pages?'disabled':''}>Next</button>
   </nav>`);
  }catch(error){if(results.firstElementChild===loading)results.textContent=error.message;}
+}
+function loadWebsiteSource(dialog,source){
+ for(const button of $$('[data-website-source]',dialog))button.setAttribute('aria-pressed',String(button.dataset.websiteSource===source));
+ const kind=source==='assets'?'bundled':dialog.dataset.mediaField==='slideVideo'?'website-videos':'website-images';
+ void loadImageLibrary(dialog,1,kind);
 }
 function loadFlyerSource(dialog,kind){
  for(const button of $$('[data-flyer-source]',dialog))button.setAttribute('aria-pressed',String(button.dataset.flyerSource===kind));
@@ -2570,8 +2611,18 @@ document.addEventListener('click',e=>{
   const dialog=$('.community-library',b.form);
   dialog.showModal();
   $('[tabindex="-1"]',dialog).focus();
-  void loadImageLibrary(dialog);
+  loadWebsiteSource(dialog,'library');
  }
+ if(b.matches('[data-open-website-library]')){
+  const dialog=$('[data-website-library]',b.form);
+  dialog.dataset.mediaField=b.dataset.openWebsiteLibrary;
+  dialog.mediaTarget=b.closest('[data-slide-row],[data-partner-row]');
+  $('[tabindex="-1"]',dialog).textContent=dialog.dataset.mediaField==='slideVideo'?'Choose a background video':'Choose a website image';
+  dialog.showModal();
+  $('[tabindex="-1"]',dialog).focus();
+  loadWebsiteSource(dialog,'library');
+ }
+ if(b.matches('[data-website-source]'))loadWebsiteSource(b.closest('dialog'),b.dataset.websiteSource);
  if(b.matches('[data-open-flyer-library]')){
   const dialog=$('[data-flyer-library]',b.form);
   dialog.showModal();
@@ -2588,6 +2639,18 @@ document.addEventListener('click',e=>{
   const form=b.form,dialog=b.closest('dialog'),url=b.dataset.imageLibraryChoice;
   if(dialog.hasAttribute('data-flyer-library')){
    setEventFlyer(form,url,b.dataset.imageLabel,'Flyer selected. Save the shoot to apply it.');
+   dialog.close();
+   return;
+  }
+  if(dialog.hasAttribute('data-website-library')){
+   const row=dialog.mediaTarget,field=dialog.dataset.mediaField;
+   if(row?.isConnected){
+    if(field==='partnerImage'){
+     $('[name=partnerImage]',row).value=url;
+     $('.partner-edit-preview',row).innerHTML=`<img src="${esc(url)}" alt="">`;
+     $('[data-partner-upload-status]',row).textContent='Icon selected. Save partner icons to publish it.';
+    }else setSlideMedia(row,field,url,b.dataset.imageLabel,'Media selected. Save slides to publish it.');
+   }
    dialog.close();
    return;
   }
@@ -2848,14 +2911,13 @@ document.addEventListener('change',async e=>{
    if(response.status===413)throw new Error('This video exceeds the upload limit. Try a smaller file.');
    const upload=await response.json();
    if(!response.ok)throw new Error(upload.error||'Video upload failed.');
-   $('[name=slideVideo]',row).add(new Option('Uploaded MP4 video',upload.url,true,true));
-   status.textContent='Video uploaded. Save slides to publish it.';
+   setSlideMedia(row,'slideVideo',upload.url,'Uploaded MP4 video','Video uploaded. Save slides to publish it.');
   }catch(error){status.textContent=error.message;}
   finally{input.disabled=false;input.value='';}
   return;
  }
- if(input.matches('[name=slideImage]')){
-  $('.slide-edit-preview',input.closest('[data-slide-row]')).innerHTML=input.value?`<img src="${esc(asset(input.value))}" alt="">`:'<span>No preview</span>';
+ if(input.matches('[name=slideImage],[name=slideVideo]')){
+  updateSlideMediaPreview(input.closest('[data-slide-row]'));
   return;
  }
  if(input.matches('[data-media-owner]')){
@@ -2910,10 +2972,7 @@ document.addEventListener('change',async e=>{
    return;
   }
   if(slide){
-   const select=$('[name=slideImage]',slideItem);
-   select.add(new Option('Uploaded image',upload.url,true,true));
-   $('.slide-edit-preview',slideItem).innerHTML=`<img src="${esc(upload.url)}" alt="">`;
-   if(status)status.textContent='Image uploaded. Save slides to publish it.';
+   setSlideMedia(slideItem,'slideImage',upload.url,'Uploaded image','Image uploaded. Save slides to publish it.');
    return;
   }
   if(partner){

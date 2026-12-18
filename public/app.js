@@ -361,7 +361,7 @@ function breadcrumbTrail(hash,title=''){
    if(view==='admin'&&sub==='media'&&detail==='assets')crumbs.push(['Assets']);
    if(view==='admin'&&sub==='settings'&&detail==='maintenance')crumbs.push(['Maintenance Mode']);
    if(sub==='notifications'&&detail==='thread')crumbs.push(['Conversation']);
-   if(view==='admin'&&sub==='members'&&detail)crumbs.push(['Edit member']);
+   if(view==='admin'&&sub==='members'&&detail)crumbs.push([title||'Member profile']);
   }
  }else if(Object.hasOwn(breadcrumbPages,view)){
   if(view==='forgot-password'||view==='reset')crumbs.push([breadcrumbPages.login,'/#login']);
@@ -442,15 +442,35 @@ function shootRatingRows(ratings){
  return ratings.map(rating=>`<li><span>${escapeHTML(rating.name)} <small>${escapeHTML(rating.role)}</small></span>
   <strong>${rating.half_stars/2} / 5</strong></li>`).join('');
 }
-function adminShootSummary(attendees,liveNetCents,testNetCents,ratings) {
+function ratingAverage(ratings){
+ return ratings.length?(ratings.reduce((total,rating)=>total+rating.half_stars,0)/(2*ratings.length)).toFixed(2):'—';
+}
+function adminPeerRatingGroups(peerRatings){
+ if(!peerRatings.length)return '<p>No attendee ratings submitted yet.</p>';
+ const groups=new Map();
+ for(const rating of peerRatings){
+  if(!groups.has(rating.target_user_id))groups.set(rating.target_user_id,[]);
+  groups.get(rating.target_user_id).push(rating);
+ }
+ return [...groups.entries()].map(([id,ratings])=>`<section class="peer-rating-group">
+  <h4><a href="/#admin/members/${encodeURIComponent(id)}">${escapeHTML(ratings[0].target_name)}</a>
+   <small>${escapeHTML(ratings[0].target_role)}</small></h4>
+  <p>Average <strong>${ratingAverage(ratings)} / 5</strong> · ${ratings.length} ${ratings.length===1?'review':'reviews'}</p>
+  <ul>${shootRatingRows(ratings)}</ul>
+ </section>`).join('');
+}
+function adminShootSummary(attendees,liveNetCents,testNetCents,ratings,peerRatings) {
  const rows=ratings?shootRatingRows(ratings):'';
  return `<dl class="shoot-admin-payments">
   <div><dt>Live payments</dt><dd>${formatPrice(liveNetCents)}</dd></div>
   ${testNetCents?`<div class="shoot-admin-test-payments"><dt>Stripe test payments</dt><dd>${formatPrice(testNetCents)}</dd></div>`:''}
  </dl>
  ${shootRosters(attendees,true)}
- ${ratings?`<section class="shoot-admin-ratings"><h3>Private shoot ratings (${ratings.length})</h3>
-  ${rows?`<ul>${rows}</ul>`:'<p>No ratings submitted yet.</p>'}
+ ${ratings?`<section class="shoot-admin-ratings"><h3>Private event ratings (${ratings.length})</h3>
+  ${rows?`<p>Average <strong>${ratingAverage(ratings)} / 5</strong></p><ul>${rows}</ul>`:'<p>No event ratings submitted yet.</p>'}
+ </section>`:''}
+ ${peerRatings?`<section class="shoot-admin-ratings"><h3>Private attendee ratings (${peerRatings.length})</h3>
+  ${adminPeerRatingGroups(peerRatings)}
  </section>`:''}`;
 }
 function adminPastAttendancePanel(eventId,candidates){
@@ -465,16 +485,25 @@ function adminPastAttendancePanel(eventId,candidates){
  </form>`;
 }
 function ratingWorkflowPreview(attendees){
- const examples=[...attendees.model.slice(0,1).map(person=>({...person,role:'model',half_stars:9})),
-  ...attendees.photographer.slice(0,1).map(person=>({...person,role:'photographer',half_stars:10}))];
+ const people=[...attendees.model.map(person=>({...person,role:'model'})),
+  ...attendees.photographer.map(person=>({...person,role:'photographer'}))];
+ const examples=[people.find(person=>person.role==='model'),people.find(person=>person.role==='photographer')].filter(Boolean)
+  .map((person,index)=>({...person,half_stars:index===0?9:10}));
  if(!examples.length)return '';
+ const peers=examples.flatMap(reviewer=>examples.filter(target=>target.id!==reviewer.id).map(target=>({
+  ...reviewer,target_user_id:target.id,target_name:target.name,target_role:target.role
+ })));
  return `<details class="shoot-admin-ratings rating-workflow-preview">
   <summary>Preview rating workflow</summary>
-  <p class="panel-intro">Example only. These ratings are for demonstration and are never saved.</p>
-  <h3>Member view</h3>
-  ${shootRatingPanel({ratingSubmitted:false},true)}
-  <h3 class="rating-preview-admin">Example admin results</h3>
+  <p class="panel-intro">Ratings are available the next day. These example scores are never saved.</p>
+  ${examples.map(person=>`<details class="member-rating-preview"><summary>${escapeHTML(person.name)} · ${escapeHTML(person.role)} view</summary>
+   ${shootRatingPanel({id:person.id,ratingSubmitted:false,peerRatingTargets:people.filter(target=>target.id!==person.id)},true)}
+  </details>`).join('')}
+  <h3 class="rating-preview-admin">Example event ratings</h3>
+  <p>Average <strong>${ratingAverage(examples)} / 5</strong></p>
   <ul>${shootRatingRows(examples)}</ul>
+  <h3 class="rating-preview-admin">Example attendee ratings received</h3>
+  ${adminPeerRatingGroups(peers)}
  </details>`;
 }
 const destinationIdLabels={
@@ -522,9 +551,9 @@ function destinationTravelSection(shoot) {
 }
 async function loadAdminShootAttendees(eventId,holder) {
  try{
-  const {attendees,liveNetCents,testNetCents,ratings,pastAttendeeCandidates}=await api('/api/admin/events/'+encodeURIComponent(eventId)+'/attendees');
+  const {attendees,liveNetCents,testNetCents,ratings,peerRatings,pastAttendeeCandidates}=await api('/api/admin/events/'+encodeURIComponent(eventId)+'/attendees');
   if(!holder.isConnected)return;
-  holder.innerHTML=adminShootSummary(attendees,liveNetCents,testNetCents,ratings)
+  holder.innerHTML=adminShootSummary(attendees,liveNetCents,testNetCents,ratings,peerRatings)
    +adminPastAttendancePanel(eventId,pastAttendeeCandidates)+(ratings?ratingWorkflowPreview(attendees):'');
  }catch(error){if(holder.isConnected)holder.textContent=error.message;}
 }
@@ -561,7 +590,9 @@ function shootPage(shoot,{preview=false}={}) {
  const canSeeRosters=['model','photographer'].includes(role)&&!currentUser.requiresEmailVerification;
  const full=shoot.availability?.remaining===0;
  const roleFull=(role==='model'&&shoot.availability?.modelFull)||(role==='photographer'&&shoot.availability?.photographerFull);
- const action=admin?'':shoot.alreadyAttending
+ const action=admin?'':shoot.ratingRequestId
+  ? `<p class="notice shoot-attendance-status"><strong>Ratings are open</strong><br>Rate the event and other attendees. <a href="/#invoice/${encodeURIComponent(shoot.ratingRequestId)}">Rate event &amp; attendees ↗</a></p>`
+  : shoot.alreadyAttending
   ? '<p class="notice shoot-attendance-status"><strong>Already attending</strong><br>Your spot is confirmed. <a href="/#dashboard/requests">My shoot requests</a></p>'
   : shoot.bookingCancelled?'<p class="notice shoot-attendance-status"><strong>Attendance cancelled</strong><br><a href="/#dashboard/requests">View refund status</a></p>':!open
   ? `<p>Past event. Dates and prices on this flyer are historical.</p><button class="button outline" data-inquire>Ask about future shoots ${arrow}</button>`

@@ -310,6 +310,7 @@ function memberDashboard(requests,user) {
    (request.status==='approved'||(request.automatic&&request.status==='pending'));
  });
  const awaitingReview=upcoming.filter(request=>request.status==='pending'&&!request.automatic);
+ const ratingDue=requests.filter(request=>request.ratingSubmitted===false||request.peerRatingsPending>0);
  const next=confirmed[0],due=paymentDue[0],profile=user.profile??{};
  const firstName=profile.firstName||user.name?.trim().split(/\s+/)[0];
  return `<div class="panel-heading dashboard-heading"><h2>${firstName?`Welcome, ${esc(firstName)}`:'Welcome back'}</h2>
@@ -319,6 +320,11 @@ function memberDashboard(requests,user) {
   <a href="#dashboard/payments"><span>Payments to finish</span><strong>${paymentDue.length}</strong></a>
   <a href="#dashboard/requests"><span>Requests awaiting review</span><strong>${awaitingReview.length}</strong></a>
  </div>
+ ${ratingDue.length?`<section class="work-panel dashboard-panel"><h2>Ratings available</h2>
+  <p class="panel-intro">Rate the completed shoot and the people you attended with.</p>
+  ${ratingDue.map(request=>`<div class="dashboard-rating-row"><strong>${esc(brandText(request.event.title))}</strong>
+   <button type="button" class="quiet-button" data-view-request-status="${esc(request.id)}">Rate event &amp; attendees</button></div>`).join('')}
+ </section>`:''}
  ${due?`<section class="work-panel dashboard-panel"><h2>Payment due</h2><p>${esc(brandText(due.event.title))}</p>
   <div class="dashboard-actions">${requestPayment(due)}<button type="button" class="quiet-button" data-view-request-status="${esc(due.id)}">View status</button></div>
  </section>`:''}
@@ -552,21 +558,35 @@ async function mountBookingCheckout(requestId,hash) {
   target.replaceChildren(link);
  }
 }
-function shootRatingPanel(request,preview=false) {
- if(request.ratingSubmitted===true)return '<p class="notice" role="status">Rating submitted.</p>';
- if(request.ratingSubmitted!==false)return '';
+function shootRatingCard(request,target,preview){
+ const submitted=target?target.submitted:request.ratingSubmitted;
+ const label=target?`Rate ${esc(target.name)}`:'Rate this shoot';
+ const radioName=preview?'preview-stars-'+(request.id||'event')+'-'+(target?.id||'event'):'stars';
+ if(submitted)return `<div class="rating-complete"><strong>${label}</strong><p class="notice" role="status">Rating submitted.</p></div>`;
  const choices=Array.from({length:10},(_,index)=>{
   const stars=(index+1)/2;
-  return `<label class="shoot-rating-step"><input type="radio" name="stars" value="${stars}"
+  return `<label class="shoot-rating-step"><input type="radio" name="${esc(radioName)}" value="${stars}"
    aria-label="${stars} ${stars===1?'star':'stars'}" required><span aria-hidden="true">★</span></label>`;
  }).join('');
- return `${preview?'<div class="platform-form shoot-rating-form">':`<form class="platform-form shoot-rating-form" data-form="shoot-rating" data-id="${esc(request.id)}">`}
-  <fieldset><legend>Rate this shoot</legend>
-   <p class="panel-intro">Only Admin and Super Admin can see your rating.</p>
+ return `${preview?'<div class="platform-form shoot-rating-form">':`<form class="platform-form shoot-rating-form" data-form="shoot-rating" data-id="${esc(request.id)}"
+  ${target?`data-target-user-id="${esc(target.id)}"`:''}>`}
+  <fieldset><legend>${label}</legend>
+   ${target?`<div class="rating-attendee">${avatar({name:target.name,profile:{avatar:target.avatar}})}<span>${esc(roleLabel(target.role))}</span></div>`:''}
    <div class="shoot-rating-stars">${choices}</div>
   </fieldset>
   ${preview?'<button type="button" class="quiet-button" disabled>Submit rating (preview)</button></div>':
    `${formMessage}<button type="submit" class="quiet-button">Submit rating</button></form>`}`;
+}
+function shootRatingPanel(request,preview=false) {
+ if(typeof request.ratingSubmitted!=='boolean')return '';
+ const targets=request.peerRatingTargets??[];
+ return `<section class="shoot-rating-panel" data-rating-panel>
+  <h3>Rate your experience</h3>
+  <p class="panel-intro">Only Admin and Super Admin can see your ratings. Select a score from 0.5 to 5 stars.</p>
+  ${shootRatingCard(request,null,preview)}
+  ${targets.length?`<h3 class="peer-rating-heading">Rate other attendees</h3>
+   <div class="peer-rating-list">${targets.map(target=>shootRatingCard(request,target,preview)).join('')}</div>`:''}
+ </section>`;
 }
 function requestStatusDetails(request) {
  const {event,status,payment,admissionCents,cancellation,cancellationQuote}=request;
@@ -688,7 +708,7 @@ function requestRows(requests) {
   return `<tr><td>${ledgerDate(event.startsAt,event.timeZone)}</td><td>${esc(brandText(event.title))}</td><td>${badge(request.status)}</td><td>${esc(paymentStatus)}</td>
     <td><div class="ledger-actions">
      ${payment?.status==='paid'?'':requestPayment(request)}
-     <button type="button" data-view-request-status="${esc(request.id)}">${request.ratingSubmitted===false?'Rate shoot':'View status'} ↗</button>
+     <button type="button" data-view-request-status="${esc(request.id)}">${request.ratingSubmitted===false||request.peerRatingsPending>0?'Rate event &amp; attendees':'View status'} ↗</button>
      ${canWithdraw?`<button type="button" data-withdraw="${esc(request.id)}">Withdraw</button>`:''}
     </div></td></tr>`;
  }).join('');
@@ -1093,7 +1113,7 @@ let adminMemberRecords=new Map();
 function adminMembers(members) {
  adminMemberRecords=new Map(members.map(member=>[member.id,member]));
  const rows=members.map(user=>`<tr data-member-search="${esc([user.name,user.email,user.role,user.status].join(' ').toLowerCase())}" data-type="${esc(user.role)}" data-status="${esc(user.status)}">
-  <td><span class="member-table-person">${avatar(user)}${esc(user.name)}</span></td>
+  <td><a class="member-table-person member-admin-link" href="#admin/members/${encodeURIComponent(user.id)}">${avatar(user)}${esc(user.name)}</a></td>
   <td>${roleLabel(user.role)}</td>
   <td>${esc(user.email)}</td>
   <td>${badge(user.status)}</td>
@@ -1109,6 +1129,28 @@ function adminMembers(members) {
  ${ledgerTable('Members & approvals',['Name','Type','Email','Status','Last login','Actions'],rows)}
  <p id="admin-member-empty" hidden>No matching members.</p>
  <dialog id="admin-member-dialog" aria-labelledby="admin-member-dialog-title"></dialog>`:'<p>No member accounts yet.</p>'}</section>`;
+}
+function adminMemberProfile(user,ratings){
+ adminMemberRecords=new Map([[user.id,user]]);
+ const average=ratings?.length?(ratings.reduce((sum,rating)=>sum+rating.half_stars,0)/(2*ratings.length)).toFixed(2):null;
+ const rows=ratings?.map(rating=>`<tr>
+  <td>${esc(rating.name)} <small>${esc(roleLabel(rating.role))}</small></td>
+  <td><a class="member-admin-link" href="/shoots/${encodeURIComponent(rating.event_id)}">${esc(brandText(rating.eventTitle))}</a>${rating.eventStartsAt?`<small class="rating-event-date">${ledgerDate(rating.eventStartsAt,rating.eventTimeZone)}</small>`:''}</td>
+  <td><strong>${rating.half_stars/2} / 5</strong></td>
+  <td>${ledgerDate(rating.created)}</td>
+ </tr>`).join('');
+ return `<section class="work-panel admin-member-profile">
+  <div class="panel-heading"><h2>${esc(user.name)}</h2><button type="button" class="quiet-button" data-edit-member="${esc(user.id)}">Edit member ↗</button></div>
+  <p>${esc(user.email)} · ${esc(roleLabel(user.role))} · ${badge(user.status)}</p>
+  ${ratings?`<section class="admin-member-ratings">
+   <h3>Private ratings received</h3>
+   <div class="member-average-rating"><strong>${average??'—'}</strong><span>/ 5 · ${ratings.length} ${ratings.length===1?'rating':'ratings'}</span></div>
+   ${rows?ledgerTable('Individual attendee ratings',['Reviewer','Event attended','Rating','Submitted'],rows):'<p>No ratings received yet.</p>'}
+  </section>`:''}
+  <a class="text-button" href="#admin/members">← Members &amp; approvals</a>
+  ${memberProfileContent(user)}
+  <dialog id="admin-member-dialog" aria-labelledby="admin-member-dialog-title"></dialog>
+ </section>`;
 }
 function showMemberEditor(userId) {
  const user=adminMemberRecords.get(userId),dialog=$('#admin-member-dialog');
@@ -2086,8 +2128,12 @@ async function renderAccountPage(hash){const version=++accountPageVersion;const 
   }
   if(sub==='members'){
    const {members}=await api('/api/admin/members'+(tabPage?'?member='+encodeURIComponent(tabPage):''));
-   show(page('Behind the <em>scenes.</em>','SOUTHWEST SHOOT ADMIN',workspaceShell('members',adminMembers(members),true)));
-   if(tabPage&&location.hash.slice(1)===hash)showMemberEditor(decodeURIComponent(tabPage));
+   if(tabPage){
+    const member=members.find(person=>person.id===decodeURIComponent(tabPage));
+    if(!member)throw new Error('Member not found.');
+    const received=hasStaff('admin-operations')?await api('/api/admin/members/'+encodeURIComponent(member.id)+'/ratings'):null;
+    show(page('Member profile','SOUTHWEST SHOOT ADMIN',workspaceShell('members',adminMemberProfile(member,received?.ratings),true)),member.name);
+   }else show(page('Behind the <em>scenes.</em>','SOUTHWEST SHOOT ADMIN',workspaceShell('members',adminMembers(members),true)));
    return;
   }
   if(sub==='tester-invites'){
@@ -2329,11 +2375,14 @@ document.addEventListener('submit',e=>{const form=e.target;if(!form.matches('[da
  }
  if(kind==='shoot-rating'){
   const {id}=form.dataset;
-  await api('/api/requests/'+encodeURIComponent(id)+'/rating','POST',{stars:Number(data.stars)});
-  for(const button of document.querySelectorAll('[data-view-request-status]')){
-   if(button.dataset.viewRequestStatus===id)button.textContent='View status ↗';
+  await api('/api/requests/'+encodeURIComponent(id)+'/rating','POST',{stars:Number(data.stars),targetUserId:form.dataset.targetUserId});
+  const panel=form.closest('[data-rating-panel]'),label=$('legend',form).textContent;
+  form.outerHTML=`<div class="rating-complete"><strong>${esc(label)}</strong><p class="notice" role="status">Rating submitted.</p></div>`;
+  if(panel&&!$('[data-form="shoot-rating"]',panel)){
+   for(const button of document.querySelectorAll('[data-view-request-status]')){
+    if(button.dataset.viewRequestStatus===id)button.textContent='View status ↗';
+   }
   }
-  form.outerHTML='<p class="notice" role="status">Rating submitted.</p>';
   notify('Rating submitted.');
   return;
  }

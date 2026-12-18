@@ -621,3 +621,20 @@
 .shoot-past-attendance { margin-top: 1.25rem; border-top: 1px solid var(--line); padding-top: 1.25rem; }
 .rating-workflow-preview > summary { cursor: pointer; font-weight: 700; color: var(--orange); }
 .rating-preview-admin { margin-top: 20px; }
+
+.shoot-rating-panel { margin-top: 24px; border-top: 1px solid var(--line); padding-top: 16px; }
+.peer-rating-heading { margin-top: 24px; }
+.peer-rating-list { display: grid; gap: 12px; }
+.peer-rating-list > *, .rating-complete { border: 1px solid var(--line); padding: 12px; }
+.rating-attendee { display: flex; align-items: center; gap: 8px; margin-block: 8px; }
+.rating-attendee .member-avatar { width: 40px; height: 40px; font-size: 14px; }
+.dashboard-rating-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 0; }
+.peer-rating-group { border-top: 1px solid var(--line); padding: 10px 0; margin-top: 12px; }
+.peer-rating-group h4 a, .member-admin-link { color: var(--orange); }
+.member-rating-preview { border: 1px solid var(--line); margin: 12px 0; padding: 12px; }
+.member-rating-preview > summary { cursor: pointer; }
+.admin-member-ratings { margin: 24px 0; padding: 16px; border: 1px solid var(--line); }
+.member-average-rating { display: flex; align-items: baseline; gap: 6px; margin: 10px 0; }
+.member-average-rating > strong { font-size: 32px; color: var(--orange); }
+.rating-event-date { display: block; color: var(--muted); }
+.admin-member-profile > .profile-cover { margin-top: 24px; }

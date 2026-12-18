@@ -1490,7 +1490,7 @@ test('white-label settings brand page HTML, favicons, and custom email copy and 
 });
 test('admin website changes persist and logout invalidates its session',async()=>{const settings=(await call('/api/public')).data.settings;assert.equal((await call('/api/admin/settings','PATCH',{...settings,headline:'Updated test headline'},admin)).status,200);assert.equal((await call('/api/public')).data.settings.headline,'Updated test headline');assert.equal((await call('/api/logout','POST',{},admin)).status,200);assert.equal((await call('/api/admin/overview','GET',undefined,admin)).status,401);});
 
-test('only confirmed attendees rate completed shoots and only admins see the scores',async()=>{
+test('event and attendee ratings open the next day and remain private to admins',async()=>{
  const now=new Date().toISOString(),hash=await hashPassword(password);
  const createUser=async(role)=>{
   const uid=id(),address=uid+'@ratings.example.test';
@@ -1498,7 +1498,7 @@ test('only confirmed attendees rate completed shoots and only admins see the sco
    uid,address,role,role,hash,now);
   return {uid,address};
  };
- const modelUser=await createUser('model'),photoUser=await createUser('photographer');
+ const modelUser=await createUser('model'),photoUser=await createUser('photographer'),otherModel=await createUser('model');
  const manager=await createUser('admin'),regularAdmin=await createUser('admin');
  for(const [user,level] of [[manager,'manager'],[regularAdmin,'admin']]){
   await app.store.run('INSERT INTO staff_access(user_id,level) VALUES(?,?)',user.uid,level);
@@ -1508,16 +1508,19 @@ test('only confirmed attendees rate completed shoots and only admins see the sco
  const seed=async(endsAt,modelPriceCents=0)=>{
   const eventId=id(),requestId=id();
   await app.store.run('INSERT INTO events VALUES(?,?)',eventId,JSON.stringify({id:eventId,title:'Ratings fixture',
-   status:'published',startsAt:'2020-01-01T10:00:00-07:00',endsAt,capacity:2,modelPriceCents,photographerPriceCents:0}));
+   status:'published',startsAt:'2020-01-01T10:00:00-07:00',endsAt,capacity:3,modelPriceCents,photographerPriceCents:0}));
   await app.store.run('INSERT INTO requests VALUES(?,?,?,?,?,?,?)',requestId,eventId,modelUser.uid,'approved','',now,now);
   return {eventId,requestId};
  };
  const past=await seed('2020-01-01T15:00:00-07:00');
  const ongoing=await seed(new Date(Date.now()+86_400_000).toISOString());
+ const sameDay=await seed(now);
  const unpaid=await seed('2020-01-02T15:00:00-07:00',5000);
  const rate=(booking,stars,session=modelSession)=>call('/api/requests/'+booking+'/rating','POST',{stars},session);
  assert.equal((await rate(past.requestId,4.2)).status,400);
  assert.equal((await rate(ongoing.requestId,4.5)).status,403);
+ assert.equal((await rate(sameDay.requestId,4.5)).status,403);
+ assert.equal((await call('/api/my-requests/'+sameDay.requestId,'GET',undefined,modelSession)).data.request.ratingSubmitted,undefined);
  assert.equal((await rate(unpaid.requestId,4.5)).status,403);
  assert.equal((await rate(past.requestId,4.5,photoSession)).status,404);
  assert.equal((await call('/api/my-requests/'+past.requestId,'GET',undefined,modelSession)).data.request.ratingSubmitted,false);
@@ -1534,18 +1537,46 @@ test('only confirmed attendees rate completed shoots and only admins see the sco
  const photoDetails=(await call('/api/my-requests/'+photoBooking,'GET',undefined,photoSession)).data.request;
  assert.equal(photoDetails.ratingSubmitted,false);
  assert.equal(photoDetails.payment,undefined);
+ assert.equal(photoDetails.peerRatingTargets[0].id,modelUser.uid);
+ assert.equal(photoDetails.peerRatingTargets[0].half_stars,undefined);
+ const peerRate=(booking,targetUserId,stars,session=modelSession)=>
+  call('/api/requests/'+booking+'/rating','POST',{targetUserId,stars},session);
+ assert.equal((await peerRate(past.requestId,modelUser.uid,4)).status,400);
+ assert.equal((await peerRate(past.requestId,otherModel.uid,4)).status,403);
+ assert.equal((await peerRate(sameDay.requestId,photoUser.uid,4)).status,403);
+ assert.equal((await peerRate(past.requestId,photoUser.uid,4.2)).status,400);
+ assert.equal((await peerRate(past.requestId,photoUser.uid,4.5)).status,201);
+ assert.equal((await peerRate(past.requestId,photoUser.uid,5)).status,409);
+ assert.equal((await peerRate(photoBooking,modelUser.uid,5,photoSession)).status,201);
+ assert.equal((await call(attendanceRoute,'POST',{memberId:otherModel.uid},adminSession)).status,201);
+ assert.equal((await peerRate(past.requestId,otherModel.uid,4)).status,201);
  assert.equal((await rate(photoBooking,0.5,photoSession)).status,201);
  const request=(await call('/api/my-requests/'+past.requestId,'GET',undefined,modelSession)).data.request;
  assert.equal(request.ratingSubmitted,true);
  assert.equal(request.half_stars,undefined);
+ assert.equal(request.peerRatingsPending,0);
+ assert.ok(request.peerRatingTargets.every(target=>target.submitted===true&&target.half_stars===undefined));
  const route='/api/admin/events/'+past.eventId+'/attendees';
  assert.equal((await call(route,'GET',undefined,modelSession)).status,403);
  const limited=await call(route,'GET',undefined,managerSession);
  assert.equal(limited.status,200);
  assert.equal(limited.data.ratings,undefined);
+ assert.equal(limited.data.peerRatings,undefined);
+ const memberRatings='/api/admin/members/'+photoUser.uid+'/ratings';
+ assert.equal((await call(memberRatings,'GET',undefined,managerSession)).status,403);
+ assert.equal((await call(memberRatings,'GET',undefined,photoSession)).status,403);
+ const received=(await call(memberRatings,'GET',undefined,adminSession)).data.ratings;
+ assert.equal(received.length,1);
+ assert.equal(received[0].half_stars,9);
+ assert.equal(received[0].event_id,past.eventId);
+ assert.equal(received[0].eventTitle,'Ratings fixture');
  for(const session of [await login('admin@example.test'),adminSession]){
   const result=await call(route,'GET',undefined,session);
   assert.equal(result.status,200);
   assert.deepEqual(result.data.ratings.map(rating=>[rating.role,rating.half_stars]).sort(),[['model',9],['photographer',1]]);
+  assert.equal(result.data.peerRatings.length,3);
+  assert.ok(result.data.peerRatings.some(rating=>rating.target_user_id===photoUser.uid&&rating.half_stars===9));
+  assert.ok(result.data.peerRatings.some(rating=>rating.target_user_id===modelUser.uid&&rating.half_stars===10));
+  assert.ok(result.data.peerRatings.some(rating=>rating.target_user_id===otherModel.uid&&rating.half_stars===8));
  }
 });

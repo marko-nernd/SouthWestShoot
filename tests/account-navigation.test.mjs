@@ -286,7 +286,7 @@ test('View status opens the booking details in place with links to the opposite 
 
 test('admin member and attendance information stays in a compact table row',()=>{
  const source=readFileSync(new URL('../public/account.js',import.meta.url),'utf8');
- const {adminMembers,adminRequests}=runInNewContext(source+'\n({adminMembers,adminRequests})',{
+ const {adminMembers,adminRequests,adminMemberProfile}=runInNewContext(source+'\n({adminMembers,adminRequests,adminMemberProfile})',{
   document:{addEventListener(){}},escapeHTML:String
  });
  const recorded='2026-12-11T16:00:00Z';
@@ -300,6 +300,16 @@ test('admin member and attendance information stays in a compact table row',()=>
  assert.match(memberRows,/<time datetime="2026-12-11T16:00:00.000Z">.*9:00 AM AZ/);
  assert.match(memberRows,/Not recorded/);
  assert.match(memberRows,/data-edit-member="member-id"/);
+ assert.match(memberRows,/href="#admin\/members\/member-id"/);
+ const ratingsPage=adminMemberProfile(member,[
+  {name:'Example Photographer',role:'photographer',event_id:'event-1',eventTitle:'Desert shoot',half_stars:9,created:recorded},
+  {name:'Another Model',role:'model',event_id:'event-2',eventTitle:'Beach shoot',half_stars:10,created:recorded}
+ ]);
+ assert.match(ratingsPage,/Private ratings received/);
+ assert.match(ratingsPage,/<strong>4.75<\/strong>/);
+ assert.match(ratingsPage,/Individual attendee ratings/);
+ assert.match(ratingsPage,/Example Photographer/);
+ assert.match(ratingsPage,/href="\/shoots\/event-1">Desert shoot/);
  assert.equal((attendance.match(/<tbody><tr>/g)||[]).length,1);
  assert.match(attendance,/#admin\/members\/member-id/);
  assert.match(attendance,/Desert shoot/);
@@ -753,6 +763,11 @@ test('shoot ratings show five stars with half steps and hide the submitted score
  assert.equal(unavailable,'');
  assert.match(preview,/Submit rating \(preview\)/);
  assert.doesNotMatch(preview,/data-form="shoot-rating"/);
+ const peer=runInNewContext(`shootRatingPanel({id:'booking',ratingSubmitted:true,peerRatingTargets:[
+  {id:'target',name:'Example photographer',role:'photographer',submitted:false}]})`,context);
+ assert.match(peer,/Rate Example photographer/);
+ assert.match(peer,/data-target-user-id="target"/);
+ assert.equal((peer.match(/name="stars"/g)||[]).length,10);
 });
 
 test('draft checkout previews calculate each role without rendering a live Stripe form',()=>{

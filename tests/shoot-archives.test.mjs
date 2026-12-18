@@ -170,7 +170,7 @@ test('destination details and the admin payment and attendee summary have distin
  const event={category:'Destination',title:'Travel shoot',id:'travel',status:'published',startsAt:'2099-05-01',image:'/assets/hero.jpg',
   destinationTravel:{meetingPoint:'Trailhead',mapUrl:'https://example.test/map',airport:'TUS',transportation:'Carpool',arrival:'9 AM check-in',hotelName:'Desert Inn',idRequirement:'passport'}};
  const details=shootPage(event);
- assert.match(details,/<h2>Destination travel<\/h2>/);
+ assert.match(details,/icons\.svg#suitcase[^>]*\/><\/svg>Destination travel<\/h2>/);
  assert.match(details,/Trailhead/);
  assert.match(details,/9 AM check-in/);
  assert.match(details,/Desert Inn/);
@@ -184,7 +184,7 @@ test('destination details and the admin payment and attendee summary have distin
  assert.doesNotMatch(preview,/Request a Spot|Admin event details|Register to Get a Spot/);
  const withBooking=shootPage({...event,beforeBooking:{included:'Two shoots',arrivalWindow:'Friday by 4 PM',
   modelPacking:'Wardrobe\nBeach shoes',photographerPacking:'Camera <bag>'}});
- assert.match(withBooking,/<h2>Before You Book<\/h2>/);
+ assert.match(withBooking,/icons\.svg#clipboard[^>]*\/><\/svg>Before You Book<\/h2>/);
  assert.match(withBooking,/Recommended arrival \(local time\)/);
  assert.match(withBooking,/<li>Wardrobe<\/li><li>Beach shoes<\/li>/);
  assert.match(withBooking,/<li>Camera &lt;bag&gt;<\/li>/);

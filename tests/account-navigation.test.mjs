@@ -3,8 +3,11 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {runInNewContext as runScript} from 'node:vm';
 import {brandText} from '../lib/branding.mjs';
+const iconSource=readFileSync(new URL('../public/app.js',import.meta.url),'utf8').split('\n')[0];
+const uiIcon=runScript(iconSource+'\nuiIcon');
 const runInNewContext=(source,context)=>{
  context.brandText??=brandText;
+ context.uiIcon??=uiIcon;
  context.siteTitle??=()=> 'Southwest Shoot';
  return runScript(source,context);
 };
@@ -436,11 +439,11 @@ test('member sign-in opens the dashboard and the header menu offers sign out',as
  await ready;
  assert.equal(location.hash,'#dashboard');
  assert.match(actions.innerHTML,/<details class="account-menu"/);
- assert.match(actions.innerHTML,/href="#dashboard">Dashboard/);
- assert.match(actions.innerHTML,/data-logout>Sign out/);
+ assert.match(actions.innerHTML,/href="#dashboard">.*>Dashboard<\/span>/);
+ assert.match(actions.innerHTML,/data-logout>.*>Sign out/);
  await context.renderAccountPage('dashboard');
  assert.match(main.innerHTML,/Welcome, Jamie/);
- assert.match(main.innerHTML,/href="#dashboard" aria-current="page">Dashboard/);
+ assert.match(main.innerHTML,/href="#dashboard" aria-current="page">.*>Dashboard<\/span>/);
  assert.match(main.innerHTML,/You have no upcoming confirmed shoots/);
  assert.match(main.innerHTML,/href="#dashboard\/preview">Preview public profile/);
  location.hash='dashboard/preview';
@@ -721,4 +724,26 @@ test('shoot ratings show five stars with half steps and hide the submitted score
  assert.match(submitted,/Rating submitted/);
  assert.doesNotMatch(submitted,/name="stars"/);
  assert.equal(unavailable,'');
+});
+
+test('draft checkout previews calculate each role without rendering a live Stripe form',()=>{
+ const source=readFileSync(new URL('../public/account.js',import.meta.url),'utf8');
+ const context={document:{addEventListener(){}},escapeHTML:value=>String(value??''),eventScheduleMarkup:()=> '',
+  admissionPrice:(event,role)=>event[role+'PriceCents'],formatPrice:cents=>'$'+(cents/100).toFixed(2)};
+ const [model,photo,admission]=runInNewContext(source+`
+ const event={id:'travel',title:'Punta Cana',modelPriceCents:5000,photographerPriceCents:7500,
+  destinationTravel:{villa:{model:{priceCents:8000,spots:4},photographer:{priceCents:11000,spots:4}}}};
+ const fees={serviceCents:250,processingBps:250};
+ [draftCheckoutPreview(event,'model',fees,true),draftCheckoutPreview(event,'photographer',fees,true),
+  draftCheckoutPreview(event,'model',fees,false)]`,context);
+ assert.match(model,/Host villa lodging<\/dt><dd>\$80.00/);
+ assert.match(model,/data-payment-total>\$135.75 USD/);
+ assert.match(photo,/Host villa lodging<\/dt><dd>\$110.00/);
+ assert.match(photo,/data-payment-total>\$192.13 USD/);
+ assert.match(admission,/data-payment-total>\$53.75 USD/);
+ assert.doesNotMatch(admission,/Host villa lodging<\/dt>/);
+ for(const html of [model,photo,admission]){
+  assert.match(html,/Preview only/);
+  assert.doesNotMatch(html,/data-payment-form|data-stripe-checkout/);
+ }
 });

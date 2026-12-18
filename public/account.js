@@ -22,6 +22,13 @@ async function refreshNotificationBadge(){
   }
  }catch{}
 }
+const workspaceIcons={
+ overview:'dashboard',staff:'shield',members:'users',shoots:'calendar','destination-travel':'suitcase',
+ requests:'clipboard',payments:'card',notifications:'bell',website:'website',media:'images',
+ settings:'settings',emails:'mail',security:'lock',profile:'profile',portfolio:'images',
+ api:'dev','tester-invites':'user-plus',activity:'activity','settings/maintenance':'tools','verify-email':'mail'
+};
+const menuLabel=(id,label)=>`<span class="icon-label">${uiIcon(workspaceIcons[id]||workspaceIcons.overview)}${label}</span>`;
 function accountMenu(user) {
  const links=user.requiresEmailVerification?[['#verify-email','Verify email']]:user.role==='admin'
   ? [['#admin','Admin dashboard'],['#admin/security','My password']]
@@ -30,9 +37,9 @@ function accountMenu(user) {
  return `<details class="account-menu" data-account-menu>
   <summary>${avatar(user)}<span>Account</span>${showInbox?unreadBadge(user):''}<span class="account-menu-caret" aria-hidden="true">⌄</span></summary>
   <nav class="account-menu-panel" aria-label="Account">
-   ${showInbox?`<a href="#${user.role==='admin'?'admin':'dashboard'}/notifications" class="account-notification-link">Notifications${unreadBadge(user)}</a>`:''}
-   ${links.map(([href,label])=>`<a href="${href}">${label}</a>`).join('')}
-   <button type="button" data-logout>Sign out</button>
+   ${showInbox?`<a href="#${user.role==='admin'?'admin':'dashboard'}/notifications" class="account-notification-link">${menuLabel('notifications','Notifications')}${unreadBadge(user)}</a>`:''}
+   ${links.map(([href,label])=>`<a href="${href}">${menuLabel(href.split('/').at(1)||href.slice(1),label)}</a>`).join('')}
+   <button type="button" data-logout>${uiIcon('logout')}Sign out</button>
   </nav>
  </details>`;
 }
@@ -41,7 +48,7 @@ function updateAccountHeader() {
  const contact=$('footer a[href^="mailto:"]');
  if(contact)contact.href='mailto:'+siteSettings.contactEmail;
  const actions=$('#account-actions');
- if(actions)actions.innerHTML=currentUser?accountMenu(currentUser):'<a class="account-nav" href="#login">Sign in</a><a class="button small" href="#signup">Join us ↗</a>';
+ if(actions)actions.innerHTML=currentUser?accountMenu(currentUser):`<a class="account-nav icon-label" href="#login">${uiIcon('login')}Sign in</a><a class="button small icon-label" href="#signup">${uiIcon('user-plus')}Join us ↗</a>`;
  if(currentUser?.id!==notificationBadge.userId)notificationBadge={userId:null,count:0};
  void refreshNotificationBadge();
 }
@@ -115,7 +122,7 @@ const cameraBrands=[
 ].sort((a,b)=>a.localeCompare(b));
 function cameraEquipmentFields(profile,key){
  const brand=profile.cameraBrand??'',optionsId='camera-brands-'+key;
- return `<fieldset class="profile-fieldset"><legend>Camera / equipment</legend><div class="form-grid">
+ return `<fieldset class="profile-fieldset"><legend>${uiIcon('camera')}Camera / equipment</legend><div class="form-grid">
   ${field('Camera brand','cameraBrand',brand,'text',`list="${esc(optionsId)}" maxlength="50" placeholder="Choose or enter a manufacturer"`)}
   <datalist id="${esc(optionsId)}">${cameraBrands.map(name=>`<option value="${esc(name)}"></option>`).join('')}</datalist>
   <div data-camera-model ${brand?'':'hidden'}>${field('Camera model (optional)','cameraModel',profile.cameraModel,'text',`maxlength="69" ${brand?'':'disabled'}`)}</div>
@@ -130,17 +137,17 @@ function modelSizeFields(profile,preselectDefaults=false) {
  const preselectBra=preselectDefaults&&profile.bustBand===undefined&&!profile.bustInches&&!profile.measurements;
  const band=profile.bustBand??(preselectBra?36:''),cup=profile.bustCup??(preselectBra?'C':'');
  const sizeOptions=(choices,value)=>choices.map(option=>`<option value="${option}" ${String(option)===String(value)?'selected':''}>${option}</option>`).join('');
- return `<fieldset class="profile-fieldset"><legend>Height</legend><div class="form-grid">
+ return `<fieldset class="profile-fieldset"><legend>${uiIcon('height')}Height</legend><div class="form-grid">
   ${numberSelect('Feet','heightFeet',profile.heightFeet??oldHeight?.[1]??'',3,8,'ft')}
   ${numberSelect('Inches','heightInches',profile.heightInches??oldHeight?.[2]??'',0,11,'in')}
  </div>${profile.height&&!oldHeight&&profile.heightFeet===undefined?`<small>Current height ${esc(profile.height)}</small>`:''}</fieldset>
- <fieldset class="profile-fieldset"><legend>Measurements (inches)</legend><div class="measurement-fields">
+ <fieldset class="profile-fieldset"><legend>${uiIcon('tape')}Measurements (inches)</legend><div class="measurement-fields">
   ${numberSelect('Bust circumference','bustInches',profile.bustInches??oldSizes?.[1]??'',15,100,'in')}
   ${numberSelect('Waist','waistInches',profile.waistInches??oldSizes?.[2]??(preselectMeasurements?39:''),15,100,'in')}
   ${numberSelect('Hips','hipsInches',profile.hipsInches??oldSizes?.[3]??(preselectMeasurements?43:''),15,100,'in')}
  </div><small>Measure bust circumference around the fullest part of your chest.${preselectMeasurements?' Waist and hips start at 39 in and 43 in. Change them to your measurements or leave them blank.':''}</small>
  ${profile.measurements&&!oldSizes&&profile.bustInches===undefined?`<small>Current measurements ${esc(profile.measurements)}</small>`:''}</fieldset>
- <fieldset class="profile-fieldset"><legend>Bra size</legend><div class="form-grid">
+ <fieldset class="profile-fieldset"><legend>${uiIcon('bra')}Bra size</legend><div class="form-grid">
   <label>Band (in)<select name="bustBand"><option value="">Select band</option>${sizeOptions(Array.from({length:24},(_,i)=>24+i*2),band)}</select></label>
   <label>Cup<select name="bustCup"><option value="">Select cup</option>${sizeOptions(bustCups,cup)}</select></label>
  </div><small>Enter the band and cup shown on your bra label.${preselectBra?' 36C is preselected. Choose your size or leave both fields blank.':''}</small></fieldset>`;
@@ -361,42 +368,68 @@ function takeDiscountLink() {
  }catch{}
  return code;
 }
-function checkoutPage(request) {
+function checkoutPage(request,{role=currentUser.role,previewLinks}={}) {
  const {event,payment}=request;
  const total=payment?.amount_cents??request.admissionCents;
  const fee=payment?.service_fee_cents??0;
  const processing=payment?.processing_fee_cents;
  const discount=payment?.discount_cents??0,villa=request.villaCents;
  const subtotal=total-fee-(processing??0)+discount;
- return page('Complete your <em>booking.</em>','CHECKOUT',`<section class="booking-checkout">
+ return page('Complete your <em>booking.</em>',previewLinks?'PRIVATE CHECKOUT PREVIEW':'CHECKOUT',`${previewLinks??''}<section class="booking-checkout">
   <div class="work-panel booking-summary"><p class="eyebrow">YOUR RESERVATION</p><h2>${esc(brandText(event.title))}</h2>
-   <div>${eventScheduleMarkup(event)}</div>${event.location?`<p>${esc(event.location)}</p>`:''}
-   <dl><div class="booking-admission"><dt>${esc(roleLabel(currentUser.role))} admission</dt><dd data-checkout-admission>${formatPrice(subtotal-(villa??0))}</dd></div>
+   <div>${eventScheduleMarkup(event)}</div>${previewLinks&&!event.startsAt?'<p>Dates to be announced</p>':''}${event.location?`<p>${esc(event.location)}</p>`:''}
+   <dl><div class="booking-admission"><dt>${esc(roleLabel(role))} admission</dt><dd data-checkout-admission>${formatPrice(subtotal-(villa??0))}</dd></div>
    ${villa!=null?`<div><dt>Host villa lodging</dt><dd>${formatPrice(villa)}</dd></div>
     <div><dt>Subtotal</dt><dd data-checkout-subtotal>${formatPrice(subtotal)}</dd></div>`:''}
    <div data-checkout-discount ${discount?'':'hidden'}><dt>Discount</dt><dd>−${formatPrice(discount)}</dd></div>
    <div data-checkout-fee ${fee?'':'hidden'}><dt>Service fee</dt><dd>${formatPrice(fee)}</dd></div>
    <div data-checkout-processing ${processing!=null?'':'hidden'}><dt>Processing fee</dt><dd>${formatPrice(processing??0)}</dd></div>
    <div class="booking-total"><dt>Total</dt><dd data-payment-total>${formatPrice(total)} USD</dd></div></dl>
-   <form class="platform-form checkout-discount-form" data-form="checkout-discount" data-id="${esc(request.id)}">
+   ${previewLinks?'<p>Sample reservation for this unpublished shoot.</p>':`<form class="platform-form checkout-discount-form" data-form="checkout-discount" data-id="${esc(request.id)}">
     ${field('Discount code','discountCode',payment?.discount_code||'','text','maxlength="32" autocomplete="off" required')}
     <div class="form-actions"><button class="quiet-button" type="submit">Apply code</button>
      ${payment?.discount_code?'<button class="quiet-button" type="submit" name="remove" formnovalidate>Remove code</button>':''}</div>
     ${formMessage}
    </form>
    <p>${request.automatic?'Your spot is held during checkout and confirmed when payment succeeds.':'Your booking is awaiting payment.'}</p>
-   <a class="text-button" href="#dashboard/payments">My payments ↗</a>
+   <a class="text-button" href="#dashboard/payments">My payments ↗</a>`}
   </div>
   <div class="work-panel booking-payment"><h2>Payment</h2>
    ${request.paymentsTestMode?'<p class="notice">Stripe test mode. No money is collected.</p>':''}
-   <form class="booking-payment-form" data-payment-form>
+   ${previewLinks?`<div class="booking-payment-form booking-preview-payment">
+    <div class="booking-preview-card" aria-label="Sample card fields">
+     <span>Card number</span><div>1234 1234 1234 1234</div>
+     <span>Expiration · Security code</span><div>MM / YY · CVC</div>
+    </div>
+    <p class="help-copy">Preview only. No booking or charge is created.</p>
+    <button type="button" class="button" disabled>Pay ${formatPrice(total)}</button>
+   </div>`:`<form class="booking-payment-form" data-payment-form>
     <div data-stripe-checkout aria-label="Card details"></div>
     <p data-checkout-status role="status" aria-live="polite">Loading secure payment…</p>
     <button type="submit" class="button" data-payment-submit disabled>Pay ${formatPrice(total)}</button>
     <p class="checkout-disclaimer">By paying, you agree to the cancellation policy. Refunds are based on the total paid and the time before the shoot starts. More than 60 days: 100%. Over 30 days and up to 60 days: 75%. 30 days or less, before the shoot starts: 50%.</p>
-   </form>
+   </form>`}
   </div>
  </section>`);
+}
+
+function draftCheckoutLinks(event,role,includeVilla){
+ const path='#admin/shoot-preview/'+encodeURIComponent(event.id);
+ return `<nav class="form-actions draft-checkout-nav" aria-label="Draft checkout previews">
+  <a class="quiet-button" href="${path}">Draft event</a>
+  ${['model','photographer'].map(option=>`<a class="quiet-button" href="${path}/${option}${includeVilla===false?'/admission':''}"
+   ${role===option?'aria-current="page"':''}>${roleLabel(option)} checkout</a>`).join('')}
+  ${role&&event.destinationTravel?.villa?.[role]?.spots?`<a class="quiet-button" href="${path}/${role}${includeVilla?'/admission':''}">
+   ${includeVilla?'Preview admission only':'Preview with villa'}</a>`:''}
+ </nav>`;
+}
+function draftCheckoutPreview(event,role,checkoutFees,includeVilla){
+ const admission=admissionPrice(event,role),villa=event.destinationTravel?.villa?.[role];
+ const villaCents=includeVilla&&villa?.spots>0?villa.priceCents:undefined;
+ const subtotal=admission+(villaCents??0),fee=subtotal?checkoutFees.serviceCents:0;
+ const processing=Math.round(subtotal*checkoutFees.processingBps/10000);
+ const sample={event,villaCents,payment:{amount_cents:subtotal+fee+processing,service_fee_cents:fee,processing_fee_cents:processing}};
+ return checkoutPage(sample,{role,previewLinks:draftCheckoutLinks(event,role,includeVilla)});
 }
 async function mountBookingCheckout(requestId,hash) {
  const target=$('[data-stripe-checkout]');
@@ -869,18 +902,18 @@ function workspaceShell(active,body,admin=false,current=active){
  const link=([id,label])=>{
   const href=admin?'admin/'+id:id==='overview'?'dashboard':'dashboard/'+id;
   const selected=current===id?' aria-current="page"':id==='shoots'&&active==='destination-travel'?' aria-current="location"':'';
-  return `<a href="#${href}"${selected}>${label}<span aria-hidden="true">↗</span></a>`;
+  return `<a href="#${href}"${selected}>${menuLabel(id,label)}<span aria-hidden="true">↗</span></a>`;
  };
  const visible=([id])=>hasStaff(staffPagePermission(id));
  const tools=admin?[
   ['api','API'],['tester-invites','Tester Invites'],['activity','Activity Log'],['settings/maintenance','Maintenance Mode']
  ].filter(visible):[];
  const developer=tools.length?`<details class="workspace-developer"${tools.some(([id])=>id===current)?' open':''}>
-  <summary>Developer</summary><div class="workspace-developer-links">${tools.map(link).join('')}</div>
+  <summary>${uiIcon('dev')}Developer</summary><div class="workspace-developer-links">${tools.map(link).join('')}</div>
  </details>`:'';
  return `<section class="workspace"><aside class="workspace-nav"><div class="workspace-person">${avatar(currentUser)}<strong>${esc(currentUser.name)}</strong><span>${admin?esc(staffLabels[currentUser.staffLevel]||roleLabel(currentUser.role)):roleLabel(currentUser.role)}</span>${admin?'':badge(currentUser.status)}</div>
   <nav aria-label="${admin?'Admin':'Member'} workspace">${tabs.filter(tab=>!admin||visible(tab)).map(link).join('')}${developer}</nav>
-  <button data-logout class="quiet-button">Sign out</button></aside>
+  <button data-logout class="quiet-button icon-label">${uiIcon('logout')}Sign out</button></aside>
   <div class="workspace-main">${admin?`<p class="admin-page-intro">${adminPageIntro[active]}</p>`:''}${currentUser.status==='pending'?'<div class="notice">Your account is awaiting admin review. You can prepare your profile and portfolio while you wait.</div>':''}${body}</div></section>`;
 }
 const socialIcons={
@@ -1142,26 +1175,26 @@ const sortedShoots = events => [...events].sort((a,b)=>
 function destinationTravelFields(travel) {
  const url=(label,name)=>field(label,name,travel[name],'url','maxlength="1000" placeholder="https://…"');
  const notes=(label,name,placeholder)=>area(label,name,travel[name],`maxlength="1200" placeholder="${placeholder}"`);
- return `<fieldset class="destination-travel-group"><legend>Flights</legend>
+ return `<fieldset class="destination-travel-group"><legend>${uiIcon('plane')}Flights</legend>
    <div class="form-grid">
     ${field('Recommended airport','airport',travel.airport,'text','maxlength="160" placeholder="Airport name or code"')}
     ${url('Flight information link','flightUrl')}
    </div>
    ${notes('Flight details','flightInfo','Recommended arrival and departure windows or suggested flights')}
   </fieldset>
-  <fieldset class="destination-travel-group"><legend>Hotel</legend>
+  <fieldset class="destination-travel-group"><legend>${uiIcon('bed')}Hotel</legend>
    <div class="form-grid">
     ${field('Hotel name','hotelName',travel.hotelName,'text','maxlength="160"')}
     ${url('Hotel booking link','hotelUrl')}
    </div>
    ${notes('Hotel details','hotelInfo','Address, room block, booking deadline, or check-in time')}
   </fieldset>
-  <fieldset class="destination-travel-group"><legend>Rides and parking</legend>
+  <fieldset class="destination-travel-group"><legend>${uiIcon('car')}Rides and parking</legend>
    <div class="form-grid">${field('Meeting point or address','meetingPoint',travel.meetingPoint,'text','maxlength="240" placeholder="Hotel lobby, trailhead, or street address"')}
     ${url('Map link','mapUrl')}${url('Ride or shuttle link','rideUrl')}</div>
    ${notes('Ride details','transportation','Airport pickup, shuttle times, rideshare, or parking instructions')}
   </fieldset>
-  <fieldset class="destination-travel-group"><legend>Check-in and ID</legend>
+  <fieldset class="destination-travel-group"><legend>${uiIcon('id')}Check-in and ID</legend>
    <label>Passport or ID required<select name="idRequirement"><option value="">Not specified</option>
     ${Object.entries(destinationIdLabels).map(([value,label])=>`<option value="${value}" ${travel.idRequirement===value?'selected':''}>${label}</option>`).join('')}
    </select></label>
@@ -1175,7 +1208,7 @@ function hostVillaFields(villa){
   ${field(label+' villa spots',role+'VillaSpots',villa?.[role]?.spots??0,'number','min="0" step="1" max="10000" required')}
  </div>`;
  return `<fieldset class="destination-travel-group">
-  <legend>Host villa</legend>
+  <legend>${uiIcon('villa')}Host villa</legend>
   <label class="check-label"><input type="checkbox" name="villaEnabled" data-villa-toggle ${villa?'checked':''}> Host offers villa lodging</label>
   <fieldset class="villa-options" data-villa-options ${villa?'':'disabled hidden'}>
    <p class="help-copy">Guests can add one villa spot during booking. Limits apply separately to each shoot using this travel set.</p>
@@ -1206,7 +1239,7 @@ function adminDestinationTravel({sets,editor,fromShoot}) {
 function destinationTravelEditor(event,sets=[]) {
  const active=event.category==='Destination',legacy=!!event.destinationTravel&&!event.destinationTravelSetId;
  return `<fieldset class="destination-travel-editor" data-destination-travel ${active?'':'hidden disabled'} data-destination-only>
-  <legend>Destination travel</legend>
+  <legend>${uiIcon('suitcase')}Destination travel</legend>
   <label>Travel set<select name="destinationTravelSetId">
    <option value="">No travel set</option>
    ${legacy?'<option value="existing" selected>Keep existing shoot travel details</option>':''}
@@ -1222,7 +1255,7 @@ function destinationTravelEditor(event,sets=[]) {
 function beforeBookingEditor(event) {
  const booking=event.beforeBooking??{};
  return `<fieldset class="destination-travel-editor" data-before-booking data-destination-only ${event.category==='Destination'?'':'hidden disabled'}>
-  <legend>Before You Book</legend>
+  <legend>${uiIcon('clipboard')}Before You Book</legend>
   <p class="help-copy">Use the destination’s local time. Include the day or date in each window if it helps travelers plan.</p>
   ${area('What’s included','included',booking.included,'maxlength="2000" placeholder="Shoot sessions, meals, transfers, or other inclusions"')}
   <div class="form-grid">
@@ -1297,7 +1330,7 @@ function adminShoots({events,removedDrafts=[]}) {
     aria-label="Permanently delete ${esc(brandText(draft.title))}" aria-haspopup="dialog">Delete permanently</button>`:''}
   </div></td></tr>`).join('');
  return `<div class="panel-heading"><h2>Manage shoots</h2><div class="form-actions">
-  ${hasStaff('travel')?'<a class="quiet-button" href="#admin/destination-travel">Destination Travel</a>':''}
+  ${hasStaff('travel')?`<a class="quiet-button icon-label" href="#admin/destination-travel">${uiIcon('suitcase')}Destination Travel</a>`:''}
   <button class="button small" type="button" data-new-event>+ New shoot</button>
  </div></div>
   <div id="event-editor"></div>
@@ -1946,8 +1979,11 @@ async function renderAccountPage(hash){const version=++accountPageVersion;const 
    return;
   }
   if(sub==='shoot-preview'){
-   const {event}=await api('/api/admin/events/'+encodeURIComponent(tabPage||'')+'/preview');
-   show(shootPage(event,{preview:true}),brandText(event.title));
+   const {event,checkoutFees}=await api('/api/admin/events/'+encodeURIComponent(tabPage||'')+'/preview');
+   const role=['model','photographer'].includes(tabUser)?tabUser:null;
+   const content=role?draftCheckoutPreview(event,role,checkoutFees,detailPage!=='admission'):
+    draftCheckoutLinks(event)+shootPage(event,{preview:true});
+   show(content,brandText(event.title));
    return;
   }
   if(sub==='security'){show(page('Behind the <em>scenes.</em>','SOUTHWEST SHOOT ADMIN',workspaceShell('security',passwordForm()+await verificationPanel()+changeEmailPanel(),true)));return;}

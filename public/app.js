@@ -1,3 +1,4 @@
+const uiIcon=name=>`<svg class="ui-icon" aria-hidden="true" focusable="false"><use href="/icons.svg#${name}"/></svg>`;
 const $ = (s, root = document) => root.querySelector(s);
 const $$ = (s, root = document) => [...root.querySelectorAll(s)];
 const main = $('#main');
@@ -144,7 +145,7 @@ function shootVillaOption(event){
  if(!offer)return '';
  if(!offer.remaining)return '<p class="help-copy">Host villa lodging is sold out for your role.</p>';
  return `<label class="shoot-villa-option"><input type="checkbox" data-include-villa="${escapeHTML(event.id)}">
-  <span>Add host villa lodging <strong>${formatPrice(offer.priceCents)}</strong>
+  <span class="villa-option-label">${uiIcon('villa')}Add host villa lodging <strong>${formatPrice(offer.priceCents)}</strong>
    <small>${offer.remaining} ${offer.remaining===1?'spot':'spots'} available</small></span></label>`;
 }
 const eventDateMarkup = event => event.startsAt
@@ -465,7 +466,7 @@ function beforeBookingSection(shoot) {
   ['What photographers should bring',booking.photographerPacking]
  ].filter(([,value])=>value);
  if(!details.length&&!packing.length)return '';
- return `<section class="shoot-travel before-booking"><h2>Before You Book</h2>
+ return `<section class="shoot-travel before-booking"><h2 class="icon-label">${uiIcon('clipboard')}Before You Book</h2>
   ${details.length?`<dl>${details.map(([label,value])=>`<div><dt>${label}</dt><dd>${brandHtml(value)}</dd></div>`).join('')}</dl>`:''}
   ${packing.map(([label,value])=>`<section class="before-booking-pack"><h3>${label}</h3><ul>
    ${value.split(/\r?\n/).map(line=>line.trim()).filter(Boolean).map(line=>`<li>${brandHtml(line)}</li>`).join('')}
@@ -476,20 +477,20 @@ function destinationTravelSection(shoot) {
  if(shoot.category!=='Destination'||!shoot.destinationTravel)return '';
  const travel=shoot.destinationTravel;
  const groups=[
-  ['Flights',[['Recommended airport',travel.airport],['Flight details',travel.flightInfo]],[['Flight information',travel.flightUrl]]],
-  ['Hotel',[['Hotel',travel.hotelName],['Hotel details',travel.hotelInfo]],[['Book hotel',travel.hotelUrl]]],
-  ['Rides and parking',[['Meeting point',travel.meetingPoint],['Ride details',travel.transportation]],[['Open map',travel.mapUrl],['Ride or shuttle information',travel.rideUrl]]],
-  ['Check-in and ID',[['ID requirement',destinationIdLabels[travel.idRequirement]],['ID notes',travel.idNotes],['Arrival and check-in',travel.arrival]],[]]
- ].map(([heading,entries,links])=>{
+  ['plane','Flights',[['Recommended airport',travel.airport],['Flight details',travel.flightInfo]],[['Flight information',travel.flightUrl]]],
+  ['bed','Hotel',[['Hotel',travel.hotelName],['Hotel details',travel.hotelInfo]],[['Book hotel',travel.hotelUrl]]],
+  ['car','Rides and parking',[['Meeting point',travel.meetingPoint],['Ride details',travel.transportation]],[['Open map',travel.mapUrl],['Ride or shuttle information',travel.rideUrl]]],
+  ['id','Check-in and ID',[['ID requirement',destinationIdLabels[travel.idRequirement]],['ID notes',travel.idNotes],['Arrival and check-in',travel.arrival]],[]]
+ ].map(([icon,heading,entries,links])=>{
   const rows=entries.filter(([,value])=>value);
   const actions=links.filter(([,url])=>url);
   if(!rows.length&&!actions.length)return '';
-  return `<section class="shoot-travel-group"><h3>${heading}</h3>
+  return `<section class="shoot-travel-group"><h3 class="icon-label">${uiIcon(icon)}${heading}</h3>
    ${rows.length?`<dl>${rows.map(([label,value])=>`<div><dt>${label}</dt><dd>${brandHtml(value)}</dd></div>`).join('')}</dl>`:''}
    ${actions.map(([label,url])=>`<a class="text-button" href="${escapeHTML(url)}" rel="noopener noreferrer" target="_blank">${label} ${arrow}</a>`).join('')}
   </section>`;
  }).join('');
- return groups?`<section class="shoot-travel"><h2>Destination travel</h2>${groups}</section>`:'';
+ return groups?`<section class="shoot-travel"><h2 class="icon-label">${uiIcon('suitcase')}Destination travel</h2>${groups}</section>`:'';
 }
 async function loadAdminShootAttendees(eventId,holder) {
  try{

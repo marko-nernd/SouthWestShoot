@@ -574,12 +574,19 @@
 .shoot-villa-option small { display: block; color: #a2aaa0; }
 
 .ui-icon { display: inline-block; width: 1rem; height: 1rem; flex: 0 0 1rem; vertical-align: -.15em; color: var(--orange); }
-.icon-label, .desktop-nav a, .mobile-nav a, .account-menu-panel [data-logout] { display: inline-flex; align-items: center; gap: .45rem; }
+.icon-label, .account-menu-panel [data-logout] { display: inline-flex; align-items: center; gap: .45rem; }
 .workspace-nav nav a > .icon-label { color: inherit; min-width: 0; }
 .workspace-developer summary .ui-icon, legend > .ui-icon, .villa-option-label > .ui-icon { margin-inline-end: .45rem; }
-.footer .ui-icon, footer .ui-icon, .saved-link .ui-icon { margin-inline-end: .35rem; }
 .draft-checkout-nav { padding: 0 6%; margin-block: 15px; flex-wrap: wrap; gap: 8px; }
 .draft-checkout-nav a[aria-current] { color: var(--orange); border-color: var(--orange); }
 .booking-preview-card { border: 1px solid var(--line); padding: 16px; display: grid; gap: 8px; }
 .booking-preview-card > span { font-size: .8rem; font-weight: 600; }
 .booking-preview-card > div { border: 1px solid var(--line); padding: 10px 12px; color: #a2aaa0; }
+
+
+.profile-stat-label { display: flex; align-items: center; gap: .4rem; min-height: 26px; line-height: 1.25; }
+.profile-stat-label .ui-icon { width: 18px; height: 18px; flex-basis: 18px; }
+.profile-stat-label.profile-stat-bra .ui-icon, .profile-fieldset .profile-stat-bra .ui-icon {
+ width: 28px; height: 28px; flex-basis: 28px;
+}
+.creative-specialties .ui-icon { width: 14px; height: 14px; flex-basis: 14px; }

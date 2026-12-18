@@ -387,7 +387,7 @@ test('a shoot avatar opens the member’s profile in a popup without navigating'
  const source=readFileSync(new URL('../public/account.js',import.meta.url),'utf8');
  const title={},content={firstElementChild:{isConnected:true}},dialog={open:false,showModal(){this.open=true;}};
  const model={id:'model-id',role:'model',name:'Example Model',profileUrl:'/model/example-model',
-  profile:{avatar:'portrait',bio:'My profile bio',height:'5 ft 8 in',location:'Phoenix, AZ',bustBand:36,bustCup:'DD',instagram:'https://www.instagram.com/example'}};
+  profile:{avatar:'portrait',bio:'My profile bio',height:'5 ft 8 in',location:'Phoenix, AZ',bustBand:36,bustCup:'DD',bustInches:39,waistInches:28,hipsInches:40,available:true,instagram:'https://www.instagram.com/example'}};
  const photographer={id:'photo-id',role:'photographer',name:'Example Photographer',profileUrl:'/photographer/example-photographer',
   profile:{cameraBrand:'Canon',cameraModel:'EOS R5'}};
  const context={model,photographer,
@@ -407,12 +407,20 @@ test('a shoot avatar opens the member’s profile in a popup without navigating'
  assert.match(content.innerHTML,/Phoenix, AZ/);
  assert.match(content.innerHTML,/5 ft 8 in/);
  assert.match(content.innerHTML,/<dd>36 DD<\/dd>/);
- assert.match(runInNewContext('memberProfile(model)',context),/<dd>36 DD<\/dd>/);
+ const fullModel=runInNewContext('memberProfile(model)',context);
+ assert.match(fullModel,/<dd>36 DD<\/dd>/);
+ for(const icon of ['pin','calendar','height','bra','bust','waist','hips']){
+  assert.ok(content.innerHTML.includes('/icons.svg#'+icon));
+  assert.ok(fullModel.includes('/icons.svg#'+icon));
+ }
  assert.match(content.innerHTML,/www.instagram.com\/example/);
  assert.match(content.innerHTML,/href="\/model\/example-model"/);
  await runInNewContext('openShootProfile("photo-id")',context);
  assert.match(content.innerHTML,/<dd>Canon EOS R5<\/dd>/);
- assert.match(runInNewContext('memberProfile(photographer)',context),/<dd>Canon EOS R5<\/dd>/);
+ const fullPhotographer=runInNewContext('memberProfile(photographer)',context);
+ assert.match(fullPhotographer,/<dd>Canon EOS R5<\/dd>/);
+ assert.ok(content.innerHTML.includes('/icons.svg#camera'));
+ assert.ok(fullPhotographer.includes('/icons.svg#camera'));
 });
 
 test('member sign-in opens the dashboard and the header menu offers sign out',async()=>{

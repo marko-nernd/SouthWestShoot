@@ -48,7 +48,7 @@ function updateAccountHeader() {
  const contact=$('footer a[href^="mailto:"]');
  if(contact)contact.href='mailto:'+siteSettings.contactEmail;
  const actions=$('#account-actions');
- if(actions)actions.innerHTML=currentUser?accountMenu(currentUser):`<a class="account-nav icon-label" href="#login">${uiIcon('login')}Sign in</a><a class="button small icon-label" href="#signup">${uiIcon('user-plus')}Join us ↗</a>`;
+ if(actions)actions.innerHTML=currentUser?accountMenu(currentUser):'<a class="account-nav" href="#login">Sign in</a><a class="button small" href="#signup">Join us ↗</a>';
  if(currentUser?.id!==notificationBadge.userId)notificationBadge={userId:null,count:0};
  void refreshNotificationBadge();
 }
@@ -147,7 +147,7 @@ function modelSizeFields(profile,preselectDefaults=false) {
   ${numberSelect('Hips','hipsInches',profile.hipsInches??oldSizes?.[3]??(preselectMeasurements?43:''),15,100,'in')}
  </div><small>Measure bust circumference around the fullest part of your chest.${preselectMeasurements?' Waist and hips start at 39 in and 43 in. Change them to your measurements or leave them blank.':''}</small>
  ${profile.measurements&&!oldSizes&&profile.bustInches===undefined?`<small>Current measurements ${esc(profile.measurements)}</small>`:''}</fieldset>
- <fieldset class="profile-fieldset"><legend>${uiIcon('bra')}Bra size</legend><div class="form-grid">
+ <fieldset class="profile-fieldset"><legend class="profile-stat-bra">${uiIcon('bra')}Bra size</legend><div class="form-grid">
   <label>Band (in)<select name="bustBand"><option value="">Select band</option>${sizeOptions(Array.from({length:24},(_,i)=>24+i*2),band)}</select></label>
   <label>Cup<select name="bustCup"><option value="">Select cup</option>${sizeOptions(bustCups,cup)}</select></label>
  </div><small>Enter the band and cup shown on your bra label.${preselectBra?' 36C is preselected. Choose your size or leave both fields blank.':''}</small></fieldset>`;
@@ -953,16 +953,20 @@ let directoryMembers=[],directoryRole='all';
 function filterMembers(){const query=$('#member-search')?.value.toLowerCase()??'';const rows=directoryMembers.filter(u=>(directoryRole==='all'||u.role===directoryRole)&&[u.name,u.profile.location,u.profile.specialties].filter(Boolean).join(' ').toLowerCase().includes(query));$('#member-results').innerHTML=rows.length?rows.map(memberCard).join(''):'<div class="empty"><h2>No matches yet.</h2><p>Try another name, location, or role.</p></div>';}
 function memberProfileStats(u) {
  const p=u.profile;
- const stats=[['Location',p.location],['Availability',p.available?'Open to collaborate':''],['Height',u.role==='model'?p.height:'']];
+ const stats=[['Location',p.location,'pin'],['Availability',p.available?'Open to collaborate':'','calendar'],
+  ['Height',u.role==='model'?p.height:'','height']];
  if(u.role==='model'){
-  if(p.bustBand&&p.bustCup)stats.push(['Bra size',`${p.bustBand} ${p.bustCup}`]);
-  const measurements=[['Bust circumference',p.bustInches],['Waist',p.waistInches],['Hips',p.hipsInches]].filter(([,value])=>Number(value)>0);
-  stats.push(...(measurements.length?measurements.map(([label,value])=>[label,`${value} in`]):[['Measurements',p.measurements]]));
- }else stats.push(['Camera / equipment',[p.cameraBrand,p.cameraModel].filter(Boolean).join(' ')||p.camera]);
+  if(p.bustBand&&p.bustCup)stats.push(['Bra size',`${p.bustBand} ${p.bustCup}`,'bra']);
+  const measurements=[['Bust circumference',p.bustInches,'bust'],['Waist',p.waistInches,'waist'],['Hips',p.hipsInches,'hips']]
+   .filter(([,value])=>Number(value)>0);
+  stats.push(...(measurements.length?measurements.map(([label,value,icon])=>[label,`${value} in`,icon]):[['Measurements',p.measurements,'tape']]));
+ }else stats.push(['Camera / equipment',[p.cameraBrand,p.cameraModel].filter(Boolean).join(' ')||p.camera,'camera']);
  const facts=stats.filter(([,value])=>value);
  const specialties=p.specialtyList??String(p.specialties??'').split(',').map(item=>item.trim()).filter(Boolean);
- return `${facts.length?`<dl class="creative-stats">${facts.map(([label,value])=>`<div><dt>${label}</dt><dd>${esc(value)}</dd></div>`).join('')}</dl>`:''}
-  ${specialties.length?`<section class="creative-specialties"><h2 class="eyebrow">Specialties</h2><ul>${specialties.map(item=>`<li>${esc(item)}</li>`).join('')}</ul></section>`:''}`;
+ return `${facts.length?`<dl class="creative-stats">${facts.map(([label,value,icon])=>`<div>
+  <dt class="profile-stat-label${icon==='bra'?' profile-stat-bra':''}">${uiIcon(icon)}<span>${label}</span></dt>
+  <dd>${esc(value)}</dd></div>`).join('')}</dl>`:''}
+  ${specialties.length?`<section class="creative-specialties"><h2 class="eyebrow icon-label">${uiIcon('specialties')}Specialties</h2><ul>${specialties.map(item=>`<li>${esc(item)}</li>`).join('')}</ul></section>`:''}`;
 }
 function memberProfileContent(u) {
  const p=u.profile;

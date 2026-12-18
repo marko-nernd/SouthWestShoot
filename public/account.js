@@ -701,13 +701,12 @@ function requestRows(requests) {
  if(!requests.length)return '<section class="work-panel"><h2>My shoot requests</h2><div class="empty"><h3>No shoot requests yet</h3><a href="#shoots" class="button">Explore shoots ↗</a></div></section>';
  const rows=requests.map(request=>{
   const {event,payment}=request;
-  const canWithdraw=request.status!=='withdrawn'&&(!payment||payment.status==='expired'||payment.refunded_cents===payment.amount_cents);
   const paymentStatus=payment?paymentLabel(payment):request.admissionCents===0?'Free':'—';
   return `<tr><td>${ledgerDate(event.startsAt,event.timeZone)}</td><td>${esc(brandText(event.title))}</td><td>${badge(request.status)}</td><td>${esc(paymentStatus)}</td>
     <td><div class="ledger-actions">
      ${payment?.status==='paid'?'':requestPayment(request)}
      <button type="button" data-view-request-status="${esc(request.id)}">${request.ratingSubmitted===false||request.peerRatingsPending>0?'Rate event &amp; attendees':'View status'} ↗</button>
-     ${canWithdraw?`<button type="button" data-withdraw="${esc(request.id)}">Withdraw</button>`:''}
+     ${request.canWithdraw?`<button type="button" data-withdraw="${esc(request.id)}">Withdraw</button>`:''}
     </div></td></tr>`;
  }).join('');
  return `<section class="work-panel"><h2>My shoot requests</h2>${ledgerTable('My shoot requests',['Shoot date','Event','Booking','Payment','Actions'],rows)}</section>`;

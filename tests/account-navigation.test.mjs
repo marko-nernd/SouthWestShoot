@@ -212,7 +212,7 @@ test('admin payment actions show the exact refund and require confirmation in a 
 
 test('member shoot requests retain payment and status actions in compact rows',()=>{
  const source=readFileSync(new URL('../public/account.js',import.meta.url),'utf8');
- const html=runInNewContext(source+'\nrequestRows([request])',{
+ const html=runInNewContext(source+'\nrequestRows([request,{...request,id:"future-free",canWithdraw:true,payment:null,admissionCents:0,status:"approved"},{...request,id:"past-paid",canWithdraw:false,status:"approved",ratingSubmitted:false,payment:{status:"paid",amount_cents:5375,refunded_cents:0}},{...request,id:"past-free",canWithdraw:false,admissionCents:0,payment:null,status:"approved"}])',{
   document:{addEventListener(){}},escapeHTML:String,formatPrice:cents=>'$'+(cents/100).toFixed(2),
   request:{id:'held-model',automatic:true,status:'pending',paymentsEnabled:true,admissionCents:5000,
    event:{title:'Desert shoot',status:'published',startsAt:'2099-03-13T17:00:00Z'},
@@ -222,6 +222,9 @@ test('member shoot requests retain payment and status actions in compact rows',(
  assert.match(html,/Desert shoot/);
  assert.match(html,/href="#checkout\/held-model">Pay \$53\.75/);
  assert.match(html,/data-view-request-status="held-model">View status/);
+ assert.match(html,/data-withdraw="future-free"/);
+ assert.match(html,/data-view-request-status="past-paid">Rate event &amp; attendees/);
+ assert.doesNotMatch(html,/data-withdraw="(?:past-free|past-paid|held-model)"/);
 });
 
 test('Admin activity and filtered media link to uploader or actor, and paid bookings have no manual approval',()=>{

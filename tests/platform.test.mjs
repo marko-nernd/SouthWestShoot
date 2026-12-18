@@ -1524,6 +1524,14 @@ test('event and attendee ratings open the next day and remain private to admins'
  const ongoing=await seed(new Date(Date.now()+86_400_000).toISOString());
  const sameDay=await seed(now);
  const unpaid=await seed('2020-01-02T15:00:00-07:00',5000);
+ const paidPast=await seed('2020-01-03T15:00:00-07:00',5000);
+ await app.store.run("INSERT INTO event_payments(request_id,amount_cents,status,live_mode,created,updated) VALUES(?,?,'paid',1,?,?)",paidPast.requestId,5000,now,now);
+ for(const booking of [past,unpaid,paidPast,sameDay]){
+  assert.equal((await call('/api/my-requests/'+booking.requestId,'GET',undefined,modelSession)).data.request.canWithdraw,false);
+  assert.equal((await call('/api/requests/'+booking.requestId,'PATCH',{},modelSession)).status,409);
+  assert.equal((await app.store.one('SELECT status FROM requests WHERE id=?',booking.requestId)).status,'approved');
+ }
+ assert.equal((await call('/api/my-requests/'+ongoing.requestId,'GET',undefined,modelSession)).data.request.canWithdraw,true);
  const rate=(booking,stars,session=modelSession,feedback={})=>call('/api/requests/'+booking+'/rating','POST',{stars,...feedback},session);
  assert.equal((await rate(past.requestId,4.2)).status,400);
  assert.equal((await rate(ongoing.requestId,4.5)).status,403);

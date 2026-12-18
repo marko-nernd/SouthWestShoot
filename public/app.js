@@ -61,6 +61,7 @@ function startPartnerCarousel() {
 const escapeHTML=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const asset=v=>v?.startsWith('/')?v:'assets/'+v;
 let siteSettings={headline:'Create something',accent:'out here.',intro:'Bring your camera. Bring your ideas. Find your people in the Southwest.',communityTitle:'Less scrolling.',communityAccent:'More creating.',communityCopy:'A place for models and photographers to meet, make work, and build something together.',contactEmail:'southwestshoot@gmail.com'};
+let modelAttributes=[];
 let priceRole=null,sitePaymentsEnabled=false,sitePaymentsTestMode=false,siteMaintenance=false,partnerColumns=null;
 const siteFontFamilies={
  Barlow:'Barlow, Arial, sans-serif',Arial:'Arial, sans-serif',Georgia:'Georgia, serif',
@@ -107,7 +108,7 @@ function applySiteAppearance() {
  }else if(footer)footer.innerHTML='SOUTHWEST <span>SHOOT.</span>';
  $$('[data-site-title]').forEach(element=>element.textContent=title);
 }
-async function loadPublic(){const data=await api('/api/public');events=data.events;priceRole=data.priceRole;sitePaymentsEnabled=data.paymentsEnabled;sitePaymentsTestMode=data.paymentsTestMode;shootServiceFee=data.serviceFeeCents;shootProcessingRate=data.processingFeeRate;sitePartners=data.partners??[];partnerColumns=data.partnerColumns;siteMaintenance=data.maintenance===true;updateMaintenanceNotice();siteSettings=data.settings;siteSlides=data.slides;applySiteAppearance();}
+async function loadPublic(){const data=await api('/api/public');events=data.events;modelAttributes=data.modelAttributes??[];priceRole=data.priceRole;sitePaymentsEnabled=data.paymentsEnabled;sitePaymentsTestMode=data.paymentsTestMode;shootServiceFee=data.serviceFeeCents;shootProcessingRate=data.processingFeeRate;sitePartners=data.partners??[];partnerColumns=data.partnerColumns;siteMaintenance=data.maintenance===true;updateMaintenanceNotice();siteSettings=data.settings;siteSlides=data.slides;applySiteAppearance();}
 function updateMaintenanceNotice() {
  const notice=$('#maintenance-notice');
  if(!notice)return;

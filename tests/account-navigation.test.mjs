@@ -3,11 +3,13 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {runInNewContext as runScript} from 'node:vm';
 import {brandText} from '../lib/branding.mjs';
+import {modelAttributes} from '../lib/model-attributes.mjs';
 const iconSource=readFileSync(new URL('../public/app.js',import.meta.url),'utf8').split('\n')[0];
 const uiIcon=runScript(iconSource+'\nuiIcon');
 const runInNewContext=(source,context)=>{
  context.brandText??=brandText;
  context.uiIcon??=uiIcon;
+ context.modelAttributes??=modelAttributes;
  context.siteTitle??=()=> 'Southwest Shoot';
  return runScript(source,context);
 };
@@ -387,7 +389,7 @@ test('a shoot avatar opens the member’s profile in a popup without navigating'
  const source=readFileSync(new URL('../public/account.js',import.meta.url),'utf8');
  const title={},content={firstElementChild:{isConnected:true}},dialog={open:false,showModal(){this.open=true;}};
  const model={id:'model-id',role:'model',name:'Example Model',profileUrl:'/model/example-model',
-  profile:{avatar:'portrait',bio:'My profile bio',height:'5 ft 8 in',weightLbs:'250+',location:'Phoenix, AZ',bustBand:36,bustCup:'DD',bustInches:39,waistInches:28,hipsInches:40,available:true,instagram:'https://www.instagram.com/example'}};
+  profile:{avatar:'portrait',bio:'My profile bio',height:'5 ft 8 in',weightLbs:'250+',dressSize:'4',shoeSize:'7.5',hairColor:'Black',location:'Phoenix, AZ',bustBand:36,bustCup:'DD',bustInches:39,waistInches:28,hipsInches:40,available:true,instagram:'https://www.instagram.com/example'}};
  const photographer={id:'photo-id',role:'photographer',name:'Example Photographer',profileUrl:'/photographer/example-photographer',
   profile:{cameraBrand:'Canon',cameraModel:'EOS R5'}};
  const context={model,photographer,
@@ -412,6 +414,10 @@ test('a shoot avatar opens the member’s profile in a popup without navigating'
  for(const html of [content.innerHTML,fullModel]){
   assert.match(html,/<details class="model-stats-disclosure">/);
   assert.match(html,/<dd>250\+ lbs<\/dd>/);
+  assert.match(html,/<dd>7.5<\/dd>/);
+  assert.ok(html.includes('/icons.svg#dress'));
+  assert.ok(html.includes('/icons.svg#shoe'));
+  assert.match(html,/<dd>Black<\/dd>/);
  }
  for(const icon of ['pin','calendar','height','weight','bra','bust','waist','hips']){
   assert.ok(content.innerHTML.includes('/icons.svg#'+icon));
@@ -668,6 +674,10 @@ test('new model measurement forms suggest waist and hips without replacing store
  });
  const selected=(html,name)=>html.match(new RegExp('<select name="'+name+'">([^]*?)</select>'))[1].match(/value="(\d+)" selected/)?.[1];
  const fresh=modelSizeFields({},true);
+ for(const {key,options} of modelAttributes){
+  assert.ok(fresh.includes('name="'+key+'"'));
+  assert.ok(fresh.includes('value="'+options[0]+'"'));
+ }
  assert.match(fresh,/<option value="95"[^>]*>95 lbs/);
  assert.match(fresh,/<option value="250\+"[^>]*>250\+ lbs/);
  assert.match(modelSizeFields({weightLbs:'250+'}),/<option value="250\+" selected>/);

@@ -129,6 +129,16 @@ function cameraEquipmentFields(profile,key){
  </div>${!brand&&profile.camera?`<small>Current equipment ${esc(profile.camera)}</small>`:''}</fieldset>`;
 }
 const bustCups='AAA AA A B C D DD DDD E EE F FF G GG H HH I J JJ K KK L M N O P'.split(' ');
+function modelAttributeEditor(profile) {
+ return modelAttributes.length?`<fieldset class="profile-fieldset">
+  <legend>${uiIcon('profile')}Appearance and sizing</legend>
+  <div class="form-grid">${modelAttributes.map(({key,label,icon,options})=>`<label>
+   <span class="icon-label">${uiIcon(icon)}${esc(label)}</span><select name="${esc(key)}">
+    <option value="">Not specified</option>
+    ${options.map(value=>`<option value="${esc(value)}" ${profile[key]===value?'selected':''}>${esc(value)}</option>`).join('')}
+   </select></label>`).join('')}</div>
+ </fieldset>`:'';
+}
 function modelSizeFields(profile,preselectDefaults=false) {
  const oldHeight=profile.height?.match(/^(\d)\s*(?:ft|['′])\s*(\d{1,2})\s*(?:in|["″])?$/i);
  const oldSizes=profile.measurements?.match(/^\s*(\d{2,3})\s*[-–/]\s*(\d{2,3})\s*[-–/]\s*(\d{2,3})(?:\s*in)?\s*$/i);
@@ -157,7 +167,8 @@ function modelSizeFields(profile,preselectDefaults=false) {
  <fieldset class="profile-fieldset"><legend class="profile-stat-bra">${uiIcon('bra')}Bra size</legend><div class="form-grid">
   <label>Band (in)<select name="bustBand"><option value="">Select band</option>${sizeOptions(Array.from({length:24},(_,i)=>24+i*2),band)}</select></label>
   <label>Cup<select name="bustCup"><option value="">Select cup</option>${sizeOptions(bustCups,cup)}</select></label>
- </div><small>Enter the band and cup shown on your bra label.${preselectBra?' 36C is preselected. Choose your size or leave both fields blank.':''}</small></fieldset>`;
+ </div><small>Enter the band and cup shown on your bra label.${preselectBra?' 36C is preselected. Choose your size or leave both fields blank.':''}</small></fieldset>
+ ${modelAttributeEditor(profile)}`;
 }
 function socialFields(profile) {
  const instagram=profile.instagram?.match(/^https?:\/\/(?:www\.)?instagram\.com\/([a-z0-9._]+)\/?(?:[?#].*)?$/i)?.[1];
@@ -974,9 +985,10 @@ function memberProfileStats(u) {
    .filter(([,value])=>Number(value)>0);
   stats.push(...(measurements.length?measurements.map(([label,value,icon])=>[label,`${value} in`,icon]):[['Measurements',p.measurements,'tape']]));
   if(p.bustBand&&p.bustCup)stats.push(['Bra size',`${p.bustBand} ${p.bustCup}`,'bra']);
+  stats.push(...modelAttributes.map(({key,label,icon})=>[label,p[key],icon]));
   details=`<details class="model-stats-disclosure">
    <summary><span class="icon-label">${uiIcon('tape')}Stats</span><span class="model-stats-chevron" aria-hidden="true"></span></summary>
-   ${profileStatCards(stats)||'<p class="model-stats-empty">No measurements added yet.</p>'}
+   ${profileStatCards(stats)||'<p class="model-stats-empty">No stats added yet.</p>'}
   </details>`;
  }else overview.push(['Camera / equipment',[p.cameraBrand,p.cameraModel].filter(Boolean).join(' ')||p.camera,'camera']);
  const specialties=p.specialtyList??String(p.specialties??'').split(',').map(item=>item.trim()).filter(Boolean);

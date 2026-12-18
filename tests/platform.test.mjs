@@ -512,10 +512,13 @@ test('model profile fields store separate names, measurement choices, and canoni
  assert.equal((await call(route,'PATCH',{weightLbs:94},session)).status,400);
  assert.equal((await call(route,'PATCH',{weightLbs:251},session)).status,400);
  assert.equal((await call(route,'PATCH',{weightLbs:'not a weight'},session)).status,400);
+ assert.equal((await call(route,'PATCH',{dressSize:'unavailable'},session)).status,400);
  assert.equal((await call(route,'PATCH',{bustBand:36},session)).status,400);
  assert.equal((await call(route,'PATCH',{bustBand:35,bustCup:'DD'},session)).status,400);
  assert.equal((await call(route,'PATCH',{youtubeHandle:'https://youtube.com/@sample'},session)).status,400);
  const result=await call(route,'PATCH',{firstName:'Samantha',lastName:'Van Model',heightFeet:5,heightInches:0,weightLbs:135,bustInches:36,bustBand:36,bustCup:'DD',waistInches:28,hipsInches:38,
+  dressSize:'4',shoeSize:'7.5',ethnicity:'Multiracial / Mixed',skinColor:'Tan',eyeColor:'Brown',
+  hairLength:'Long',hairColor:'Dark brown',tattoos:'A few',piercings:'Ears only',
   specialtyList:['Glamour','Bikini','Editorial','Explicit','Bikini'],instagramHandle:'@sample.model',xHandle:'sample_model',youtubeHandle:'@sample-model',experience:12},session);
  assert.equal(result.status,200);
  assert.equal(result.data.user.name,'Samantha Van Model');
@@ -524,6 +527,9 @@ test('model profile fields store separate names, measurement choices, and canoni
  assert.equal(profile.lastName,'Van Model');
  assert.equal(profile.height,'5 ft 0 in');
  assert.equal(profile.weightLbs,135);
+ const details={dressSize:'4',shoeSize:'7.5',ethnicity:'Multiracial / Mixed',skinColor:'Tan',eyeColor:'Brown',
+  hairLength:'Long',hairColor:'Dark brown',tattoos:'A few',piercings:'Ears only'};
+ for(const [key,value] of Object.entries(details))assert.equal(profile[key],value);
  assert.equal(profile.measurements,'Bust 36 in · Waist 28 in · Hips 38 in');
  assert.deepEqual(profile.specialtyList,['Glamour','Bikini','Editorial','Explicit']);
  assert.equal(profile.instagramHandle,'sample.model');
@@ -536,13 +542,22 @@ test('model profile fields store separate names, measurement choices, and canoni
  assert.equal(edited.height,'6 ft 1 in');
  assert.equal(edited.waistInches,28);
  assert.equal(edited.weightLbs,135);
+ for(const [key,value] of Object.entries(details))assert.equal(edited[key],value);
+ const schema=(await call('/api/public')).data.modelAttributes;
+ assert.deepEqual(schema.map(attribute=>attribute.key),Object.keys(details));
+ const editedDetail=await call('/api/admin/members/'+signup.data.user.id,'PATCH',{
+  name:'Sam Van Model',email:'profile-fields@example.test',eyeColor:'Hazel'},admin);
+ assert.equal(editedDetail.status,200);
+ const preview=await call('/api/admin/members/'+signup.data.user.id+'/preview','GET',undefined,admin);
+ assert.equal(preview.data.member.profile.eyeColor,'Hazel');
  const highWeight=await call('/api/admin/members/'+signup.data.user.id,'PATCH',{
   name:'Sam Van Model',email:'profile-fields@example.test',weightLbs:'250+'},admin);
  assert.equal(highWeight.status,200);
  assert.equal((await call('/api/me','GET',undefined,session)).data.user.profile.weightLbs,'250+');
- const clearedWeight=await call(route,'PATCH',{weightLbs:''},session);
+ const clearedWeight=await call(route,'PATCH',{weightLbs:'',ethnicity:''},session);
  assert.equal(clearedWeight.status,200);
  assert.equal(clearedWeight.data.user.profile.weightLbs,'');
+ assert.equal(clearedWeight.data.user.profile.ethnicity,'');
  assert.equal(edited.bustBand,36);
  assert.equal(edited.bustCup,'DD');
  assert.equal(edited.youtube,'https://www.youtube.com/@sample-model');

@@ -210,21 +210,42 @@ test('admin payment actions show the exact refund and require confirmation in a 
  assert.match(result[2],/<option value="">Refunded<\/option>/);
 });
 
-test('member shoot requests retain payment and status actions in compact rows',()=>{
+test('member shoot requests separate upcoming and past shoots with private rating completion status',()=>{
  const source=readFileSync(new URL('../public/account.js',import.meta.url),'utf8');
- const html=runInNewContext(source+'\nrequestRows([request,{...request,id:"future-free",canWithdraw:true,payment:null,admissionCents:0,status:"approved"},{...request,id:"past-paid",canWithdraw:false,status:"approved",ratingSubmitted:false,payment:{status:"paid",amount_cents:5375,refunded_cents:0}},{...request,id:"past-free",canWithdraw:false,admissionCents:0,payment:null,status:"approved"}])',{
-  document:{addEventListener(){}},escapeHTML:String,formatPrice:cents=>'$'+(cents/100).toFixed(2),
-  request:{id:'held-model',automatic:true,status:'pending',paymentsEnabled:true,admissionCents:5000,
-   event:{title:'Desert shoot',status:'published',startsAt:'2099-03-13T17:00:00Z'},
-   payment:{status:'pending',amount_cents:5375,refunded_cents:0}}
+ const event=(title,startsAt)=>({title,status:'published',startsAt});
+ const request={id:'held-model',automatic:true,status:'pending',paymentsEnabled:true,admissionCents:5000,
+  event:event('Desert shoot','2099-03-13T17:00:00Z'),payment:{status:'pending',amount_cents:5375,refunded_cents:0}};
+ const paid={status:'paid',amount_cents:5375,refunded_cents:0};
+ const past=(id,title,startsAt,ratings)=>({...request,id,isPastShoot:true,canWithdraw:false,status:'approved',event:event(title,startsAt),payment:paid,...ratings});
+ const requests=[
+  past('past-paid','Old rated shoot','2020-01-01T17:00:00Z',{ratingSubmitted:true,peerRatingsPending:0}),
+  request,
+  {...request,id:'future-free',canWithdraw:true,payment:null,admissionCents:0,status:'approved',event:event('First upcoming shoot','2099-01-02T17:00:00Z')},
+  past('past-pending','Pending attendee ratings','2021-01-01T17:00:00Z',{ratingSubmitted:true,peerRatingsPending:1}),
+  past('past-next-day','Just completed shoot','2022-01-01T17:00:00Z',{ratingOpensNextDay:true}),
+  {...past('past-unavailable','Unpaid past shoot','2020-02-01T17:00:00Z',{}),payment:null,status:'declined'}
+ ];
+ const {html,empty}=runInNewContext(source+'\n({html:requestRows(requests),empty:requestRows([])})',{
+  document:{addEventListener(){}},escapeHTML:String,formatPrice:cents=>'$'+(cents/100).toFixed(2),requests
  });
- assert.match(html,/<table class="admin-payment-table">/);
- assert.match(html,/Desert shoot/);
- assert.match(html,/href="#checkout\/held-model">Pay \$53\.75/);
- assert.match(html,/data-view-request-status="held-model">View status/);
- assert.match(html,/data-withdraw="future-free"/);
- assert.match(html,/data-view-request-status="past-paid">Rate event &amp; attendees/);
- assert.doesNotMatch(html,/data-withdraw="(?:past-free|past-paid|held-model)"/);
+ const [upcoming,history]=html.split('<h2>Past shoots</h2>');
+ assert.match(upcoming,/<h2>Upcoming shoots<\/h2>/);
+ assert.match(upcoming,/<table class="admin-payment-table">/);
+ assert.match(upcoming,/href="#checkout\/held-model">Pay \$53\.75/);
+ assert.match(upcoming,/data-view-request-status="held-model">View status/);
+ assert.match(upcoming,/data-withdraw="future-free"/);
+ assert.ok(upcoming.indexOf('First upcoming shoot')<upcoming.indexOf('Desert shoot'));
+ assert.doesNotMatch(upcoming,/data-request-rating-status|Old rated shoot/);
+ assert.match(history,/<th scope="col">Ratings<\/th>/);
+ assert.match(history,/data-request-rating-status="past-paid">Submitted/);
+ assert.match(history,/data-request-rating-status="past-pending">Pending/);
+ assert.match(history,/data-request-rating-status="past-next-day">Opens tomorrow/);
+ assert.match(history,/data-request-rating-status="past-unavailable">Unavailable/);
+ assert.match(history,/data-view-request-status="past-pending">Rate event &amp; attendees/);
+ assert.doesNotMatch(history,/data-withdraw|#checkout\/|Desert shoot/);
+ assert.ok(history.indexOf('Just completed shoot')<history.indexOf('Old rated shoot'));
+ assert.match(empty,/No upcoming shoots/);
+ assert.match(empty,/No past shoots/);
 });
 
 test('Admin activity and filtered media link to uploader or actor, and paid bookings have no manual approval',()=>{

@@ -697,19 +697,36 @@ async function showAccountCodeStep(form,purpose,request) {
  $('.form-message',form).textContent='';
  $('[name="code"]',step).focus();
 }
+function requestRatingStatus(request) {
+ const pending=request.ratingSubmitted===false||request.peerRatingsPending>0;
+ const submitted=request.ratingSubmitted===true&&!pending;
+ const label=submitted?'Submitted':pending?'Pending':request.ratingOpensNextDay?'Opens tomorrow':'Unavailable';
+ const tone=submitted?'approved':pending||request.ratingOpensNextDay?'pending':'unavailable';
+ return `<span class="status status-${tone}" data-request-rating-status="${esc(request.id)}">${label}</span>`;
+}
 function requestRows(requests) {
- if(!requests.length)return '<section class="work-panel"><h2>My shoot requests</h2><div class="empty"><h3>No shoot requests yet</h3><a href="#shoots" class="button">Explore shoots ↗</a></div></section>';
- const rows=requests.map(request=>{
-  const {event,payment}=request;
-  const paymentStatus=payment?paymentLabel(payment):request.admissionCents===0?'Free':'—';
-  return `<tr><td>${ledgerDate(event.startsAt,event.timeZone)}</td><td>${esc(brandText(event.title))}</td><td>${badge(request.status)}</td><td>${esc(paymentStatus)}</td>
+ const shootDate=request=>Date.parse(request.event.startsAt||request.event.endsAt||request.event.year);
+ const upcoming=requests.filter(request=>!request.isPastShoot).sort((a,b)=>shootDate(a)-shootDate(b));
+ const past=requests.filter(request=>request.isPastShoot).sort((a,b)=>shootDate(b)-shootDate(a));
+ const table=(bookings,completed)=>{
+  const title=completed?'Past shoots':'Upcoming shoots';
+  const rows=bookings.map(request=>{
+   const {event,payment}=request;
+   const paymentStatus=payment?paymentLabel(payment):request.admissionCents===0?'Free':'—';
+   return `<tr><td>${ledgerDate(event.startsAt||event.endsAt,event.timeZone)}</td><td>${esc(brandText(event.title))}</td><td>${badge(request.status)}</td><td>${esc(paymentStatus)}</td>
+    ${completed?`<td>${requestRatingStatus(request)}</td>`:''}
     <td><div class="ledger-actions">
-     ${payment?.status==='paid'?'':requestPayment(request)}
+     ${completed||payment?.status==='paid'?'':requestPayment(request)}
      <button type="button" data-view-request-status="${esc(request.id)}">${request.ratingSubmitted===false||request.peerRatingsPending>0?'Rate event &amp; attendees':'View status'} ↗</button>
-     ${request.canWithdraw?`<button type="button" data-withdraw="${esc(request.id)}">Withdraw</button>`:''}
+     ${!completed&&request.canWithdraw?`<button type="button" data-withdraw="${esc(request.id)}">Withdraw</button>`:''}
     </div></td></tr>`;
- }).join('');
- return `<section class="work-panel"><h2>My shoot requests</h2>${ledgerTable('My shoot requests',['Shoot date','Event','Booking','Payment','Actions'],rows)}</section>`;
+  }).join('');
+  const columns=['Shoot date','Event','Booking','Payment',...(completed?['Ratings']:[]),'Actions'];
+  return `<section class="work-panel"><h2>${title}</h2>
+   ${rows?ledgerTable(title,columns,rows):`<p>No ${completed?'past':'upcoming'} shoots.</p>${!completed&&!requests.length?'<a href="#shoots" class="text-button">Explore shoots ↗</a>':''}`}
+  </section>`;
+ };
+ return table(upcoming,false)+table(past,true);
 }
 function adminUserLink(id,role,name) {
  if(!id||id.startsWith('deleted-'))return esc(name);
@@ -2391,6 +2408,9 @@ document.addEventListener('submit',e=>{const form=e.target;if(!form.matches('[da
   if(panel&&!$('[data-form="shoot-rating"]',panel)){
    for(const button of document.querySelectorAll('[data-view-request-status]')){
     if(button.dataset.viewRequestStatus===id)button.textContent='View status ↗';
+   }
+   for(const indicator of document.querySelectorAll('[data-request-rating-status]')){
+    if(indicator.dataset.requestRatingStatus===id)indicator.outerHTML=requestRatingStatus({id,ratingSubmitted:true,peerRatingsPending:0});
    }
   }
   notify('Rating submitted.');

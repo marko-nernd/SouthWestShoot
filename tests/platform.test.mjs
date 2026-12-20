@@ -1527,16 +1527,22 @@ test('event and attendee ratings open the next day and remain private to admins'
  const paidPast=await seed('2020-01-03T15:00:00-07:00',5000);
  await app.store.run("INSERT INTO event_payments(request_id,amount_cents,status,live_mode,created,updated) VALUES(?,?,'paid',1,?,?)",paidPast.requestId,5000,now,now);
  for(const booking of [past,unpaid,paidPast,sameDay]){
-  assert.equal((await call('/api/my-requests/'+booking.requestId,'GET',undefined,modelSession)).data.request.canWithdraw,false);
+  const details=(await call('/api/my-requests/'+booking.requestId,'GET',undefined,modelSession)).data.request;
+  assert.equal(details.isPastShoot,true);
+  assert.equal(details.canWithdraw,false);
   assert.equal((await call('/api/requests/'+booking.requestId,'PATCH',{},modelSession)).status,409);
   assert.equal((await app.store.one('SELECT status FROM requests WHERE id=?',booking.requestId)).status,'approved');
  }
- assert.equal((await call('/api/my-requests/'+ongoing.requestId,'GET',undefined,modelSession)).data.request.canWithdraw,true);
+ const upcoming=(await call('/api/my-requests/'+ongoing.requestId,'GET',undefined,modelSession)).data.request;
+ assert.equal(upcoming.isPastShoot,false);
+ assert.equal(upcoming.canWithdraw,true);
  const rate=(booking,stars,session=modelSession,feedback={})=>call('/api/requests/'+booking+'/rating','POST',{stars,...feedback},session);
  assert.equal((await rate(past.requestId,4.2)).status,400);
  assert.equal((await rate(ongoing.requestId,4.5)).status,403);
  assert.equal((await rate(sameDay.requestId,4.5)).status,403);
- assert.equal((await call('/api/my-requests/'+sameDay.requestId,'GET',undefined,modelSession)).data.request.ratingSubmitted,undefined);
+ const justCompleted=(await call('/api/my-requests/'+sameDay.requestId,'GET',undefined,modelSession)).data.request;
+ assert.equal(justCompleted.ratingSubmitted,undefined);
+ assert.equal(justCompleted.ratingOpensNextDay,true);
  assert.equal((await rate(unpaid.requestId,4.5)).status,403);
  assert.equal((await rate(past.requestId,4.5,photoSession)).status,404);
  assert.equal((await call('/api/my-requests/'+past.requestId,'GET',undefined,modelSession)).data.request.ratingSubmitted,false);

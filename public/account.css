@@ -137,10 +137,12 @@
 .admin-payment-table td a { color: var(--orange); }
 .admin-payment-table td a:hover { text-decoration: underline; }
 .admin-payment-table select { max-width: 150px; font: inherit; padding: 3px 5px; }
-.payment-action-dialog, .staff-delete-dialog { width: min(470px,calc(100% - 28px)); padding: 22px; }
-.payment-action-dialog h2, .staff-delete-dialog h2 { font-size: 1.5rem; }
-.payment-action-dialog .form-actions, .staff-delete-dialog .form-actions { justify-content: flex-end; flex-wrap: wrap; }
+.payment-action-dialog, .staff-delete-dialog, .photo-delete-dialog { width: min(470px,calc(100% - 28px)); padding: 22px; }
+.payment-action-dialog h2, .staff-delete-dialog h2, .photo-delete-dialog h2 { font-size: 1.5rem; }
+.payment-action-dialog .form-actions, .staff-delete-dialog .form-actions, .photo-delete-dialog .form-actions { justify-content: flex-end; flex-wrap: wrap; }
 
+.photo-delete-preview { width: 96px; height: 96px; object-fit: cover; margin: 4px 0 12px; }
+.photo-delete-dialog #photo-delete-description { margin-bottom: 16px; }
 .admin-payment-table .refunded-action:disabled { background: #303234; border-color: #484b4d; color: #b5b7b8; opacity: 1; cursor: default; }
 .ledger-actions { display: flex; align-items: center; gap: 10px; }
 .ledger-actions button, .ledger-actions .button { font: inherit; border: 0; border-radius: 0; background: transparent; color: var(--orange); padding: 0; min-height: 0; cursor: pointer; }

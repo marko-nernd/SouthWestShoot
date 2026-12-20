@@ -207,15 +207,29 @@ function portfolioPanel(){
   <p class="panel-intro">Add up to ${limit} portfolio photos (${photos.length} uploaded), plus a separate profile photo. Crop JPEG, PNG or WebP images up to 30 MB. Photos are automatically compressed for storage.</p>
   <div class="avatar-editor">${avatar(currentUser)}
    <label class="upload-label">Upload profile photo<input type="file" accept="image/jpeg,image/png,image/webp" data-upload="avatar"></label>
-   ${p.avatar?'<button class="quiet-button" data-remove-avatar>Remove photo</button>':''}
+   ${p.avatar?'<button type="button" class="quiet-button" data-remove-avatar aria-haspopup="dialog">Remove photo</button>':''}
   </div>
   <div class="portfolio-grid" data-portfolio-gallery>${photos.map((ref,index)=>`<div>
    ${portfolioThumbnail(ref,currentUser.name,index)}
-   <button type="button" data-remove-portfolio="${esc(ref)}" aria-label="Remove portfolio photo ${index+1}">×</button>
+   <button type="button" data-remove-portfolio="${esc(ref)}" aria-haspopup="dialog" aria-label="Remove portfolio photo ${index+1}">×</button>
   </div>`).join('')}</div>
   ${photos.length<limit?'<label class="upload-label">+ Add portfolio photo<input type="file" accept="image/jpeg,image/png,image/webp" data-upload="portfolio"></label>':`<p class="help-copy">Remove a photo to make room. Selected work has ${limit} upload slots.</p>`}
   <p class="form-message" id="upload-status" role="status"></p>
+  <dialog id="photo-delete-dialog" class="photo-delete-dialog" aria-labelledby="photo-delete-title" aria-describedby="photo-delete-description"></dialog>
  </section>`;
+}
+function photoRemovalConfirmation(kind,id){
+ const label=kind==='avatar'?'profile photo':'portfolio photo';
+ return `<h2 id="photo-delete-title">Remove ${label}?</h2>
+  <img class="photo-delete-preview" src="/media/${encodeURIComponent(id)}" alt="Photo to remove">
+  <p id="photo-delete-description">The photo will be removed from your profile. Its stored file will be permanently deleted if no other profile references remain.</p>
+  <form class="platform-form" data-form="photo-delete" data-kind="${kind}" data-id="${esc(id)}">
+   ${formMessage}
+   <div class="form-actions">
+    <button type="button" class="quiet-button" data-close autofocus>Cancel</button>
+    <button type="submit" class="quiet-button danger">Remove photo</button>
+   </div>
+  </form>`;
 }
 function paymentLabel(payment) {
  if (payment.status === 'paid') {
@@ -2286,6 +2300,20 @@ document.addEventListener('submit',e=>{const form=e.target;if(!form.matches('[da
   notify(messages[result.status],{refund_pending:'warning',refund_failed:'danger'}[result.status]??'success');
   return;
  }
+ if(kind==='photo-delete'){
+  const profile=profilePayload(),id=form.dataset.id;
+  if(form.dataset.kind==='avatar'){
+   if(profile.avatar!==id)throw new Error('Your profile photo has changed. Close this dialog and try again.');
+   profile.avatar='';
+  }else profile.portfolio=profile.portfolio.filter(ref=>ref!==id);
+  currentUser=(await api('/api/profile','PATCH',profile)).user;
+  if(form.isConnected){
+   form.closest('dialog').close();
+   await renderAccountPage(location.hash.slice(1));
+  }
+  notify('Image removed from your profile.');
+  return;
+ }
  if(kind==='staff-delete'){
   await api('/api/admin/staff/'+encodeURIComponent(form.dataset.id),'DELETE');
   if(form.isConnected){
@@ -2853,7 +2881,15 @@ document.addEventListener('click',e=>{
   if(rows.children.length===1)rows.innerHTML=scheduleRow();else row.remove();
   $('[name=shootDate]',rows.lastElementChild).focus();
  }
- if(b.matches('[data-remove-avatar],[data-remove-portfolio]'))accountAction(b,async()=>{const p=profilePayload();if(b.hasAttribute('data-remove-avatar'))p.avatar='';else p.portfolio=(p.portfolio||[]).filter(ref=>ref!==b.dataset.removePortfolio);currentUser=(await api('/api/profile','PATCH',p)).user;await renderAccountPage(location.hash.slice(1));notify('Image removed from your profile.');});
+ if(b.matches('[data-remove-avatar],[data-remove-portfolio]')){
+  const kind=b.hasAttribute('data-remove-avatar')?'avatar':'portfolio';
+  const id=kind==='avatar'?currentUser.profile?.avatar:b.dataset.removePortfolio;
+  const dialog=$('#photo-delete-dialog');
+  if(id&&dialog){
+   dialog.innerHTML=photoRemovalConfirmation(kind,id);
+   dialog.showModal();
+  }
+ }
  if(b.matches('[data-member-role]')){directoryRole=b.dataset.memberRole;$$('[data-member-role]').forEach(el=>{el.classList.toggle('active',el===b);el.setAttribute('aria-pressed',String(el===b));});filterMembers();}
  if(b.matches('[data-apply]')){
   if(!currentUser){location.assign('/#login');notify('Sign in or create an account to request a spot.','warning');return;}

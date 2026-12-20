@@ -373,6 +373,62 @@ test('the shoot flyer editor previews the saved image and offers both image sour
  assert.match(markup,/value="\/media\/assets\/flyer-frosty.jpg" selected/);
 });
 
+test('removing a portfolio or profile photo requires a confirmed deletion',async()=>{
+ const source=readFileSync(new URL('../public/account.js',import.meta.url),'utf8');
+ const member={id:'member',name:'Example Member',role:'model',profile:{avatar:'avatar-image',portfolio:['photo-one','photo-two']}};
+ const listeners=new Map(),writes=[],button={disabled:false};
+ const dialog={innerHTML:'',open:false,showModal(){this.open=true;},close(){this.open=false;}};
+ const context={
+  member,document:{addEventListener(name,handler){listeners.set(name,handler);}},
+  $:selector=>selector==='#photo-delete-dialog'?dialog:selector==='button[type="submit"]'?button:null,
+  escapeHTML:String,location:{hash:'#dashboard/portfolio'},notify(){},
+  FormData:class{*[Symbol.iterator](){}},
+  fetch:async (url,options)=>{
+   assert.equal(url,'/api/profile');
+   assert.equal(options.method,'PATCH');
+   const profile=JSON.parse(options.body);writes.push(profile);
+   return {ok:true,json:async()=>({user:{...member,profile}})};
+  }
+ };
+ const {portfolioPanel,awaitSave}=runInNewContext(source+`
+ currentUser=member;
+ renderAccountPage=async()=>{};
+ const originalBusyForm=busyForm;
+ let pendingSave;
+ busyForm=(...args)=>pendingSave=originalBusyForm(...args);
+ ({portfolioPanel,awaitSave:()=>pendingSave})
+ `,context);
+ assert.match(portfolioPanel(),/id="photo-delete-dialog"/);
+ const click=(kind,id)=>{
+  const trigger={dataset:{removePortfolio:id},hasAttribute:()=>kind==='avatar',
+   matches:selector=>selector==='[data-remove-avatar],[data-remove-portfolio]'};
+  listeners.get('click')({target:{closest:selector=>selector==='button'?trigger:null}});
+ };
+ click('portfolio','photo-one');
+ assert.equal(dialog.open,true);
+ assert.match(dialog.innerHTML,/Remove portfolio photo\?/);
+ assert.match(dialog.innerHTML,/src="\/media\/photo-one"/);
+ assert.match(dialog.innerHTML,/data-close autofocus>Cancel/);
+ assert.match(dialog.innerHTML,/type="submit"[^>]*>Remove photo/);
+ assert.equal(writes.length,0);
+ dialog.close();
+ assert.equal(writes.length,0);
+ const confirm=async(kind,id)=>{
+  click(kind,id);
+  listeners.get('submit')({preventDefault(){},target:{matches:()=>true,isConnected:true,
+   dataset:{form:'photo-delete',kind,id},closest:()=>dialog}});
+  await awaitSave();
+  assert.equal(dialog.open,false);
+ };
+ await confirm('portfolio','photo-one');
+ assert.deepEqual(writes[0],{avatar:'avatar-image',portfolio:['photo-two']});
+ click('avatar','avatar-image');
+ assert.match(dialog.innerHTML,/Remove profile photo\?/);
+ assert.equal(writes.length,1);
+ await confirm('avatar','avatar-image');
+ assert.deepEqual(writes[1],{avatar:'',portfolio:['photo-two']});
+});
+
 test('media details expose references and require a separate delete confirmation',()=>{
  const source=readFileSync(new URL('../public/account.js',import.meta.url),'utf8');
  const {adminMediaDetails}=runInNewContext(source+'\ncurrentUser={staffPermissions:["admin-operations"]};({adminMediaDetails})',{

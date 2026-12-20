@@ -225,7 +225,7 @@ test('member shoot requests separate upcoming and past shoots with private ratin
   past('past-next-day','Just completed shoot','2022-01-01T17:00:00Z',{ratingOpensNextDay:true}),
   {...past('past-unavailable','Unpaid past shoot','2020-02-01T17:00:00Z',{}),payment:null,status:'declined'}
  ];
- const {html,empty}=runInNewContext(source+'\n({html:requestRows(requests),empty:requestRows([])})',{
+ const {html,empty,filtered,allDone}=runInNewContext(source+'\n({html:requestRows(requests),empty:requestRows([]),filtered:requestRows(requests,true),allDone:requestRows([],true)})',{
   document:{addEventListener(){}},escapeHTML:String,formatPrice:cents=>'$'+(cents/100).toFixed(2),requests
  });
  const [upcoming,history]=html.split('<h2>Past shoots</h2>');
@@ -241,11 +241,16 @@ test('member shoot requests separate upcoming and past shoots with private ratin
  assert.match(history,/<button type="button" class="status status-pending request-rating" data-request-rating-status="past-pending" data-open-request-rating="past-pending"[^>]*>Pending<\/button>/);
  assert.match(history,/data-request-rating-status="past-next-day">Opens tomorrow/);
  assert.match(history,/data-request-rating-status="past-unavailable">Unavailable/);
- assert.match(history,/data-view-request-status="past-pending">Rate event &amp; attendees/);
+ assert.match(history,/data-open-request-rating="past-pending">Rate event &amp; attendees/);
  assert.doesNotMatch(history,/data-withdraw|#checkout\/|Desert shoot/);
  assert.ok(history.indexOf('Just completed shoot')<history.indexOf('Old rated shoot'));
  assert.match(empty,/No upcoming shoots/);
  assert.match(empty,/No past shoots/);
+ assert.match(filtered,/Past shoots with pending ratings/);
+ assert.match(filtered,/All shoot requests/);
+ assert.match(filtered,/Pending attendee ratings/);
+ assert.doesNotMatch(filtered,/Upcoming shoots|Old rated shoot|Unpaid past shoot|Just completed shoot/);
+ assert.match(allDone,/No ratings pending/);
 });
 
 test('Admin activity and filtered media link to uploader or actor, and paid bookings have no manual approval',()=>{
@@ -313,7 +318,9 @@ test('View status opens the booking details in place with links to the opposite 
  assert.match(content.innerHTML,/Desert shoot/);
  assert.match(content.innerHTML,/Rate your experience/);
  assert.match(content.innerHTML,/data-form="shoot-rating"/);
- assert.match(content.innerHTML,/Rate Example attendee/);
+ assert.match(content.innerHTML,/Rate this shoot/);
+ assert.match(content.innerHTML,/Step 1 of 2/);
+ assert.doesNotMatch(content.innerHTML,/Rate Example attendee/);
  assert.doesNotMatch(content.innerHTML,/Request status|Free admission|Confirmed photographers/);
 });
 
@@ -661,9 +668,9 @@ test('member dashboard highlights the next confirmed shoot, its invoice, and unp
  });
  assert.match(html,/UPCOMING CONFIRMED SHOOTS<\/span><strong>2/);
  assert.match(html,/PAYMENTS TO FINISH<\/span><strong>1/);
- assert.match(html,/REQUESTS AWAITING REVIEW<\/span><strong>0<\/strong><\/a>\s*<a href="#dashboard\/requests" class="ratings-available"><span>RATINGS AVAILABLE<\/span><strong>1/);
+ assert.match(html,/REQUESTS AWAITING REVIEW<\/span><strong>0<\/strong><\/a>\s*<a href="#dashboard\/requests\/ratings" class="ratings-available"><span>RATINGS AVAILABLE<\/span><strong>1/);
  assert.doesNotMatch(html,/<h2>Ratings available<\/h2>/);
- assert.match(emptyRatings,/<a href="#dashboard\/requests"><span>RATINGS AVAILABLE<\/span><strong>0/);
+ assert.match(emptyRatings,/<a href="#dashboard\/requests\/ratings"><span>RATINGS AVAILABLE<\/span><strong>0/);
  assert.doesNotMatch(emptyRatings,/class="ratings-available"/);
  assert.match(html,/href="#checkout\/unpaid">Pay \$28\.13/);
  assert.match(html,/href="\/shoots\/next-shoot">Desert studio/);
@@ -919,10 +926,10 @@ test('shoot ratings show five stars with half steps and hide the submitted score
    shootRatingPanel({id:'booking',ratingSubmitted:true}),shootRatingPanel({id:'booking'}),shootRatingPanel({ratingSubmitted:false},true)]`,context);
  assert.deepEqual(Array.from(eligible.matchAll(/name="stars" value="([^"]+)"/g),match=>Number(match[1])),
   [0.5,1,1.5,2,2.5,3,3.5,4,4.5,5]);
- assert.match(submitted,/Rating submitted/);
+ assert.match(submitted,/All ratings submitted/);
  assert.doesNotMatch(submitted,/name="stars"/);
  assert.equal(unavailable,'');
- assert.match(preview,/Submit rating \(preview\)/);
+ assert.match(preview,/Finish preview/);
  assert.doesNotMatch(preview,/data-form="shoot-rating"/);
  const peer=runInNewContext(`shootRatingPanel({id:'booking',ratingSubmitted:true,peerRatingTargets:[
   {id:'target',name:'Example photographer',role:'photographer',submitted:false}]})`,context);
@@ -935,6 +942,58 @@ test('shoot ratings show five stars with half steps and hide the submitted score
  assert.match(eligible,/name="comment"/);
  assert.doesNotMatch(eligible,/name="workAgain"/);
  assert.equal((peer.match(/name="stars"/g)||[]).length,10);
+ assert.match(peer,/Step 2 of 2/);
+ const multiple=runInNewContext(`shootRatingPanel({id:'booking',ratingSubmitted:false,peerRatingTargets:[
+  {id:'first',name:'First attendee',role:'photographer',submitted:false},
+  {id:'second',name:'Second attendee',role:'model',submitted:false}]})`,context);
+ assert.match(multiple,/Step 1 of 3/);
+ assert.match(multiple,/Submit &amp; continue/);
+ assert.equal((multiple.match(/data-form="shoot-rating"/g)||[]).length,1);
+ assert.doesNotMatch(multiple,/First attendee|Second attendee/);
+});
+
+test('rating wizard advances after each confirmed submission and marks the booking complete',async()=>{
+ const source=readFileSync(new URL('../public/account.js',import.meta.url),'utf8');
+ const listeners=new Map(),writes=[];
+ const heading={focus(){}},panel={isConnected:true,innerHTML:''};
+ const indicator={dataset:{requestRatingStatus:'booking'},outerHTML:''};
+ const action={dataset:{openRequestRating:'booking'},hasAttribute:()=>false,textContent:''};
+ const targets=[{id:'photo',name:'Example Photographer',role:'photographer',submitted:false}];
+ const context={
+  document:{addEventListener(name,handler){listeners.set(name,handler);},querySelectorAll(selector){
+   return selector==='[data-open-request-rating]'?[action]:selector==='[data-request-rating-status]'?[indicator]:[];
+  }},
+  $:selector=>selector==='[data-rating-heading]'?heading:selector==='button[type="submit"]'?{disabled:false}:null,
+  escapeHTML:String,notify(){},FormData:class{*[Symbol.iterator](){yield ['stars','4.5'];}},
+  fetch:async (url,options)=>{
+   assert.equal(url,'/api/requests/booking/rating');
+   writes.push(JSON.parse(options.body));
+   if(writes.length===2)targets[0].submitted=true;
+   return {ok:true,json:async()=>({ok:true,ratings:{ratingSubmitted:true,peerRatingsPending:targets[0].submitted?0:1,peerRatingTargets:targets}})};
+  }
+ };
+ const {awaitSave}=runInNewContext(source+`
+ const originalBusyForm=busyForm;
+ let pending;
+ busyForm=(...args)=>pending=originalBusyForm(...args);
+ ({awaitSave:()=>pending})
+ `,context);
+ const submit=async targetUserId=>{
+  listeners.get('submit')({preventDefault(){},target:{matches:()=>true,dataset:{form:'shoot-rating',id:'booking',targetUserId},
+   closest:()=>panel}});
+  await awaitSave();
+ };
+ await submit(undefined);
+ assert.match(panel.innerHTML,/Step 2 of 2/);
+ assert.match(panel.innerHTML,/Rate Example Photographer/);
+ assert.equal((panel.innerHTML.match(/data-form="shoot-rating"/g)||[]).length,1);
+ assert.equal(indicator.outerHTML,'');
+ await submit('photo');
+ assert.match(panel.innerHTML,/All ratings submitted/);
+ assert.doesNotMatch(panel.innerHTML,/data-form="shoot-rating"/);
+ assert.match(indicator.outerHTML,/status-approved.*Submitted/);
+ assert.equal(action.dataset.viewRequestStatus,'booking');
+ assert.equal(writes[1].targetUserId,'photo');
 });
 
 test('draft checkout previews calculate each role without rendering a live Stripe form',()=>{

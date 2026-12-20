@@ -1579,7 +1579,12 @@ test('event and attendee ratings open the next day and remain private to admins'
  assert.equal((await peerRate(sameDay.requestId,photoUser.uid,4)).status,403);
  assert.equal((await peerRate(past.requestId,photoUser.uid,4.2)).status,400);
  assert.equal((await peerRate(past.requestId,photoUser.uid,4.5,modelSession,{workAgain:'maybe'})).status,400);
- assert.equal((await peerRate(past.requestId,photoUser.uid,4.5,modelSession,{comment:'Professional photographer',workAgain:'yes'})).status,201);
+ const firstPeer=await peerRate(past.requestId,photoUser.uid,4.5,modelSession,{comment:'Professional photographer',workAgain:'yes'});
+ assert.equal(firstPeer.status,201);
+ assert.equal(firstPeer.data.ratings.ratingSubmitted,true);
+ assert.equal(firstPeer.data.ratings.peerRatingsPending,0);
+ assert.equal(firstPeer.data.ratings.peerRatingTargets[0].submitted,true);
+ assert.equal(firstPeer.data.ratings.peerRatingTargets[0].comment,undefined);
  assert.equal((await peerRate(past.requestId,photoUser.uid,5)).status,409);
  assert.equal((await peerRate(photoBooking,modelUser.uid,5,photoSession,{comment:'Different creative styles',workAgain:'no'})).status,201);
  assert.equal((await call(attendanceRoute,'POST',{memberId:otherModel.uid},adminSession)).status,201);

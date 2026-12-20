@@ -318,6 +318,7 @@ function ledgerTable(label,columns,rows) {
   <tbody>${rows}</tbody></table>
  </div>`;
 }
+const ratingsPending=request=>request.ratingSubmitted===false||request.peerRatingsPending>0;
 function memberDashboard(requests,user,publicMember) {
  const upcoming=requests.filter(request=>isOpen(request.event))
   .sort((a,b)=>Date.parse(a.event.startsAt)-Date.parse(b.event.startsAt));
@@ -330,7 +331,7 @@ function memberDashboard(requests,user,publicMember) {
    (request.status==='approved'||(request.automatic&&request.status==='pending'));
  });
  const awaitingReview=upcoming.filter(request=>request.status==='pending'&&!request.automatic);
- const ratingDue=requests.filter(request=>request.ratingSubmitted===false||request.peerRatingsPending>0);
+ const ratingDue=requests.filter(ratingsPending);
  const next=confirmed[0],due=paymentDue[0],profile=user.profile??{};
  const firstName=profile.firstName||user.name?.trim().split(/\s+/)[0];
  return `<div class="panel-heading dashboard-heading"><h2>${firstName?`Welcome, ${esc(firstName)}`:'Welcome back'}</h2>
@@ -344,7 +345,7 @@ function memberDashboard(requests,user,publicMember) {
   <a href="#dashboard/requests"><span>UPCOMING CONFIRMED SHOOTS</span><strong>${confirmed.length}</strong></a>
   <a href="#dashboard/payments"><span>PAYMENTS TO FINISH</span><strong>${paymentDue.length}</strong></a>
   <a href="#dashboard/requests"><span>REQUESTS AWAITING REVIEW</span><strong>${awaitingReview.length}</strong></a>
-  <a href="#dashboard/requests"${ratingDue.length?' class="ratings-available"':''}><span>RATINGS AVAILABLE</span><strong>${ratingDue.length}</strong></a>
+  <a href="#dashboard/requests/ratings"${ratingDue.length?' class="ratings-available"':''}><span>RATINGS AVAILABLE</span><strong>${ratingDue.length}</strong></a>
  </div>
  ${due?`<section class="work-panel dashboard-panel"><h2>Payment due</h2><p>${esc(brandText(due.event.title))}</p>
   <div class="dashboard-actions">${requestPayment(due)}<button type="button" class="quiet-button" data-view-request-status="${esc(due.id)}">View status</button></div>
@@ -574,11 +575,9 @@ async function mountBookingCheckout(requestId,hash) {
   target.replaceChildren(link);
  }
 }
-function shootRatingCard(request,target,preview){
- const submitted=target?target.submitted:request.ratingSubmitted;
+function shootRatingCard(request,target,preview,moreSteps){
  const label=target?`Rate ${esc(target.name)}`:'Rate this shoot';
  const radioName=preview?'preview-stars-'+(request.id||'event')+'-'+(target?.id||'event'):'stars';
- if(submitted)return `<div class="rating-complete"><strong>${label}</strong><p class="notice" role="status">Rating submitted.</p></div>`;
  const choices=Array.from({length:10},(_,index)=>{
   const stars=(index+1)/2;
   return `<label class="shoot-rating-step"><input type="radio" name="${esc(radioName)}" value="${stars}"
@@ -590,20 +589,33 @@ function shootRatingCard(request,target,preview){
    ${target?`<div class="rating-attendee">${avatar({name:target.name,profile:{avatar:target.avatar}})}<span>${esc(roleLabel(target.role))}</span></div>`:''}
    <div class="shoot-rating-stars">${choices}</div>
   </fieldset>
-  <label>Comment (optional)<textarea name="comment" rows="3" maxlength="1000" placeholder="Share feedback about ${target?'this attendee':'this shoot'}."></textarea></label>
+  <label>Comment (optional)<textarea name="comment" rows="3" maxlength="1000" placeholder="Share feedback about ${target?'this attendee':'this shoot'}." ></textarea></label>
   ${target?'<label>Would you work with this person again?<select name="workAgain"><option value="">Choose a preference (optional)</option><option value="yes">Yes, I would work with them again</option><option value="no">No, I would prefer not to work with them again</option></select></label>':''}
-  ${preview?'<button type="button" class="quiet-button" disabled>Submit rating (preview)</button></div>':
-   `${formMessage}<button type="submit" class="quiet-button">Submit rating</button></form>`}`;
+  ${preview?`<button type="button" class="button" data-rating-preview-next>${moreSteps?'Next preview ↗':'Finish preview'}</button></div>`:
+   `${formMessage}<button type="submit" class="button">${moreSteps?'Submit &amp; continue ↗':'Submit rating'}</button></form>`}`;
+}
+function shootRatingWizardStep(request,preview=false){
+ const targets=request.peerRatingTargets??[];
+ const total=targets.length+1;
+ const completed=Number(request.ratingSubmitted)+targets.filter(target=>target.submitted).length;
+ if(completed===total)return `<div class="rating-wizard-complete" data-rating-complete>
+  <span class="rating-wizard-check" aria-hidden="true">✓</span>
+  <h3 data-rating-heading tabindex="-1">${preview?'Preview complete':'All ratings submitted'}</h3>
+  <p>${preview?'This preview has not saved any ratings.':'Thank you for sharing your feedback.'}</p>
+  <button type="button" class="button" ${preview?'data-rating-preview-reset':'data-rating-done'}>${preview?'Start preview again':'Done'}</button>
+ </div>`;
+ const target=request.ratingSubmitted?targets.find(person=>!person.submitted):null;
+ return `<div class="rating-wizard-progress">
+  <div><h3 data-rating-heading tabindex="-1">Rate your experience</h3><span>Step ${completed+1} of ${total}</span></div>
+  <progress value="${completed}" max="${total}" aria-label="Ratings completed"></progress>
+ </div>
+ <p class="panel-intro rating-wizard-privacy">Private feedback · Admin and Super Admin only</p>
+ ${shootRatingCard(request,target,preview,total-completed>1)}`;
 }
 function shootRatingPanel(request,preview=false) {
  if(typeof request.ratingSubmitted!=='boolean')return '';
- const targets=request.peerRatingTargets??[];
- return `<section class="shoot-rating-panel" data-rating-panel>
-  <h3>Rate your experience</h3>
-  <p class="panel-intro">Only Admin and Super Admin can see your ratings, comments and collaboration preferences. Select a score from 0.5 to 5 stars.</p>
-  ${shootRatingCard(request,null,preview)}
-  ${targets.length?`<h3 class="peer-rating-heading">Rate other attendees</h3>
-   <div class="peer-rating-list">${targets.map(target=>shootRatingCard(request,target,preview)).join('')}</div>`:''}
+ return `<section class="shoot-rating-panel" data-rating-panel${preview?` data-rating-preview="${esc(JSON.stringify(request))}"`:''}>
+  ${shootRatingWizardStep(request,preview)}
  </section>`;
 }
 function requestStatusDetails(request) {
@@ -722,19 +734,19 @@ async function showAccountCodeStep(form,purpose,request) {
  $('[name="code"]',step).focus();
 }
 function requestRatingStatus(request) {
- const pending=request.ratingSubmitted===false||request.peerRatingsPending>0;
+ const pending=ratingsPending(request);
  const submitted=request.ratingSubmitted===true&&!pending;
  const label=submitted?'Submitted':pending?'Pending':request.ratingOpensNextDay?'Opens tomorrow':'Unavailable';
  const tone=submitted?'approved':pending||request.ratingOpensNextDay?'pending':'unavailable';
  if(pending)return `<button type="button" class="status status-pending request-rating" data-request-rating-status="${esc(request.id)}" data-open-request-rating="${esc(request.id)}" aria-label="Pending — open rating form">Pending</button>`;
  return `<span class="status status-${tone} request-rating" data-request-rating-status="${esc(request.id)}">${label}</span>`;
 }
-function requestRows(requests) {
+function requestRows(requests,pendingOnly=false) {
  const shootDate=request=>Date.parse(request.event.startsAt||request.event.endsAt||request.event.year);
  const upcoming=requests.filter(request=>!request.isPastShoot).sort((a,b)=>shootDate(a)-shootDate(b));
- const past=requests.filter(request=>request.isPastShoot).sort((a,b)=>shootDate(b)-shootDate(a));
+ const past=requests.filter(request=>request.isPastShoot&&(!pendingOnly||ratingsPending(request))).sort((a,b)=>shootDate(b)-shootDate(a));
  const table=(bookings,completed)=>{
-  const title=completed?'Past shoots':'Upcoming shoots';
+  const title=completed?(pendingOnly?'Past shoots with pending ratings':'Past shoots'):'Upcoming shoots';
   const rows=bookings.map(request=>{
    const {event,payment}=request;
    const paymentStatus=payment?paymentLabel(payment):request.admissionCents===0?'Free':'—';
@@ -742,16 +754,16 @@ function requestRows(requests) {
     ${completed?`<td>${requestRatingStatus(request)}</td>`:''}
     <td><div class="ledger-actions">
      ${completed||payment?.status==='paid'?'':requestPayment(request)}
-     <button type="button" data-view-request-status="${esc(request.id)}">${request.ratingSubmitted===false||request.peerRatingsPending>0?'Rate event &amp; attendees':'View status'} ↗</button>
+     <button type="button" ${ratingsPending(request)?'data-open-request-rating':'data-view-request-status'}="${esc(request.id)}">${ratingsPending(request)?'Rate event &amp; attendees':'View status'} ↗</button>
      ${!completed&&request.canWithdraw?`<button type="button" data-withdraw="${esc(request.id)}">Withdraw</button>`:''}
     </div></td></tr>`;
   }).join('');
   const columns=['Shoot date','Event','Booking','Payment',...(completed?['Ratings']:[]),'Actions'];
-  return `<section class="work-panel"><h2>${title}</h2>
-   ${rows?ledgerTable(title,columns,rows):`<p>No ${completed?'past':'upcoming'} shoots.</p>${!completed&&!requests.length?'<a href="#shoots" class="text-button">Explore shoots ↗</a>':''}`}
+  return `<section class="work-panel">${pendingOnly?`<div class="panel-heading"><h2>${title}</h2><a class="quiet-button" href="#dashboard/requests">All shoot requests ↗</a></div>`:`<h2>${title}</h2>`}
+   ${rows?ledgerTable(title,columns,rows):pendingOnly?'<p>You’re all caught up. No ratings pending.</p>':`<p>No ${completed?'past':'upcoming'} shoots.</p>${!completed&&!requests.length?'<a href="#shoots" class="text-button">Explore shoots ↗</a>':''}`}
   </section>`;
  };
- return table(upcoming,false)+table(past,true);
+ return pendingOnly?table(past,true):table(upcoming,false)+table(past,true);
 }
 function adminUserLink(id,role,name) {
  if(!id||id.startsWith('deleted-'))return esc(name);
@@ -2126,7 +2138,7 @@ async function renderAccountPage(hash){const version=++accountPageVersion;const 
     const {member}=currentUser.status==='approved'&&currentUser.profile?.published
      ?await api('/api/members/'+encodeURIComponent(currentUser.id)).catch(()=>({})):{};
     content=memberDashboard(requests,currentUser,member);
-   }else content=active==='payments'?memberPayments(requests):requestRows(requests);
+   }else content=active==='payments'?memberPayments(requests):requestRows(requests,tabPage==='ratings');
   }
   show(page('Your creative <em>workspace.</em>','SOUTHWEST SHOOT',workspaceShell(active,content)));
   return;
@@ -2510,17 +2522,28 @@ document.addEventListener('submit',e=>{const form=e.target;if(!form.matches('[da
   return;
  }
  if(kind==='shoot-rating'){
-  const {id}=form.dataset;
-  await api('/api/requests/'+encodeURIComponent(id)+'/rating','POST',{stars:Number(data.stars),targetUserId:form.dataset.targetUserId,
+  const {id}=form.dataset,panel=form.closest('[data-rating-panel]');
+  const {ratings}=await api('/api/requests/'+encodeURIComponent(id)+'/rating','POST',{stars:Number(data.stars),targetUserId:form.dataset.targetUserId,
    comment:data.comment,workAgain:data.workAgain});
-  const panel=form.closest('[data-rating-panel]'),label=$('legend',form).textContent;
-  form.outerHTML=`<div class="rating-complete"><strong>${esc(label)}</strong><p class="notice" role="status">Rating submitted.</p></div>`;
-  if(panel&&!$('[data-form="shoot-rating"]',panel)){
-   for(const button of document.querySelectorAll('[data-view-request-status]')){
-    if(button.dataset.viewRequestStatus===id)button.textContent='View status ↗';
+  if(typeof ratings?.ratingSubmitted!=='boolean'){
+   if(panel?.isConnected)panel.innerHTML='<p>Rating saved. Reopen the rating wizard to continue.</p>';
+   return;
+  }
+  const request={id,...ratings};
+  if(panel?.isConnected){
+   panel.innerHTML=shootRatingWizardStep(request);
+   $('[data-rating-heading]',panel)?.focus();
+  }
+  if(!ratingsPending(request)){
+   for(const button of document.querySelectorAll('[data-open-request-rating]')){
+    if(button.dataset.openRequestRating===id&&!button.hasAttribute('data-request-rating-status')){
+     delete button.dataset.openRequestRating;
+     button.dataset.viewRequestStatus=id;
+     button.textContent='View status ↗';
+    }
    }
    for(const indicator of document.querySelectorAll('[data-request-rating-status]')){
-    if(indicator.dataset.requestRatingStatus===id)indicator.outerHTML=requestRatingStatus({id,ratingSubmitted:true,peerRatingsPending:0});
+    if(indicator.dataset.requestRatingStatus===id)indicator.outerHTML=requestRatingStatus(request);
    }
   }
   notify('Rating submitted.');
@@ -2916,6 +2939,26 @@ document.addEventListener('click',e=>{
  }
  if(b.matches('[data-view-request-status]'))accountAction(b,()=>showRequestStatus(b.dataset.viewRequestStatus));
  if(b.matches('[data-open-request-rating]'))accountAction(b,()=>showRequestStatus(b.dataset.openRequestRating,true));
+ if(b.matches('[data-rating-preview-next],[data-rating-preview-reset]')){
+  const panel=b.closest('[data-rating-panel]');
+  const request=JSON.parse(panel.dataset.ratingPreview);
+  if(b.hasAttribute('data-rating-preview-reset')){
+   request.ratingSubmitted=false;
+   for(const target of request.peerRatingTargets??[])target.submitted=false;
+  }else if(!request.ratingSubmitted)request.ratingSubmitted=true;
+  else{
+   const target=request.peerRatingTargets?.find(person=>!person.submitted);
+   if(target)target.submitted=true;
+  }
+  panel.dataset.ratingPreview=JSON.stringify(request);
+  panel.innerHTML=shootRatingWizardStep(request,true);
+  $('[data-rating-heading]',panel)?.focus();
+ }
+ if(b.matches('[data-rating-done]')){
+  const dialog=b.closest('dialog');
+  if(dialog)dialog.close();
+  else location.hash='dashboard/requests/ratings';
+ }
  if(b.matches('[data-refresh-request]'))accountAction(b,()=>b.closest('#request-status-dialog')
   ?showRequestStatus(b.dataset.refreshRequest):renderAccountPage(location.hash.slice(1)));
  if(b.matches('[data-cancel-attendance]')){
@@ -2981,6 +3024,11 @@ document.addEventListener('click',e=>{
   accountAction(b,()=>bookShoot(b.dataset.apply,villa?.checked));
  }
 });
+document.addEventListener('close',e=>{
+ if(e.target.id==='request-status-dialog'&&location.hash==='#dashboard/requests/ratings'&&$('[data-rating-complete]',e.target)){
+  void renderAccountPage('dashboard/requests/ratings');
+ }
+},true);
 document.addEventListener('toggle',e=>{
  if(e.target.open&&e.target.matches('[data-account-menu]'))void refreshNotificationBadge();
 },true);

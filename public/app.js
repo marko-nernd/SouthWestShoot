@@ -362,6 +362,7 @@ function breadcrumbTrail(hash,title=''){
    if(view==='admin'&&sub==='settings'&&detail==='maintenance')crumbs.push(['Maintenance Mode']);
    if(sub==='notifications'&&detail==='thread')crumbs.push(['Conversation']);
    if(view==='admin'&&sub==='members'&&detail)crumbs.push([title||'Member profile']);
+   if(view==='dashboard'&&sub==='requests'&&detail==='ratings')crumbs.push(['Pending ratings']);
   }
  }else if(Object.hasOwn(breadcrumbPages,view)){
   if(view==='forgot-password'||view==='reset')crumbs.push([breadcrumbPages.login,'/#login']);
@@ -596,7 +597,7 @@ function shootPage(shoot,{preview=false}={}) {
  const full=shoot.availability?.remaining===0;
  const roleFull=(role==='model'&&shoot.availability?.modelFull)||(role==='photographer'&&shoot.availability?.photographerFull);
  const action=admin?'':shoot.ratingRequestId
-  ? `<p class="notice shoot-attendance-status"><strong>Ratings are open</strong><br>Rate the event and other attendees. <a href="/#invoice/${encodeURIComponent(shoot.ratingRequestId)}">Rate event &amp; attendees ↗</a></p>`
+  ? `<p class="notice shoot-attendance-status"><strong>Ratings are open</strong><br>Rate the event and other attendees. <button type="button" class="text-button rating-entry-button" data-open-request-rating="${escapeHTML(shoot.ratingRequestId)}">Rate event &amp; attendees ↗</button></p>`
   : shoot.alreadyAttending
   ? '<p class="notice shoot-attendance-status"><strong>Already attending</strong><br>Your spot is confirmed. <a href="/#dashboard/requests">My shoot requests</a></p>'
   : shoot.bookingCancelled?'<p class="notice shoot-attendance-status"><strong>Attendance cancelled</strong><br><a href="/#dashboard/requests">View refund status</a></p>':!open

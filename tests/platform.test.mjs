@@ -353,6 +353,15 @@ test('Selected work enforces role-specific limits, compresses uploads and preser
    assert.deepEqual(result.data.user.profile.portfolio,refs);
   }
   assert.equal((await upload('portfolio')).status,409);
+  const reordered=[...refs].reverse();
+  const order=await call('/api/profile/portfolio-order','PATCH',{portfolio:reordered},session);
+  assert.equal(order.status,200);
+  assert.deepEqual(order.data.user.profile.portfolio,reordered);
+  assert.deepEqual((await call('/api/me','GET',undefined,session)).data.user.profile.portfolio,reordered);
+  assert.equal((await call('/api/profile/portfolio-order','PATCH',{portfolio:refs.slice(1)},session)).status,409);
+  assert.equal((await call('/api/profile/portfolio-order','PATCH',{portfolio:[...refs.slice(1),refs[1]]},session)).status,400);
+  assert.equal((await call('/api/profile/portfolio-order','PATCH',{portfolio:[...refs.slice(1),'another-photo']},session)).status,409);
+  assert.equal((await call('/api/profile/portfolio-order','PATCH',{portfolio:refs},session)).status,200);
   assert.equal((await app.store.all('SELECT id FROM uploads WHERE owner=?',uid)).length,limit);
   const stored=await app.store.one('SELECT * FROM uploads WHERE id=?',refs[0]);
   assert.equal(stored.mime,'image/webp');

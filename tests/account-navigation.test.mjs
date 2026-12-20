@@ -373,6 +373,60 @@ test('the shoot flyer editor previews the saved image and offers both image sour
  assert.match(markup,/value="\/media\/assets\/flyer-frosty.jpg" selected/);
 });
 
+test('members can drag portfolio photos to a new position and save the entire order',async()=>{
+ const source=readFileSync(new URL('../public/account.js',import.meta.url),'utf8');
+ const member={id:'member',name:'Example Member',role:'model',profile:{portfolio:['one','two','three']}};
+ const listeners=new Map(),writes=[];
+ const gallery={},tile=id=>({dataset:{portfolioItem:id},parentElement:gallery,style:{},classList:new Set()});
+ const first=tile('one'),third=tile('three');
+ for(const item of [first,third])item.classList.remove=item.classList.delete.bind(item.classList);
+ let capture;
+ const handle={closest:()=>first,setPointerCapture(id){capture=id;}};
+ const context={
+  member,
+  document:{addEventListener(name,handler){listeners.set(name,handler);},elementFromPoint:()=>({closest:()=>third})},
+  $:()=>null,$$:()=>[],escapeHTML:String,location:{hash:'#dashboard/portfolio'},notify(){},
+  fetch:async (url,options)=>{
+   assert.equal(url,'/api/profile/portfolio-order');
+   assert.equal(options.method,'PATCH');
+   const {portfolio}=JSON.parse(options.body);writes.push(portfolio);
+   return {ok:true,json:async()=>({user:{...member,profile:{portfolio}}})};
+  }
+ };
+ const {portfolioPanel,awaitSave}=runInNewContext(source+`
+ currentUser=member;
+ renderAccountPage=async()=>{};
+ const originalMove=movePortfolioPhoto;
+ let move;
+ movePortfolioPhoto=(...args)=>move=originalMove(...args);
+ ({portfolioPanel,awaitSave:()=>move})
+ `,context);
+ assert.match(portfolioPanel(),/data-portfolio-item="one"/);
+ assert.match(portfolioPanel(),/data-portfolio-drag/);
+ assert.match(portfolioPanel(),/data-move-portfolio="earlier"/);
+ const down=()=>listeners.get('pointerdown')({button:0,pointerId:7,clientX:20,clientY:20,preventDefault(){},
+  target:{closest:()=>handle}});
+ const move=()=>listeners.get('pointermove')({pointerId:7,clientX:240,clientY:20});
+ down();
+ assert.equal(capture,7);
+ move();
+ assert.equal(first.classList.has('portfolio-dragging'),true);
+ assert.equal(third.classList.has('portfolio-drop-target'),true);
+ listeners.get('pointercancel')({pointerId:7});
+ assert.equal(writes.length,0);
+ assert.equal(first.style.transform,'');
+ down();
+ move();
+ listeners.get('pointerup')({pointerId:7});
+ await awaitSave();
+ assert.deepEqual(writes,[['two','three','one']]);
+ assert.equal(third.classList.has('portfolio-drop-target'),false);
+ const trigger={dataset:{movePortfolio:'earlier'},matches:selector=>selector==='[data-move-portfolio]',closest:()=>first};
+ listeners.get('click')({target:{closest:selector=>selector==='button'?trigger:null}});
+ await awaitSave();
+ assert.deepEqual(writes[1],['two','one','three']);
+});
+
 test('removing a portfolio or profile photo requires a confirmed deletion',async()=>{
  const source=readFileSync(new URL('../public/account.js',import.meta.url),'utf8');
  const member={id:'member',name:'Example Member',role:'model',profile:{avatar:'avatar-image',portfolio:['photo-one','photo-two']}};
@@ -600,15 +654,17 @@ test('member dashboard highlights the next confirmed shoot, its invoice, and unp
   {id:'cancelled',status:'withdrawn',admissionCents:0,event:event('cancelled-shoot','Cancelled shoot','2099-01-01')},
   {id:'past',status:'approved',ratingSubmitted:false,event:event('past-shoot','Past shoot','2020-01-01')}
  ];
- const html=runInNewContext(source+'\nmemberDashboard(requests,user)',{
+ const [html,emptyRatings]=runInNewContext(source+'\n[memberDashboard(requests,user),memberDashboard(requests.filter(request=>request.id!=="past"),user)]',{
   user,requests,document:{addEventListener(){}},escapeHTML:String,
   isOpen:event=>event.status==='published'&&Date.parse(event.startsAt)>Date.now(),
   eventScheduleMarkup:()=>'<time>April 1</time>',formatPrice:cents=>'$'+(cents/100).toFixed(2)
  });
  assert.match(html,/UPCOMING CONFIRMED SHOOTS<\/span><strong>2/);
  assert.match(html,/PAYMENTS TO FINISH<\/span><strong>1/);
- assert.match(html,/REQUESTS AWAITING REVIEW<\/span><strong>0<\/strong><\/a>\s*<a href="#dashboard\/requests"><span>RATINGS AVAILABLE<\/span><strong>1/);
+ assert.match(html,/REQUESTS AWAITING REVIEW<\/span><strong>0<\/strong><\/a>\s*<a href="#dashboard\/requests" class="ratings-available"><span>RATINGS AVAILABLE<\/span><strong>1/);
  assert.doesNotMatch(html,/<h2>Ratings available<\/h2>/);
+ assert.match(emptyRatings,/<a href="#dashboard\/requests"><span>RATINGS AVAILABLE<\/span><strong>0/);
+ assert.doesNotMatch(emptyRatings,/class="ratings-available"/);
  assert.match(html,/href="#checkout\/unpaid">Pay \$28\.13/);
  assert.match(html,/href="\/shoots\/next-shoot">Desert studio/);
  assert.match(html,/href="#invoice\/paid">Open invoice/);

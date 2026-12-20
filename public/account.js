@@ -209,9 +209,15 @@ function portfolioPanel(){
    <label class="upload-label">Upload profile photo<input type="file" accept="image/jpeg,image/png,image/webp" data-upload="avatar"></label>
    ${p.avatar?'<button type="button" class="quiet-button" data-remove-avatar aria-haspopup="dialog">Remove photo</button>':''}
   </div>
-  <div class="portfolio-grid" data-portfolio-gallery>${photos.map((ref,index)=>`<div>
+  ${photos.length>1?'<p class="help-copy">Drag a photo using its grip to reorder it. Changes save automatically.</p>':''}
+  <div class="portfolio-grid" data-portfolio-gallery data-portfolio-reorder>${photos.map((ref,index)=>`<div data-portfolio-item="${esc(ref)}">
    ${portfolioThumbnail(ref,currentUser.name,index)}
    <button type="button" data-remove-portfolio="${esc(ref)}" aria-haspopup="dialog" aria-label="Remove portfolio photo ${index+1}">×</button>
+   ${photos.length>1?`<div class="portfolio-order-controls">
+    <button type="button" data-move-portfolio="earlier" aria-label="Move photo ${index+1} earlier" ${index===0?'disabled':''}>←</button>
+    <span data-portfolio-drag title="Drag to reorder" aria-hidden="true">⠿</span>
+    <button type="button" data-move-portfolio="later" aria-label="Move photo ${index+1} later" ${index===photos.length-1?'disabled':''}>→</button>
+   </div>`:''}
   </div>`).join('')}</div>
   ${photos.length<limit?'<label class="upload-label">+ Add portfolio photo<input type="file" accept="image/jpeg,image/png,image/webp" data-upload="portfolio"></label>':`<p class="help-copy">Remove a photo to make room. Selected work has ${limit} upload slots.</p>`}
   <p class="form-message" id="upload-status" role="status"></p>
@@ -338,7 +344,7 @@ function memberDashboard(requests,user,publicMember) {
   <a href="#dashboard/requests"><span>UPCOMING CONFIRMED SHOOTS</span><strong>${confirmed.length}</strong></a>
   <a href="#dashboard/payments"><span>PAYMENTS TO FINISH</span><strong>${paymentDue.length}</strong></a>
   <a href="#dashboard/requests"><span>REQUESTS AWAITING REVIEW</span><strong>${awaitingReview.length}</strong></a>
-  <a href="#dashboard/requests"><span>RATINGS AVAILABLE</span><strong>${ratingDue.length}</strong></a>
+  <a href="#dashboard/requests"${ratingDue.length?' class="ratings-available"':''}><span>RATINGS AVAILABLE</span><strong>${ratingDue.length}</strong></a>
  </div>
  ${due?`<section class="work-panel dashboard-panel"><h2>Payment due</h2><p>${esc(brandText(due.event.title))}</p>
   <div class="dashboard-actions">${requestPayment(due)}<button type="button" class="quiet-button" data-view-request-status="${esc(due.id)}">View status</button></div>
@@ -2251,6 +2257,73 @@ function profilePayload() {
  const {avatar,portfolio=[]}=currentUser.profile??{};
  return {avatar,portfolio};
 }
+async function movePortfolioPhoto(source,target,focusDirection){
+ const photos=[...(currentUser?.profile?.portfolio??[])];
+ const from=photos.indexOf(source),to=photos.indexOf(target);
+ if(from<0||to<0||from===to||profilePhotoChangeInProgress)return;
+ const userId=currentUser.id;
+ photos.splice(from,1);
+ photos.splice(to,0,source);
+ profilePhotoChangeInProgress=true;
+ const status=$('#upload-status');
+ if(status)status.textContent='Saving photo order…';
+ try{
+  const {user}=await api('/api/profile/portfolio-order','PATCH',{portfolio:photos});
+  if(currentUser?.id!==userId)return;
+  currentUser=user;
+  if(location.hash==='#dashboard/portfolio'){
+   await renderAccountPage('dashboard/portfolio');
+   if(focusDirection){
+    const item=$$('[data-portfolio-item]').find(tile=>tile.dataset.portfolioItem===source);
+    if(item)($(`[data-move-portfolio="${focusDirection}"]:not(:disabled)`,item)??$('[data-move-portfolio]:not(:disabled)',item))?.focus();
+   }
+  }
+  notify('Photo order saved.');
+ }catch(error){
+  if(error.status===409&&currentUser?.id===userId){
+   await loadSession().catch(()=>{});
+   if(location.hash==='#dashboard/portfolio')await renderAccountPage('dashboard/portfolio');
+  }
+  notify(error.message,'danger');
+ }finally{
+  profilePhotoChangeInProgress=false;
+  if(status)status.textContent='';
+ }
+}
+let portfolioDrag=null;
+document.addEventListener('pointerdown',e=>{
+ const handle=e.target.closest('[data-portfolio-drag]');
+ if(!handle||e.button!==0||portfolioDrag||profilePhotoChangeInProgress)return;
+ const tile=handle.closest('[data-portfolio-item]');
+ e.preventDefault();
+ handle.setPointerCapture(e.pointerId);
+ portfolioDrag={tile,pointerId:e.pointerId,x:e.clientX,y:e.clientY,target:null};
+ tile.classList.add('portfolio-dragging');
+});
+document.addEventListener('pointermove',e=>{
+ const drag=portfolioDrag;
+ if(!drag||drag.pointerId!==e.pointerId)return;
+ drag.tile.style.transform=`translate(${e.clientX-drag.x}px,${e.clientY-drag.y}px)`;
+ const hit=document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-portfolio-item]');
+ const target=hit&&hit!==drag.tile&&hit.parentElement===drag.tile.parentElement?hit:null;
+ if(target!==drag.target){
+  drag.target?.classList.remove('portfolio-drop-target');
+  drag.target=target;
+  target?.classList.add('portfolio-drop-target');
+ }
+});
+function finishPortfolioDrag(e,save){
+ const drag=portfolioDrag;
+ if(!drag||drag.pointerId!==e.pointerId)return;
+ portfolioDrag=null;
+ drag.tile.style.transform='';
+ drag.tile.classList.remove('portfolio-dragging');
+ drag.target?.classList.remove('portfolio-drop-target');
+ if(save&&drag.target)void movePortfolioPhoto(drag.tile.dataset.portfolioItem,drag.target.dataset.portfolioItem);
+}
+document.addEventListener('pointerup',e=>finishPortfolioDrag(e,true));
+document.addEventListener('pointercancel',e=>finishPortfolioDrag(e,false));
+document.addEventListener('lostpointercapture',e=>finishPortfolioDrag(e,false));
 async function bookShoot(eventId,includeVilla) {
  const result=await api('/api/requests','POST',{eventId,prepareOnly:true,includeVilla});
  const hash=(result.status==='approved'?'invoice/':'checkout/')+encodeURIComponent(result.requestId);
@@ -2301,17 +2374,21 @@ document.addEventListener('submit',e=>{const form=e.target;if(!form.matches('[da
   return;
  }
  if(kind==='photo-delete'){
+  if(profilePhotoChangeInProgress)throw new Error('Finish the current photo change first.');
   const profile=profilePayload(),id=form.dataset.id;
   if(form.dataset.kind==='avatar'){
    if(profile.avatar!==id)throw new Error('Your profile photo has changed. Close this dialog and try again.');
    profile.avatar='';
   }else profile.portfolio=profile.portfolio.filter(ref=>ref!==id);
-  currentUser=(await api('/api/profile','PATCH',profile)).user;
-  if(form.isConnected){
-   form.closest('dialog').close();
-   await renderAccountPage(location.hash.slice(1));
-  }
-  notify('Image removed from your profile.');
+  profilePhotoChangeInProgress=true;
+  try{
+   currentUser=(await api('/api/profile','PATCH',profile)).user;
+   if(form.isConnected){
+    form.closest('dialog').close();
+    await renderAccountPage(location.hash.slice(1));
+   }
+   notify('Image removed from your profile.');
+  }finally{profilePhotoChangeInProgress=false;}
   return;
  }
  if(kind==='staff-delete'){
@@ -2881,6 +2958,12 @@ document.addEventListener('click',e=>{
   if(rows.children.length===1)rows.innerHTML=scheduleRow();else row.remove();
   $('[name=shootDate]',rows.lastElementChild).focus();
  }
+ if(b.matches('[data-move-portfolio]')){
+  const source=b.closest('[data-portfolio-item]').dataset.portfolioItem;
+  const photos=currentUser.profile?.portfolio??[];
+  const target=photos[photos.indexOf(source)+(b.dataset.movePortfolio==='earlier'?-1:1)];
+  if(target)void movePortfolioPhoto(source,target,b.dataset.movePortfolio);
+ }
  if(b.matches('[data-remove-avatar],[data-remove-portfolio]')){
   const kind=b.hasAttribute('data-remove-avatar')?'avatar':'portfolio';
   const id=kind==='avatar'?currentUser.profile?.avatar:b.dataset.removePortfolio;
@@ -2958,7 +3041,7 @@ function validateWebsiteImage(file){
  if(!['image/jpeg','image/png','image/webp'].includes(file.type))throw new Error('Choose a JPEG, PNG, or WebP image.');
  if(file.size>5*1024*1024)throw new Error('Choose an image smaller than 5 MB.');
 }
-let profileUploadInProgress=false;
+let profilePhotoChangeInProgress=false;
 document.addEventListener('change',event=>{
  const select=event.target;
  if(select.matches('[data-villa-toggle]')){
@@ -3084,10 +3167,10 @@ document.addEventListener('change',async e=>{
   notify('Remove a portfolio photo before adding another.','warning');
   return;
  }
- if(profileUpload&&profileUploadInProgress){input.value='';notify('Finish the current photo first.','warning');return;}
+ if(profileUpload&&profilePhotoChangeInProgress){input.value='';notify('Finish the current photo first.','warning');return;}
  const status=slide?$('[data-slide-upload-status]',slideItem):partner?$('[data-partner-upload-status]',partnerItem):$(eventFlyer?'#event-upload-status':'#upload-status');
  input.disabled=true;
- if(profileUpload)profileUploadInProgress=true;
+ if(profileUpload)profilePhotoChangeInProgress=true;
  if(status)status.textContent='';
  try {
   const file=input.files[0];
@@ -3121,7 +3204,7 @@ document.addEventListener('change',async e=>{
   if(status)status.textContent=error.message;
   notify(error.message,'danger');
  }finally{
-  if(profileUpload)profileUploadInProgress=false;
+  if(profileUpload)profilePhotoChangeInProgress=false;
   input.disabled=false;
   input.value='';
  }

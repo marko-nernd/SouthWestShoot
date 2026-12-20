@@ -233,6 +233,10 @@ button.request-rating:focus-visible { outline: 2px solid var(--orange); outline-
 @media (max-width: 1050px) { .dashboard-stats { grid-template-columns: repeat(2,minmax(0,1fr)); } }
 .dashboard-stats a { padding: 16px; gap: 12px; }
 .dashboard-stats strong { font-size: 32px; }
+.dashboard-stats a.ratings-available { background: #234a32; border-color: #61b67b; }
+.dashboard-stats a.ratings-available span, .dashboard-stats a.ratings-available strong { color: #b5efc2; }
+.dashboard-stats a.ratings-available:hover { border-color: #a2efb6; }
+
 .dashboard-panel h3 { font-size: 18px; margin-bottom: 8px; }
 .dashboard-panel h3 a:hover { color: var(--orange); }
 .dashboard-panel p, .dashboard-panel .shoot-schedule { font-size: 14px; color: var(--muted); margin-bottom: 6px; }
@@ -469,6 +473,13 @@ button.request-rating:focus-visible { outline: 2px solid var(--orange); outline-
 
 .portfolio-thumbnail { display: block; width: 100%; padding: 0; border: 0; background: transparent; cursor: zoom-in; }
 .portfolio-grid .portfolio-thumbnail { height: 100%; }
+.portfolio-order-controls { position: absolute; inset: auto 6px 6px; display: flex; align-items: center; justify-content: space-between; gap: 2px; background: #121619e5; border: 1px solid #ffffff40; }
+.portfolio-order-controls button, .portfolio-order-controls [data-portfolio-drag] { display: grid; place-items: center; width: 32px; min-height: 30px; color: var(--paper); font-size: 16px; background: transparent; border: 0; }
+.portfolio-order-controls button:disabled { opacity: .25; cursor: default; }
+.portfolio-order-controls [data-portfolio-drag] { flex: 1; cursor: grab; touch-action: none; user-select: none; color: var(--orange); }
+.portfolio-grid [data-portfolio-item].portfolio-dragging { pointer-events: none; z-index: 10; opacity: .8; }
+.portfolio-grid .portfolio-drop-target { outline: 2px solid var(--orange); outline-offset: 3px; }
+
 .portfolio-thumbnail img { display: block; }
 .portfolio-thumbnail:focus-visible { outline: 2px solid var(--orange); outline-offset: 3px; }
 

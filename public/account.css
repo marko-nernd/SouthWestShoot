@@ -663,13 +663,26 @@ td.rating-comment { min-width: 12rem; max-width: 22rem; white-space: pre-wrap; }
 .shoot-rating-form { gap: 14px; }
 .shoot-rating-form legend { font-size: 22px; line-height: 1.2; margin-bottom: 4px; }
 .shoot-rating-form .button { justify-self: stretch; justify-content: center; }
+.rating-wizard-actions { display: grid; grid-template-columns: 1fr 1.6fr; gap: 10px; align-items: stretch; }
+.rating-wizard-actions .quiet-button { margin: 0 !important; justify-content: center; }
+.rating-wizard-deadline { color: var(--muted); font-size: 12px; margin: 4px 0; }
+.rating-due-date { display: block; color: var(--muted); margin-top: 4px; }
+.rating-due-soon { color: var(--orange); font-weight: 700; }
+.rating-alert { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; background: #234a3238; border: 1px solid #61b67b; padding: 16px; margin-bottom: 24px; }
+.rating-alert p { font-size: 13px; margin: 5px 0 0; color: var(--muted); }
+.rating-alert.rating-alert-urgent { background: color-mix(in srgb,var(--orange) 11%,var(--panel)); border-color: var(--orange); }
+.rating-alert-count { background: #326c46; color: #fff; }
+.rating-alert-count.rating-alert-urgent { background: var(--orange); color: var(--ink); }
+.account-menu-panel [data-rating-alert-link][hidden] { display: none; }
+.rating-wizard-actions .button, .rating-wizard-actions .quiet-button { min-width: 0; white-space: normal; }
+
 .rating-wizard-complete { text-align: center; display: grid; justify-items: center; gap: 14px; padding: 24px 0; }
 .rating-wizard-check { display: grid; place-items: center; background: #234a32; color: #b5efc2; width: 56px; aspect-ratio: 1; border-radius: 50%; font-size: 28px; }
 .rating-wizard-complete h3, .rating-wizard-complete p { margin: 0; }
 .rating-entry-button { color: var(--orange); display: inline; }
 
-.rating-attendee { display: flex; align-items: center; gap: 8px; margin-block: 8px; }
-.rating-attendee .member-avatar { width: 40px; height: 40px; font-size: 14px; }
+.rating-attendee { display: flex; align-items: center; gap: 18px; margin-block: 14px; }
+.rating-attendee .member-avatar { width: 112px; height: 112px; font-size: 30px; object-fit: cover; border: 2px solid var(--line); }
 .peer-rating-group { border-top: 1px solid var(--line); padding: 10px 0; margin-top: 12px; }
 .peer-rating-group h4 a, .member-admin-link { color: var(--orange); }
 .member-rating-preview { border: 1px solid var(--line); margin: 12px 0; padding: 12px; }

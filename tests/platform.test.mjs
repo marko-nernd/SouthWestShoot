@@ -7,6 +7,7 @@ import sharp from 'sharp';
 import {createApp} from '../server.mjs';
 import {hashPassword,id} from '../lib/auth.mjs';
 import {connectStore} from '../lib/store.mjs';
+import {addCalendarMonths,dayMilliseconds} from '../lib/member-lifecycle.mjs';
 process.env.DATABASE_URL=process.env.TEST_DATABASE_URL||'';
 let app,dir,base,admin,model,photographer,shoot,upload,modelId,photoId;
 const outgoing=[];
@@ -18,7 +19,7 @@ const mailOptions={
   assert.equal(options.requireTLS,true);
   return {async sendMail(message){
    outgoing.push(message);
-   if(["delivery-fails@example.test","security-delivery-fails@example.test"].includes(message.to.address))throw Object.assign(new Error("Fixture delivery error"),{code:"EENVELOPE"});
+   if(["delivery-fails@example.test","security-delivery-fails@example.test","inactivity-fails@example.test"].includes(message.to.address))throw Object.assign(new Error("Fixture delivery error"),{code:"EENVELOPE"});
   }};
  }
 };
@@ -1525,15 +1526,18 @@ test('event and attendee ratings open the next day and remain private to admins'
  const seed=async(endsAt,modelPriceCents=0)=>{
   const eventId=id(),requestId=id();
   await app.store.run('INSERT INTO events VALUES(?,?)',eventId,JSON.stringify({id:eventId,title:'Ratings fixture',
-   status:'published',startsAt:'2020-01-01T10:00:00-07:00',endsAt,capacity:3,modelPriceCents,photographerPriceCents:0}));
+   status:'published',startsAt:new Date(Date.parse(endsAt)-5*3_600_000).toISOString(),endsAt,capacity:3,modelPriceCents,photographerPriceCents:0}));
   await app.store.run('INSERT INTO requests VALUES(?,?,?,?,?,?,?)',requestId,eventId,modelUser.uid,'approved','',now,now);
   return {eventId,requestId};
  };
- const past=await seed('2020-01-01T15:00:00-07:00');
+ const ago=days=>new Date(Date.now()-days*dayMilliseconds).toISOString();
+ const past=await seed(ago(2));
  const ongoing=await seed(new Date(Date.now()+86_400_000).toISOString());
  const sameDay=await seed(now);
- const unpaid=await seed('2020-01-02T15:00:00-07:00',5000);
- const paidPast=await seed('2020-01-03T15:00:00-07:00',5000);
+ const unpaid=await seed(ago(3),5000);
+ const paidPast=await seed(ago(4),5000);
+ const urgent=await seed(ago(82));
+ const expired=await seed(ago(120));
  await app.store.run("INSERT INTO event_payments(request_id,amount_cents,status,live_mode,created,updated) VALUES(?,?,'paid',1,?,?)",paidPast.requestId,5000,now,now);
  for(const booking of [past,unpaid,paidPast,sameDay]){
   const details=(await call('/api/my-requests/'+booking.requestId,'GET',undefined,modelSession)).data.request;
@@ -1546,6 +1550,16 @@ test('event and attendee ratings open the next day and remain private to admins'
  assert.equal(upcoming.isPastShoot,false);
  assert.equal(upcoming.canWithdraw,true);
  const rate=(booking,stars,session=modelSession,feedback={})=>call('/api/requests/'+booking+'/rating','POST',{stars,...feedback},session);
+ const expiredRequest=(await call('/api/my-requests/'+expired.requestId,'GET',undefined,modelSession)).data.request;
+ assert.equal(expiredRequest.ratingExpired,true);
+ assert.equal(expiredRequest.ratingSubmitted,false);
+ assert.equal((await rate(expired.requestId,4.5)).status,403);
+ const urgentRequest=(await call('/api/my-requests/'+urgent.requestId,'GET',undefined,modelSession)).data.request;
+ assert.equal(urgentRequest.ratingExpired,false);
+ assert.ok(urgentRequest.ratingDaysRemaining<=14&&urgentRequest.ratingDaysRemaining>0);
+ const alerts=(await call('/api/notifications/unread','GET',undefined,modelSession)).data.ratingAlerts;
+ assert.equal(alerts.pending,3);
+ assert.equal(alerts.dueSoon,1);
  assert.equal((await rate(past.requestId,4.2)).status,400);
  assert.equal((await rate(ongoing.requestId,4.5)).status,403);
  assert.equal((await rate(sameDay.requestId,4.5)).status,403);
@@ -1623,4 +1637,49 @@ test('event and attendee ratings open the next day and remain private to admins'
   assert.ok(result.data.peerRatings.some(rating=>rating.target_user_id===modelUser.uid&&rating.half_stars===10));
   assert.ok(result.data.peerRatings.some(rating=>rating.target_user_id===otherModel.uid&&rating.half_stars===8));
  }
+});
+
+
+test('inactive members receive one warning and a full 90-day grace period and signing in prevents deletion',async()=>{
+ const now=Date.now(),old=new Date(addCalendarMonths(now,-20)).toISOString(),recent=new Date(addCalendarMonths(now,-17)).toISOString();
+ const hash=await hashPassword(password);
+ const create=async(address,created,role='model')=>{
+  const uid=id();
+  await app.store.run("INSERT INTO users(id,email,name,role,password,status,created) VALUES(?,?,?,?,?,'approved',?)",
+   uid,address,'Inactivity Fixture',role,hash,created);
+  return {uid,address};
+ };
+ const dormant=await create('inactivity-dormant@example.test',old);
+ const returning=await create('inactivity-returning@example.test',old);
+ const failed=await create('inactivity-fails@example.test',old);
+ const newMember=await create('inactivity-recent@example.test',recent);
+ const staff=await create('inactivity-admin@example.test',old,'admin');
+ const active=await create('inactivity-active@example.test',old);
+ await login(active.address);
+ const warnings=member=>outgoing.filter(mail=>mail.to.address===member.address&&mail.subject.includes('scheduled for deletion'));
+ const notice=member=>app.store.one('SELECT * FROM account_inactivity_notices WHERE user_id=?',member.uid);
+ const exists=member=>app.store.one('SELECT id FROM users WHERE id=?',member.uid);
+ await Promise.all([app.processInactiveMembers(now),app.processInactiveMembers(now)]);
+ assert.equal(warnings(dormant).length,1);
+ assert.match(warnings(dormant)[0].text,/18 months/);
+ assert.match(warnings(dormant)[0].text,/90 days/);
+ assert.match(warnings(dormant)[0].text,/#login/);
+ assert.equal(Date.parse((await notice(dormant)).delete_after),now+90*dayMilliseconds);
+ assert.equal(await notice(failed),undefined);
+ assert.equal(warnings(staff).length,0);
+ assert.equal(warnings(active).length,0);
+ assert.equal(warnings(newMember).length,0);
+ await login(returning.address);
+ assert.equal(await notice(returning),undefined);
+ await app.processInactiveMembers(now+89*dayMilliseconds);
+ assert.ok(await exists(dormant));
+ assert.equal(warnings(dormant).length,1);
+ await app.processInactiveMembers(now+90*dayMilliseconds);
+ assert.equal(await exists(dormant),undefined);
+ assert.ok(await exists(returning));
+ assert.ok(await exists(failed));
+ assert.ok(await exists(staff));
+ assert.ok(await exists(active));
+ assert.ok(await exists(newMember));
+ for(const member of [returning,failed,newMember,staff,active])await app.store.run('DELETE FROM users WHERE id=?',member.uid);
 });

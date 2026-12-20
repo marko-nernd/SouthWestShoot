@@ -1,25 +1,37 @@
 let currentUser=null,accountPageVersion=0,adminData=null;
 async function api(url,method='GET',data){const response=await fetch(url,{method,credentials:'same-origin',headers:method==='GET'?{}:{'Content-Type':'application/json','X-SW-Request':'1'},...(data===undefined?{}:{body:JSON.stringify(data)})});const result=await response.json();if(!response.ok)throw Object.assign(new Error(result.error||'Request failed.'),{status:response.status});return result;}
 async function loadSession(){currentUser=(await api('/api/me')).user;}
-let notificationBadge={userId:null,count:0},notificationRequest=0;
+let notificationBadge={userId:null,count:0,ratings:0,dueSoon:0},notificationRequest=0;
 const canReadNotifications=user=>user&&!user.requiresEmailVerification&&!user.mustChangePassword&&(user.role!=='admin'||user.staffPermissions?.includes('notifications'));
 function unreadBadge(user) {
  const count=notificationBadge.userId===user.id?notificationBadge.count:0;
  return `<span class="notification-count" data-unread-count ${count?'':'hidden'} aria-label="${count} unread notifications">${count>99?'99+':count}</span>`;
+}
+function ratingAlertBadge(user){
+ const count=notificationBadge.userId===user.id?notificationBadge.ratings:0;
+ return `<span class="notification-count rating-alert-count" data-rating-alert-count ${count?'':'hidden'} aria-label="${count} shoots with ratings pending">${count>99?'99+':count}</span>`;
 }
 async function refreshNotificationBadge(){
  const user=currentUser;
  if(!canReadNotifications(user))return;
  const request=++notificationRequest;
  try{
-  const {unread}=await api('/api/notifications/unread');
+  const {unread,ratingAlerts}=await api('/api/notifications/unread');
   if(currentUser?.id!==user.id||request!==notificationRequest)return;
-  notificationBadge={userId:user.id,count:unread};
+  notificationBadge={userId:user.id,count:unread,ratings:ratingAlerts?.pending??0,dueSoon:ratingAlerts?.dueSoon??0};
   for(const badge of $$('[data-unread-count]')){
    badge.textContent=unread>99?'99+':unread;
    badge.hidden=!unread;
    badge.setAttribute('aria-label',unread+' unread notification'+(unread===1?'':'s'));
   }
+  const {ratings,dueSoon}=notificationBadge;
+  for(const badge of $$('[data-rating-alert-count]')){
+   badge.textContent=ratings>99?'99+':ratings;
+   badge.hidden=!ratings;
+   badge.setAttribute('aria-label',ratings+' shoots with ratings pending'+(dueSoon?', '+dueSoon+' due within 14 days':''));
+   badge.classList.toggle('rating-alert-urgent',dueSoon>0);
+  }
+  for(const link of $$('[data-rating-alert-link]'))link.hidden=!ratings;
  }catch{}
 }
 const workspaceIcons={
@@ -35,9 +47,10 @@ function accountMenu(user) {
   : [['#dashboard','Dashboard'],['#dashboard/profile','My profile'],['#dashboard/requests','My shoot requests'],['#dashboard/payments','My payments']];
  const showInbox=canReadNotifications(user);
  return `<details class="account-menu" data-account-menu>
-  <summary>${avatar(user)}<span>Account</span>${showInbox?unreadBadge(user):''}<span class="account-menu-caret" aria-hidden="true">⌄</span></summary>
+  <summary>${avatar(user)}<span>Account</span>${showInbox?unreadBadge(user):''}${showInbox&&user.role!=='admin'?ratingAlertBadge(user):''}<span class="account-menu-caret" aria-hidden="true">⌄</span></summary>
   <nav class="account-menu-panel" aria-label="Account">
    ${showInbox?`<a href="#${user.role==='admin'?'admin':'dashboard'}/notifications" class="account-notification-link">${menuLabel('notifications','Notifications')}${unreadBadge(user)}</a>`:''}
+   ${showInbox&&user.role!=='admin'?`<a href="#dashboard/requests/ratings" data-rating-alert-link ${notificationBadge.userId===user.id&&notificationBadge.ratings?'':'hidden'}>${menuLabel('requests','Ratings pending')}${ratingAlertBadge(user)}</a>`:''}
    ${links.map(([href,label])=>`<a href="${href}">${menuLabel(href.split('/').at(1)||href.slice(1),label)}</a>`).join('')}
    <button type="button" data-logout>${uiIcon('logout')}Sign out</button>
   </nav>
@@ -49,7 +62,7 @@ function updateAccountHeader() {
  if(contact)contact.href='mailto:'+siteSettings.contactEmail;
  const actions=$('#account-actions');
  if(actions)actions.innerHTML=currentUser?accountMenu(currentUser):'<a class="account-nav" href="#login">Sign in</a><a class="button small" href="#signup">Join us ↗</a>';
- if(currentUser?.id!==notificationBadge.userId)notificationBadge={userId:null,count:0};
+ if(currentUser?.id!==notificationBadge.userId)notificationBadge={userId:null,count:0,ratings:0,dueSoon:0};
  void refreshNotificationBadge();
 }
 const esc=v=>escapeHTML(v);
@@ -318,7 +331,27 @@ function ledgerTable(label,columns,rows) {
   <tbody>${rows}</tbody></table>
  </div>`;
 }
-const ratingsPending=request=>request.ratingSubmitted===false||request.peerRatingsPending>0;
+const ratingsComplete=request=>request.ratingSubmitted===true&&!(request.peerRatingsPending>0);
+const ratingsPending=request=>!request.ratingExpired&&(request.ratingSubmitted===false||request.peerRatingsPending>0);
+const ratingDueSoon=request=>ratingsPending(request)&&Number.isFinite(request.ratingDaysRemaining)&&request.ratingDaysRemaining<=14;
+function ratingDeadline(request){
+ if(!request.ratingDueOn)return '';
+ const date=new Date(request.ratingDueOn+'T00:00:00Z');
+ const formatted=new Intl.DateTimeFormat('en-US',{month:'short',day:'numeric',year:'numeric',timeZone:'UTC'}).format(date);
+ const days=request.ratingDaysRemaining;
+ return ratingDueSoon(request)?(days===0?'Due today':days===1?'Due tomorrow':`Due in ${days} days`)+` · ${formatted}`:`Due ${formatted}`;
+}
+function ratingAlertMarkup(requests){
+ const pending=requests.filter(ratingsPending);
+ if(!pending.length)return '';
+ const urgent=pending.filter(ratingDueSoon);
+ return `<aside class="rating-alert ${urgent.length?'rating-alert-urgent':''}" role="status">
+  <div><strong>${pending.length} ${pending.length===1?'shoot has':'shoots have'} pending ratings</strong>
+   <p>${urgent.length?`${urgent.length} ${urgent.length===1?'shoot is':'shoots are'} due within 14 days. `:""}Please submit your feedback before the 3-month rating period expires.</p></div>
+  <a class="quiet-button" href="#dashboard/requests/ratings">Complete ratings ↗</a>
+ </aside>`;
+}
+
 function memberDashboard(requests,user,publicMember) {
  const upcoming=requests.filter(request=>isOpen(request.event))
   .sort((a,b)=>Date.parse(a.event.startsAt)-Date.parse(b.event.startsAt));
@@ -347,6 +380,7 @@ function memberDashboard(requests,user,publicMember) {
   <a href="#dashboard/requests"><span>REQUESTS AWAITING REVIEW</span><strong>${awaitingReview.length}</strong></a>
   <a href="#dashboard/requests/ratings"${ratingDue.length?' class="ratings-available"':''}><span>RATINGS AVAILABLE</span><strong>${ratingDue.length}</strong></a>
  </div>
+ ${ratingDue.some(ratingDueSoon)?ratingAlertMarkup(ratingDue):''}
  ${due?`<section class="work-panel dashboard-panel"><h2>Payment due</h2><p>${esc(brandText(due.event.title))}</p>
   <div class="dashboard-actions">${requestPayment(due)}<button type="button" class="quiet-button" data-view-request-status="${esc(due.id)}">View status</button></div>
  </section>`:''}
@@ -575,8 +609,14 @@ async function mountBookingCheckout(requestId,hash) {
   target.replaceChildren(link);
  }
 }
-function shootRatingCard(request,target,preview,moreSteps){
- const label=target?`Rate ${esc(target.name)}`:'Rate this shoot';
+const ratingSteps=request=>[{key:'event',submitted:request.ratingSubmitted,target:null},
+ ...(request.peerRatingTargets??[]).map(target=>({key:'peer:'+target.id,submitted:target.submitted,target}))];
+function ratingWizardState(request){
+ const {id,ratingSubmitted,peerRatingTargets,peerRatingsPending,ratingDueOn,ratingDaysRemaining,ratingExpired}=request;
+ return {id,ratingSubmitted,peerRatingTargets,peerRatingsPending,ratingDueOn,ratingDaysRemaining,ratingExpired};
+}
+function shootRatingCard(request,step,preview,moreSteps){
+ const target=step.target,label=target?`Rate ${esc(target.name)}`:'Rate this shoot';
  const radioName=preview?'preview-stars-'+(request.id||'event')+'-'+(target?.id||'event'):'stars';
  const choices=Array.from({length:10},(_,index)=>{
   const stars=(index+1)/2;
@@ -591,32 +631,56 @@ function shootRatingCard(request,target,preview,moreSteps){
   </fieldset>
   <label>Comment (optional)<textarea name="comment" rows="3" maxlength="1000" placeholder="Share feedback about ${target?'this attendee':'this shoot'}." ></textarea></label>
   ${target?'<label>Would you work with this person again?<select name="workAgain"><option value="">Choose a preference (optional)</option><option value="yes">Yes, I would work with them again</option><option value="no">No, I would prefer not to work with them again</option></select></label>':''}
-  ${preview?`<button type="button" class="button" data-rating-preview-next>${moreSteps?'Next preview ↗':'Finish preview'}</button></div>`:
-   `${formMessage}<button type="submit" class="button">${moreSteps?'Submit &amp; continue ↗':'Submit rating'}</button></form>`}`;
+  ${preview?'':formMessage}
+  <div class="rating-wizard-actions">
+   <button type="button" class="quiet-button" data-rating-skip="${esc(step.key)}">Skip for now</button>
+   ${preview?`<button type="button" class="button" data-rating-preview-next>${moreSteps?'Next preview ↗':'Finish preview'}</button>`:
+    `<button type="submit" class="button">${moreSteps?'Submit &amp; continue ↗':'Submit rating'}</button>`}
+  </div>${preview?'</div>':'</form>'}`;
 }
-function shootRatingWizardStep(request,preview=false){
- const targets=request.peerRatingTargets??[];
- const total=targets.length+1;
- const completed=Number(request.ratingSubmitted)+targets.filter(target=>target.submitted).length;
- if(completed===total)return `<div class="rating-wizard-complete" data-rating-complete>
+function shootRatingWizardStep(request,preview=false,skipped=[]){
+ const steps=ratingSteps(request),total=steps.length;
+ const pending=steps.filter(step=>!step.submitted);
+ const completed=total-pending.length;
+ if(!pending.length)return `<div class="rating-wizard-complete" data-rating-complete>
   <span class="rating-wizard-check" aria-hidden="true">✓</span>
   <h3 data-rating-heading tabindex="-1">${preview?'Preview complete':'All ratings submitted'}</h3>
   <p>${preview?'This preview has not saved any ratings.':'Thank you for sharing your feedback.'}</p>
   <button type="button" class="button" ${preview?'data-rating-preview-reset':'data-rating-done'}>${preview?'Start preview again':'Done'}</button>
  </div>`;
- const target=request.ratingSubmitted?targets.find(person=>!person.submitted):null;
+ if(request.ratingExpired)return `<div class="rating-wizard-complete">
+  <h3 data-rating-heading tabindex="-1">Rating period expired</h3>
+  <p>The three-month rating period has ended. Any ratings you submitted are saved.</p>
+  <button type="button" class="quiet-button" data-rating-done>Done</button>
+ </div>`;
+ const remaining=pending.filter(step=>!skipped.includes(step.key)),step=remaining[0];
+ if(!step)return `<div class="rating-wizard-complete">
+  <h3 data-rating-heading tabindex="-1">${pending.length} ${pending.length===1?'rating remains':'ratings remain'}</h3>
+  <p>Skipped ratings will remain pending until the deadline. You can come back later.</p>
+  <button type="button" class="button" data-rating-review-skipped>Review skipped ratings</button>
+  ${preview?'':'<button type="button" class="quiet-button" data-rating-done>Done for now</button>'}
+ </div>`;
  return `<div class="rating-wizard-progress">
-  <div><h3 data-rating-heading tabindex="-1">Rate your experience</h3><span>Step ${completed+1} of ${total}</span></div>
+  <div><h3 data-rating-heading tabindex="-1">Rate your experience</h3><span>Step ${steps.indexOf(step)+1} of ${total}</span></div>
   <progress value="${completed}" max="${total}" aria-label="Ratings completed"></progress>
  </div>
  <p class="panel-intro rating-wizard-privacy">Private feedback · Admin and Super Admin only</p>
- ${shootRatingCard(request,target,preview,total-completed>1)}`;
+ ${request.ratingDueOn?`<p class="rating-wizard-deadline ${ratingDueSoon(request)?'rating-due-soon':''}">${esc(ratingDeadline(request))}</p>`:''}
+ ${shootRatingCard(request,step,preview,remaining.length>1)}`;
 }
 function shootRatingPanel(request,preview=false) {
  if(typeof request.ratingSubmitted!=='boolean')return '';
- return `<section class="shoot-rating-panel" data-rating-panel${preview?` data-rating-preview="${esc(JSON.stringify(request))}"`:''}>
-  ${shootRatingWizardStep(request,preview)}
+ const state=ratingWizardState(request);
+ return `<section class="shoot-rating-panel" data-rating-panel data-rating-state="${esc(JSON.stringify(state))}" data-rating-skipped="[]"${preview?' data-rating-preview':''}>
+  ${shootRatingWizardStep(state,preview)}
  </section>`;
+}
+function renderRatingWizard(panel,request,skipped=JSON.parse(panel.dataset.ratingSkipped||'[]')){
+ const state=ratingWizardState(request);
+ panel.dataset.ratingState=JSON.stringify(state);
+ panel.dataset.ratingSkipped=JSON.stringify(skipped);
+ panel.innerHTML=shootRatingWizardStep(state,panel.hasAttribute('data-rating-preview'),skipped);
+ $('[data-rating-heading]',panel)?.focus();
 }
 function requestStatusDetails(request) {
  const {event,status,payment,admissionCents,cancellation,cancellationQuote}=request;
@@ -735,8 +799,8 @@ async function showAccountCodeStep(form,purpose,request) {
 }
 function requestRatingStatus(request) {
  const pending=ratingsPending(request);
- const submitted=request.ratingSubmitted===true&&!pending;
- const label=submitted?'Submitted':pending?'Pending':request.ratingOpensNextDay?'Opens tomorrow':'Unavailable';
+ const submitted=ratingsComplete(request);
+ const label=submitted?'Submitted':request.ratingExpired?'Expired':pending?'Pending':request.ratingOpensNextDay?'Opens tomorrow':'Unavailable';
  const tone=submitted?'approved':pending||request.ratingOpensNextDay?'pending':'unavailable';
  if(pending)return `<button type="button" class="status status-pending request-rating" data-request-rating-status="${esc(request.id)}" data-open-request-rating="${esc(request.id)}" aria-label="Pending — open rating form">Pending</button>`;
  return `<span class="status status-${tone} request-rating" data-request-rating-status="${esc(request.id)}">${label}</span>`;
@@ -751,7 +815,7 @@ function requestRows(requests,pendingOnly=false) {
    const {event,payment}=request;
    const paymentStatus=payment?paymentLabel(payment):request.admissionCents===0?'Free':'—';
    return `<tr><td>${ledgerDate(event.startsAt||event.endsAt,event.timeZone)}</td><td>${esc(brandText(event.title))}</td><td>${badge(request.status)}</td><td>${esc(paymentStatus)}</td>
-    ${completed?`<td>${requestRatingStatus(request)}</td>`:''}
+    ${completed?`<td>${requestRatingStatus(request)}${ratingsPending(request)&&request.ratingDueOn?`<small class="rating-due-date ${ratingDueSoon(request)?'rating-due-soon':''}">${esc(ratingDeadline(request))}</small>`:''}</td>`:''}
     <td><div class="ledger-actions">
      ${completed||payment?.status==='paid'?'':requestPayment(request)}
      <button type="button" ${ratingsPending(request)?'data-open-request-rating':'data-view-request-status'}="${esc(request.id)}">${ratingsPending(request)?'Rate event &amp; attendees':'View status'} ↗</button>
@@ -2128,9 +2192,15 @@ async function renderAccountPage(hash){const version=++accountPageVersion;const 
   }
   const active=['profile','portfolio','requests','payments','notifications','security'].includes(sub)?sub:'overview';
   let content;
-  if(active==='profile')content=profileForm();
+  if(active==='profile'){
+   const {requests}=await api('/api/my-requests');
+   content=ratingAlertMarkup(requests)+profileForm();
+  }
   else if(active==='portfolio')content=portfolioPanel();
-  else if(active==='notifications')content=notificationList(await api('/api/notifications?page='+encodeURIComponent(tabPage||'1')));
+  else if(active==='notifications'){
+   const [data,{requests}]=await Promise.all([api('/api/notifications?page='+encodeURIComponent(tabPage||'1')),api('/api/my-requests')]);
+   content=ratingAlertMarkup(requests)+notificationList(data);
+  }
   else if(active==='security')content=passwordForm()+await verificationPanel()+changeEmailPanel()+deleteAccountPanel();
   else {
    const {requests}=await api('/api/my-requests');
@@ -2523,18 +2593,20 @@ document.addEventListener('submit',e=>{const form=e.target;if(!form.matches('[da
  }
  if(kind==='shoot-rating'){
   const {id}=form.dataset,panel=form.closest('[data-rating-panel]');
-  const {ratings}=await api('/api/requests/'+encodeURIComponent(id)+'/rating','POST',{stars:Number(data.stars),targetUserId:form.dataset.targetUserId,
-   comment:data.comment,workAgain:data.workAgain});
+  const skip=$('[data-rating-skip]',form);
+  if(skip)skip.disabled=true;
+  let ratings;
+  try{
+   ({ratings}=await api('/api/requests/'+encodeURIComponent(id)+'/rating','POST',{stars:Number(data.stars),targetUserId:form.dataset.targetUserId,
+   comment:data.comment,workAgain:data.workAgain}));
+  }finally{if(skip)skip.disabled=false;}
   if(typeof ratings?.ratingSubmitted!=='boolean'){
    if(panel?.isConnected)panel.innerHTML='<p>Rating saved. Reopen the rating wizard to continue.</p>';
    return;
   }
   const request={id,...ratings};
-  if(panel?.isConnected){
-   panel.innerHTML=shootRatingWizardStep(request);
-   $('[data-rating-heading]',panel)?.focus();
-  }
-  if(!ratingsPending(request)){
+  if(panel?.isConnected)renderRatingWizard(panel,request);
+  if(ratingsComplete(request)){
    for(const button of document.querySelectorAll('[data-open-request-rating]')){
     if(button.dataset.openRequestRating===id&&!button.hasAttribute('data-request-rating-status')){
      delete button.dataset.openRequestRating;
@@ -2546,6 +2618,7 @@ document.addEventListener('submit',e=>{const form=e.target;if(!form.matches('[da
     if(indicator.dataset.requestRatingStatus===id)indicator.outerHTML=requestRatingStatus(request);
    }
   }
+  void refreshNotificationBadge();
   notify('Rating submitted.');
   return;
  }
@@ -2939,20 +3012,21 @@ document.addEventListener('click',e=>{
  }
  if(b.matches('[data-view-request-status]'))accountAction(b,()=>showRequestStatus(b.dataset.viewRequestStatus));
  if(b.matches('[data-open-request-rating]'))accountAction(b,()=>showRequestStatus(b.dataset.openRequestRating,true));
- if(b.matches('[data-rating-preview-next],[data-rating-preview-reset]')){
+ if(b.matches('[data-rating-skip],[data-rating-review-skipped],[data-rating-preview-next],[data-rating-preview-reset]')){
   const panel=b.closest('[data-rating-panel]');
-  const request=JSON.parse(panel.dataset.ratingPreview);
-  if(b.hasAttribute('data-rating-preview-reset')){
+  const request=JSON.parse(panel.dataset.ratingState),skipped=JSON.parse(panel.dataset.ratingSkipped||'[]');
+  if(b.hasAttribute('data-rating-skip'))skipped.push(b.dataset.ratingSkip);
+  else if(b.hasAttribute('data-rating-review-skipped'))skipped.length=0;
+  else if(b.hasAttribute('data-rating-preview-reset')){
    request.ratingSubmitted=false;
+   skipped.length=0;
    for(const target of request.peerRatingTargets??[])target.submitted=false;
-  }else if(!request.ratingSubmitted)request.ratingSubmitted=true;
-  else{
-   const target=request.peerRatingTargets?.find(person=>!person.submitted);
-   if(target)target.submitted=true;
+  }else{
+   const step=ratingSteps(request).find(step=>!step.submitted&&!skipped.includes(step.key));
+   if(step?.target)step.target.submitted=true;
+   else if(step)request.ratingSubmitted=true;
   }
-  panel.dataset.ratingPreview=JSON.stringify(request);
-  panel.innerHTML=shootRatingWizardStep(request,true);
-  $('[data-rating-heading]',panel)?.focus();
+  renderRatingWizard(panel,request,skipped);
  }
  if(b.matches('[data-rating-done]')){
   const dialog=b.closest('dialog');

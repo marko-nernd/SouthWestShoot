@@ -628,14 +628,18 @@ function requestAttendees(request) {
   </li>`).join('')}</ul>`:`<p>No confirmed ${role} profiles to show yet.</p>`}
  </section>`;
 }
-async function showRequestStatus(requestId) {
+async function showRequestStatus(requestId,ratingsOnly=false) {
  const dialog=$('#request-status-dialog'),content=$('[data-request-status-content]',dialog);
  dialog.dataset.requestId=requestId;
  content.innerHTML='<h2 id="request-status-title">Shoot request status</h2><p role="status">Loading booking…</p>';
  if(!dialog.open)dialog.showModal();
  try{
   const {request}=await api('/api/my-requests/'+encodeURIComponent(requestId));
-  if(dialog.open&&dialog.dataset.requestId===requestId)content.innerHTML=`<h2 id="request-status-title">${esc(brandText(request.event.title))}</h2>${requestStatusDetails(request)}${requestAttendees(request)}`;
+  if(dialog.open&&dialog.dataset.requestId===requestId){
+   const details=ratingsOnly?shootRatingPanel(request)||'<p>Ratings are currently unavailable for this booking.</p>':
+    requestStatusDetails(request)+requestAttendees(request);
+   content.innerHTML=`<h2 id="request-status-title">${esc(brandText(request.event.title))}</h2>${details}`;
+  }
  }catch(error){
   if(dialog.open&&dialog.dataset.requestId===requestId)content.innerHTML=`<h2 id="request-status-title">Shoot request status</h2><p class="error-copy">${esc(error.message)}</p>`;
  }
@@ -702,7 +706,8 @@ function requestRatingStatus(request) {
  const submitted=request.ratingSubmitted===true&&!pending;
  const label=submitted?'Submitted':pending?'Pending':request.ratingOpensNextDay?'Opens tomorrow':'Unavailable';
  const tone=submitted?'approved':pending||request.ratingOpensNextDay?'pending':'unavailable';
- return `<span class="status status-${tone}" data-request-rating-status="${esc(request.id)}">${label}</span>`;
+ if(pending)return `<button type="button" class="status status-pending request-rating" data-request-rating-status="${esc(request.id)}" data-open-request-rating="${esc(request.id)}" aria-label="Pending — open rating form">Pending</button>`;
+ return `<span class="status status-${tone} request-rating" data-request-rating-status="${esc(request.id)}">${label}</span>`;
 }
 function requestRows(requests) {
  const shootDate=request=>Date.parse(request.event.startsAt||request.event.endsAt||request.event.year);
@@ -2805,6 +2810,7 @@ document.addEventListener('click',e=>{
   $('[data-add-partner]',form).focus();
  }
  if(b.matches('[data-view-request-status]'))accountAction(b,()=>showRequestStatus(b.dataset.viewRequestStatus));
+ if(b.matches('[data-open-request-rating]'))accountAction(b,()=>showRequestStatus(b.dataset.openRequestRating,true));
  if(b.matches('[data-refresh-request]'))accountAction(b,()=>b.closest('#request-status-dialog')
   ?showRequestStatus(b.dataset.refreshRequest):renderAccountPage(location.hash.slice(1)));
  if(b.matches('[data-cancel-attendance]')){

@@ -237,8 +237,8 @@ test('member shoot requests separate upcoming and past shoots with private ratin
  assert.ok(upcoming.indexOf('First upcoming shoot')<upcoming.indexOf('Desert shoot'));
  assert.doesNotMatch(upcoming,/data-request-rating-status|Old rated shoot/);
  assert.match(history,/<th scope="col">Ratings<\/th>/);
- assert.match(history,/data-request-rating-status="past-paid">Submitted/);
- assert.match(history,/data-request-rating-status="past-pending">Pending/);
+ assert.match(history,/<span class="status status-approved request-rating" data-request-rating-status="past-paid">Submitted<\/span>/);
+ assert.match(history,/<button type="button" class="status status-pending request-rating" data-request-rating-status="past-pending" data-open-request-rating="past-pending"[^>]*>Pending<\/button>/);
  assert.match(history,/data-request-rating-status="past-next-day">Opens tomorrow/);
  assert.match(history,/data-request-rating-status="past-unavailable">Unavailable/);
  assert.match(history,/data-view-request-status="past-pending">Rate event &amp; attendees/);
@@ -306,6 +306,15 @@ test('View status opens the booking details in place with links to the opposite 
   assert.ok(content.innerHTML.includes('src="/media/'+role+'-photo"'));
   delete request[key];
  }
+ request.ratingSubmitted=false;
+ request.peerRatingTargets=[{id:'peer',name:'Example attendee',role:'photographer',submitted:false}];
+ await context.showRequestStatus('booking-id',true);
+ assert.equal(context.location.hash,'#dashboard/requests');
+ assert.match(content.innerHTML,/Desert shoot/);
+ assert.match(content.innerHTML,/Rate your experience/);
+ assert.match(content.innerHTML,/data-form="shoot-rating"/);
+ assert.match(content.innerHTML,/Rate Example attendee/);
+ assert.doesNotMatch(content.innerHTML,/Request status|Free admission|Confirmed photographers/);
 });
 
 test('admin member and attendance information stays in a compact table row',()=>{

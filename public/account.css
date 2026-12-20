@@ -146,6 +146,11 @@
 .ledger-actions button, .ledger-actions .button { font: inherit; border: 0; border-radius: 0; background: transparent; color: var(--orange); padding: 0; min-height: 0; cursor: pointer; }
 .ledger-actions button:hover, .ledger-actions .button:hover { text-decoration: underline; }
 .ledger-actions p { margin: 0; }
+.request-rating.status-approved { color: #9de4ad; background: #26683a35; border-color: #60b87980; }
+button.request-rating.status-pending { color: var(--orange); border-color: currentColor; cursor: pointer; font-family: inherit; }
+button.request-rating.status-pending:hover { background: color-mix(in srgb,var(--orange) 18%,transparent); }
+button.request-rating:focus-visible { outline: 2px solid var(--orange); outline-offset: 3px; }
+
 .ledger-receipt .transaction-qr { margin: 6px 0; }
 
 .admin-page-intro { margin: 0 0 16px; color: var(--muted); font-size: .9rem; }

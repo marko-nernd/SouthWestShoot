@@ -36,19 +36,35 @@ function waitlistPanel(data){
   ${['model','photographer'].map(role=>`<h3 class="operation-subtitle">${roleLabel(role)}s · ${data.spots?.[role]??0} spots available</h3>${opsTable(roleLabel(role)+' waitlist',['Name','Joined','Status','Offer deadline','Actions'],rows(role),'No waitlist entries.')}`).join('')}
  </section>`;
 }
+function releaseCopyLinks(copies){
+ return copies.length?`<ul class="release-copy-list">${copies.map(copy=>`<li><a href="${esc(copy.downloadUrl)}" download>Download signed copy ↗</a><small>${esc(copy.title)} · v${esc(copy.version)} · ${operationTime(copy.signed_at)}</small></li>`).join('')}</ul>`:'';
+}
 function releaseAdminPanel(data){
  const form=data.form??{},eventId=data.event?.id;
- if(!eventId)return '<section class="work-panel"><h2>Release forms</h2><p>No shoots available.</p></section>';
+ const defaults=(data.defaults??[]).map(template=>`<details class="release-record release-template">
+  <summary>${roleLabel(template.role)} default · ${template.enabled?'Enabled':'Disabled'} · v${template.version}</summary>
+  ${operationForm('release-default-save',field('Release title','title',template.title,'text','required maxlength="160"')+
+   area('Release text','body',template.body,'required maxlength="12000"')+
+   `<label class="check-label"><input type="checkbox" name="enabled" ${checked(template.enabled)}> Enable this default for ${roleLabel(template.role).toLowerCase()}s</label>`,
+   'Save default',`data-role="${esc(template.role)}"`)}
+ </details>`).join('');
+ const mode=!data.form||Number(form.enabled)===2?'defaults':Number(form.enabled)===1?'custom':'disabled';
  const rows=(data.attendees??[]).map(person=>`<tr><td>${esc(person.name)}</td><td>${roleLabel(person.role)}</td><td>${person.release?opsStatus(person.release.signed?'signed':'pending'):'—'}</td><td>${operationTime(person.release?.signed_at)}</td></tr>`);
- const signatures=(data.signatures??[]).map(signature=>`<details class="release-record"><summary>${esc(signature.name)} · v${signature.version} · ${operationTime(signature.signed_at)}</summary>
-  <h3>${esc(signature.title)}</h3><div class="release-text">${esc(signature.body)}</div><p>Signed by <strong>${esc(signature.signer)}</strong></p><p class="help-copy">Document hash ${esc(signature.document_hash)}</p></details>`).join('');
- return `<section class="work-panel"><h2>Digital release forms</h2>${operationEventPicker('releases',data)}
-  <p class="panel-intro">Enter the approved release wording for this shoot. Members sign with their full name and explicit agreement. Editing the text creates a new version and retains the signed versions.</p>
-  ${operationForm('release-save',field('Release title','title',form.title||'Event release')+area('Release text','body',form.body||'','maxlength="12000"')+
-   `<label class="check-label"><input type="checkbox" name="enabled" ${checked(Boolean(form.enabled))}> Require the release before check-in</label>`,'Save release',`data-event-id="${esc(eventId)}"`)}
-  ${form.version?`<p class="help-copy">Current version ${form.version}</p>`:''}
+ const signatures=(data.signatures??[]).map(signature=>`<details class="release-record"><summary>${esc(signature.name)} · ${signature.source==='event'?'Shoot release':roleLabel(signature.source)+' default'} · v${signature.version} · ${operationTime(signature.signed_at)}</summary>
+  <h3>${esc(signature.title)}</h3>${signature.downloadUrl?releaseCopyLinks([signature]):''}<div class="release-text">${esc(signature.body)}</div><p>Signed by <strong>${esc(signature.signer)}</strong></p><p class="help-copy">Document hash ${esc(signature.document_hash)}</p></details>`).join('');
+ return `<section class="work-panel"><h2>Default release forms</h2>
+  <p class="panel-intro">Review and edit the model and photographer agreements, then enable each role when ready. Shoots using role defaults use the matching agreement. Signed copies preserve the original wording.</p>
+  <div class="release-default-grid">${defaults}</div>
+ </section><section class="work-panel"><h2>Shoot release forms</h2>${eventId?`
+  ${operationEventPicker('releases',data)}
+  <p class="panel-intro">Use the role defaults, write a custom release for both roles, or disable releases for this shoot. Members sign the required form before check-in.</p>
+  ${operationForm('release-save',`<label>Release requirement<select name="mode">
+   ${[['defaults','Use model and photographer defaults'],['custom','Use a custom shoot release'],['disabled','No release required']].map(([value,label])=>`<option value="${value}" ${mode===value?'selected':''}>${label}</option>`).join('')}
+   </select></label>`+field('Custom release title','title',form.title||'Event release','text','maxlength="160"')+
+   area('Custom release text','body',form.body||'','maxlength="12000"'),'Save shoot release',`data-event-id="${esc(eventId)}"`)}
+  ${form.version&&mode==='custom'?`<p class="help-copy">Current custom version ${form.version}</p>`:''}
   <h3 class="operation-subtitle">Current signature status</h3>${opsTable('Release status',['Member','Role','Status','Signed'],rows,'No confirmed attendees.')}
-  <h3 class="operation-subtitle">Signed copies</h3>${signatures||'<p>No signatures yet.</p>'}
+  <h3 class="operation-subtitle">Signed copies</h3>${signatures||'<p>No signatures yet.</p>'}`:'<p>No shoots available.</p>'}
  </section>`;
 }
 function reminderAdminPanel(data){
@@ -105,11 +121,16 @@ function memberWaitlistPanel(entries){
   <td><div class="ledger-actions">${entry.status==='offered'?'<a href="/shoots/'+encodeURIComponent(entry.event.id)+'">Claim spot ↗</a>':''}${['waiting','offered'].includes(entry.status)?operationButton('Leave','leave-waitlist',`data-event-id="${esc(entry.event.id)}"`):''}</div></td></tr>`),'No waitlist entries. Join from a fully booked shoot.')}</section>`;
 }
 function memberReleasePanel(requests){
- const rows=requests.filter(request=>request.release).map(request=>`<tr><td>${esc(request.event.title)}</td><td>${ledgerDate(request.event.startsAt)}</td><td>${opsStatus(request.release.signed?'signed':request.release.canSign?'pending':'closed')}</td><td><a href="#invoice/${encodeURIComponent(request.id)}">${request.release.signed?'View signed release':request.release.canSign?'Sign release ↗':'View release'}</a></td></tr>`);
+ const rows=requests.filter(request=>request.release||request.releaseCopies?.length).map(request=>{
+  const release=request.release;
+  return `<tr><td>${esc(request.event.title)}</td><td>${ledgerDate(request.event.startsAt)}</td><td>${opsStatus(!release||release.signed?'signed':release.canSign?'pending':'closed')}</td><td>
+   ${release?`<a href="#invoice/${encodeURIComponent(request.id)}">${release.signed?'View signed release':release.canSign?'Sign release ↗':'View release'}</a>`:''}
+   ${releaseCopyLinks(request.releaseCopies??[])}</td></tr>`;
+ });
  return `<section class="work-panel"><h2>My release forms</h2>${opsTable('Release forms',['Shoot','Date','Status','Action'],rows,'No release forms required for your confirmed shoots.')}</section>`;
 }
 function bookingOperations(request){
- const release=request.release;
+ const release=request.release,copies=request.releaseCopies??[];
  return `${request.checkedInAt?`<p class="notice">Checked in · ${operationTime(request.checkedInAt)}</p>`:''}
   ${request.checkinQr&&!request.invoiceQr?`<figure class="transaction-qr"><img src="${esc(request.checkinQr)}" alt="Check-in QR code" width="132" height="132"><figcaption>Show this QR at check-in.</figcaption></figure>`:''}
   ${release?`<section class="booking-release"><h3>${esc(release.title)}</h3>
@@ -117,8 +138,9 @@ function bookingOperations(request){
    ${release.body?`<div class="release-text">${esc(release.body)}</div>`:''}
    ${!release.signed&&release.canSign&&release.body?operationForm('sign-release',field('Full legal name','signer','','text','required maxlength="160"')+
     '<label class="check-label"><input type="checkbox" name="consent" required> I have read and agree to the release. Typing my name constitutes my electronic signature.</label>',
-    'Sign release',`data-request-id="${esc(request.id)}" data-version="${release.version}"`):!release.signed&&!release.canSign?'<p class="help-copy">Release signing is closed for this shoot.</p>':''}
-  </section>`:''}`;
+    'Sign release',`data-request-id="${esc(request.id)}" data-version="${release.version}" data-source="${esc(release.source||'event')}"`):!release.signed&&!release.canSign?'<p class="help-copy">Release signing is closed for this shoot.</p>':''}
+  </section>`:''}
+  ${copies.length?`<section class="booking-release"><h3>Signed release copies</h3>${releaseCopyLinks(copies)}</section>`:''}`;
 }
 function waitlistAction(shoot){
  const entry=shoot.waitlist;
@@ -141,7 +163,7 @@ async function completeOperation(action,fields,element){
   return;
  }
  if(action==='sign-release'){
-  await api('/api/operations/release/'+encodeURIComponent(fields.requestId),'POST',{signer:fields.signer,consent:fields.consent,version:Number(fields.version)});
+  await api('/api/operations/release/'+encodeURIComponent(fields.requestId),'POST',{signer:fields.signer,consent:fields.consent,version:Number(fields.version),source:fields.source});
   if($('#request-status-dialog')?.open)await showRequestStatus(fields.requestId);
   else await renderAccountPage(location.hash.slice(1));
   notify('Release signed.');return;

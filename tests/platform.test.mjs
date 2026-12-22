@@ -1733,6 +1733,60 @@ test('event operations manage role waitlists, release versions, QR check-in, rem
  assert.equal(release.signatures.length,1);
  assert.equal(release.signatures[0].body,'Test release wording');
  assert.equal(release.attendees.find(row=>row.id===bookingId).release.signed,false);
+ const modelDefault=release.defaults.find(form=>form.role==='model');
+ const photoDefault=release.defaults.find(form=>form.role==='photographer');
+ assert.equal(modelDefault.enabled,false);
+ assert.equal(photoDefault.enabled,false);
+ assert.match(modelDefault.body,/Permission to use images/);
+ assert.match(photoDefault.body,/Copyright and promotion/);
+ const modelText='Updated model agreement <example> for the shoot.';
+ const photoText='Separate photographer agreement for the shoot.';
+ for(const [template,body] of [[modelDefault,modelText],[photoDefault,photoText]]){
+  assert.equal((await adminOp({action:'release-default-save',role:template.role,title:template.title,body,enabled:true})).status,200);
+ }
+ assert.equal((await adminOp({action:'release-save',eventId,mode:'defaults',title:'Fixture release',body:'Updated release wording'})).status,200);
+ const signedCopies=[];
+ for(const [member,requestId,role,wording] of [[next,bookingId,'model',modelText],[bookedPhoto,b.data.requestId,'photographer',photoText]]){
+  const current=(await call('/api/my-requests/'+requestId,'GET',undefined,member.session)).data.request.release;
+  assert.equal(current.source,role);
+  assert.equal(current.body,wording);
+  assert.equal(current.signed,false);
+  const agreement={version:current.version,signer:role+' fixture signer',consent:true};
+  assert.equal((await call('/api/operations/release/'+requestId,'POST',{...agreement,source:'event'},member.session)).status,409);
+  assert.equal((await call('/api/operations/release/'+requestId,'POST',{...agreement,source:role},member.session)).status,201);
+  const signed=(await call('/api/my-requests/'+requestId,'GET',undefined,member.session)).data.request;
+  assert.equal(signed.release.signed,true);
+  const copy=signed.releaseCopies.find(item=>item.source===role);
+  assert.equal(copy.version,current.version);
+  const download=await fetch(base+copy.downloadUrl,{headers:{Cookie:member.session}});
+  assert.equal(download.status,200);
+  assert.match(download.headers.get('content-disposition'),/^attachment; filename="signed-release-/);
+  const original=await download.text();
+  assert.ok(original.includes(agreement.signer));
+  assert.ok(original.includes('Operations Fixture'));
+  assert.ok(original.includes(wording.replace('<','&lt;').replace('>','&gt;')));
+  assert.equal((await call(copy.downloadUrl,'GET',undefined,first.session)).status,404);
+  assert.equal((await call(copy.downloadUrl,'GET')).status,401);
+  signedCopies.push({member,copy,original});
+ }
+ const history=(await view('releases')).data.signatures;
+ assert.equal(history.length,3);
+ assert.equal((await call(history[0].downloadUrl,'GET',undefined,next.session)).status,403);
+ assert.equal((await call(history[0].downloadUrl,'GET',undefined,staff)).status,200);
+ assert.equal((await call(release.signatures[0].downloadUrl,'GET',undefined,staff)).status,200);
+ assert.equal((await adminOp({action:'release-default-save',role:'model',title:modelDefault.title,body:'Later model agreement',enabled:true})).status,200);
+ const revised=(await call('/api/my-requests/'+bookingId,'GET',undefined,next.session)).data.request;
+ assert.equal(revised.release.signed,false);
+ assert.ok(revised.release.version>signedCopies[0].copy.version);
+ assert.equal((await adminOp({action:'release-save',eventId,mode:'disabled',title:'Fixture release',body:'Updated release wording'})).status,200);
+ for(const {member,copy,original} of signedCopies){
+  const current=(await call('/api/my-requests/'+(member===next?bookingId:b.data.requestId),'GET',undefined,member.session)).data.request;
+  assert.equal(current.release,null);
+  assert.ok(current.releaseCopies.some(item=>item.downloadUrl===copy.downloadUrl));
+  const download=await fetch(base+copy.downloadUrl,{headers:{Cookie:member.session}});
+  assert.equal(await download.text(),original);
+ }
+
  assert.equal((await adminOp({action:'expense',eventId,amountCents:10000})).status,200);
  const analytics=(await view('analytics')).data.events.find(row=>row.id===eventId);
  assert.equal(analytics.modelCount,1);
@@ -1765,6 +1819,7 @@ test('event operations manage role waitlists, release versions, QR check-in, rem
  const snapshot=JSON.parse(stdout);
  assert.ok(snapshot.tables.event_checkins.some(row=>row.request_id===bookingId));
  assert.ok(snapshot.tables.event_release_signatures.some(row=>row.request_id===bookingId));
+ assert.ok(snapshot.tables.event_default_release_signatures.some(row=>row.request_id===bookingId&&row.role==='model'));
  assert.ok(snapshot.tables.users.some(row=>row.id===next.uid));
 });
 function hourForTest(hours){return hours*3_600_000;}

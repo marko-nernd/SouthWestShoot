@@ -1066,14 +1066,19 @@ test('Operations exposes all seven admin tools and member release and waitlist c
  const event={id:'event',title:'Fixture Shoot',startsAt:'2099-01-01T20:00:00Z'};
  const data={events:[event],event,attendees:[{id:'booking',name:'Member',role:'model',release:{signed:false}}],focus:'booking'};
  [adminOperationNav('check-in','event'),checkInPanel(data),
-  releaseAdminPanel({...data,form:{title:'Release',body:'Example',version:1,enabled:1},signatures:[]}),
-  bookingOperations({id:'booking',checkinQr:'/qr',release:{title:'Release',body:'Example',version:1,canSign:true,signed:false}}),
+  releaseAdminPanel({...data,defaults:[{role:'model',title:'Model release',body:'Default model terms',version:1,enabled:false},{role:'photographer',title:'Photographer release',body:'Default photographer terms',version:1,enabled:true}],form:{title:'Release',body:'Example',version:1,enabled:1},signatures:[]}),
+  bookingOperations({id:'booking',checkinQr:'/qr',release:{title:'Release',body:'Example',source:'model',version:1,canSign:true,signed:false},releaseCopies:[{title:'Previous release',version:1,downloadUrl:'/api/operations/release-copy/booking/event/1'}]}),
   memberWaitlistPanel([{event,role:'model',status:'offered',offer_until:Date.now()+3600000}])]
  `,context);
  for(const label of ['QR Check-in','Waitlists','Release Forms','Reminders','Analytics','Inactive Accounts','Backups'])assert.ok(html[0].includes(label));
  assert.match(html[1],/checkin-focused/);
  assert.match(html[1],/data-operation-action="check-in"[^>]*disabled/);
  assert.match(html[2],/data-operation-form="release-save"/);
+ assert.match(html[2],/Default model terms/);
+ assert.match(html[2],/Default photographer terms/);
+ assert.match(html[2],/data-operation-form="release-default-save"/);
+ assert.match(html[3],/data-source="model"/);
+ assert.match(html[3],/Download signed copy/);
  assert.match(html[3],/data-operation-form="sign-release"/);
  assert.match(html[3],/electronic signature/);
  assert.match(html[4],/Claim spot/);

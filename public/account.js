@@ -702,7 +702,7 @@ function requestStatusDetails(request) {
   ${cancellation?`<p class="notice"><strong>Attendance cancelled.</strong> ${refundDue?`Refund requested for ${formatPrice(refundDue)}.`:'No refund balance remains.'}</p>`:''}
   ${cancellationQuote?`<button type="button" class="quiet-button danger" data-cancel-attendance="${esc(request.id)}" data-refund-cents="${cancellationQuote.remaining}">Cancel attendance</button>`:''}
   ${payment?.status==='pending'?`<button class="quiet-button" type="button" data-refresh-request="${esc(request.id)}">Refresh payment status</button>`:''}
-  ${request.release||request.checkinQr||request.checkedInAt?bookingOperations(request):''}
+  ${request.release||request.checkinQr||request.checkedInAt||request.releaseCopies?.length?bookingOperations(request):''}
   ${shootRatingPanel(request)}`;
 }
 function requestStatusPage(request) {

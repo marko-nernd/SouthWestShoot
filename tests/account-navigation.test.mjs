@@ -352,8 +352,14 @@ test('admin member and attendance information stays in a compact table row',()=>
  const ratingsPage=adminMemberProfile(member,[
   {name:'Example Photographer',role:'photographer',event_id:'event-1',eventTitle:'Desert shoot',half_stars:9,created:recorded,comment:'Great communication',work_again:'yes'},
   {name:'Another Model',role:'model',event_id:'event-2',eventTitle:'Beach shoot',half_stars:10,created:recorded}
- ]);
+ ],[{eventTitle:'Desert shoot',title:'Model release',version:2,signed_at:recorded,
+  downloadUrl:'/api/admin/operations/release-copy/booking/model/2'}]);
  assert.match(ratingsPage,/Private ratings received/);
+ assert.match(ratingsPage,/Signed release forms/);
+ assert.match(ratingsPage,/Model release/);
+ assert.match(ratingsPage,/Version 2/);
+ assert.match(ratingsPage,/href="\/api\/admin\/operations\/release-copy\/booking\/model\/2" download/);
+ assert.doesNotMatch(adminMemberProfile(member,undefined),/Signed release forms/);
  assert.match(ratingsPage,/<strong>4.75<\/strong>/);
  assert.match(ratingsPage,/Individual attendee ratings/);
  assert.match(ratingsPage,/Example Photographer/);
@@ -661,8 +667,10 @@ test('member dashboard highlights the next confirmed shoot, its invoice, and unp
   {id:'late',status:'approved',admissionCents:0,event:event('late-shoot','Later shoot','2099-08-01')},
   {id:'paid',status:'approved',admissionCents:5000,invoiceQr:'/qr',payment:{status:'paid',amount_cents:5000,refunded_cents:0},event:event('next-shoot','Desert studio','2099-04-01')},
   {id:'unpaid',status:'pending',automatic:true,paymentsEnabled:true,admissionCents:2500,payment:{status:'pending',amount_cents:2813},event:event('unpaid-shoot','Poolside shoot','2099-03-01')},
-  {id:'cancelled',status:'withdrawn',admissionCents:0,event:event('cancelled-shoot','Cancelled shoot','2099-01-01')},
-  {id:'past',status:'approved',ratingSubmitted:false,event:event('past-shoot','Past shoot','2020-01-01')}
+  {id:'cancelled',status:'withdrawn',admissionCents:0,event:event('cancelled-shoot','Cancelled shoot','2099-01-01'),
+   releaseCopies:[{eventTitle:'Original shoot title',title:'Earlier release',version:1,signed_at:'2020-01-01T10:00:00Z',downloadUrl:'/api/operations/release-copy/cancelled/event/1'}]},
+  {id:'past',status:'approved',ratingSubmitted:false,event:event('past-shoot','Past shoot','2020-01-01'),
+   releaseCopies:[{title:'Participation release',version:1,signed_at:'2020-01-02T10:00:00Z',downloadUrl:'/api/operations/release-copy/past/model/1'}]}
  ];
  const [html,emptyRatings]=runInNewContext(source+'\n[memberDashboard(requests,user),memberDashboard(requests.filter(request=>request.id!=="past"),user)]',{
   user,requests,document:{addEventListener(){}},escapeHTML:String,
@@ -680,6 +688,12 @@ test('member dashboard highlights the next confirmed shoot, its invoice, and unp
  assert.match(html,/href="#invoice\/paid">Open invoice/);
  assert.doesNotMatch(html,/<h2>Your profile<\/h2>/);
  assert.match(html,/class="dashboard-header-actions">[\s\S]*?View Profile[\s\S]*?Edit Profile[\s\S]*?Manage Photos[\s\S]*?Browse Shoots/);
+ assert.match(html,/Signed release forms/);
+ assert.match(html,/All release forms/);
+ assert.match(html,/href="\/api\/operations\/release-copy\/past\/model\/1" download/);
+ assert.match(html,/href="\/api\/operations\/release-copy\/cancelled\/event\/1" download/);
+ assert.match(html,/Original shoot title/);
+ assert.ok(html.indexOf('Participation release')<html.indexOf('Earlier release'));
  assert.doesNotMatch(html,/Cancelled shoot/);
 });
 

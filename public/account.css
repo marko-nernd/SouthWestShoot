@@ -687,7 +687,7 @@ td.rating-comment { min-width: 12rem; max-width: 22rem; white-space: pre-wrap; }
 .peer-rating-group h4 a, .member-admin-link { color: var(--orange); }
 .member-rating-preview { border: 1px solid var(--line); margin: 12px 0; padding: 12px; }
 .member-rating-preview > summary { cursor: pointer; }
-.admin-member-ratings { margin: 24px 0; padding: 16px; border: 1px solid var(--line); }
+.admin-member-ratings, .admin-member-releases { margin: 24px 0; padding: 16px; border: 1px solid var(--line); }
 .member-average-rating { display: flex; align-items: baseline; gap: 6px; margin: 10px 0; }
 .member-average-rating > strong { font-size: 32px; color: var(--orange); }
 .rating-event-date { display: block; color: var(--muted); }

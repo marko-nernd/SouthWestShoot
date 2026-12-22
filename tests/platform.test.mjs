@@ -1619,6 +1619,7 @@ test('event and attendee ratings open the next day and remain private to admins'
  assert.equal(limited.data.peerRatings,undefined);
  const memberRatings='/api/admin/members/'+photoUser.uid+'/ratings';
  assert.equal((await call(memberRatings,'GET',undefined,managerSession)).status,403);
+ assert.equal((await call('/api/admin/members/'+photoUser.uid+'/releases','GET',undefined,managerSession)).status,403);
  assert.equal((await call(memberRatings,'GET',undefined,photoSession)).status,403);
  const received=(await call(memberRatings,'GET',undefined,adminSession)).data.ratings;
  assert.equal(received.length,1);
@@ -1824,7 +1825,23 @@ test('event operations manage role waitlists, release versions, QR check-in, rem
   assert.ok(current.releaseCopies.some(item=>item.downloadUrl===copy.downloadUrl));
   const download=await fetch(base+copy.downloadUrl,{headers:{Cookie:member.session}});
   assert.deepEqual(Buffer.from(await download.arrayBuffer()),original);
+  const dashboard=(await call('/api/my-requests','GET',undefined,member.session)).data.requests;
+  assert.ok(dashboard.some(item=>item.releaseCopies?.some(saved=>saved.downloadUrl===copy.downloadUrl&&saved.eventTitle==='Operations Fixture')));
+  const path='/api/admin/members/'+member.uid+'/releases';
+  assert.equal((await call(path,'GET',undefined,first.session)).status,403);
+  assert.equal((await call(path,'GET')).status,401);
+  const response=await call(path,'GET',undefined,staff);
+  assert.equal(response.status,200);
+  const copies=response.data.releaseCopies;
+  assert.equal(copies.length,member===next?2:1);
+  assert.ok(copies.every(item=>item.eventTitle==='Operations Fixture'&&item.pdf===undefined&&item.body===undefined));
+  const adminCopy=copies.find(item=>item.source===copy.source&&item.version===copy.version);
+  const adminDownload=await fetch(base+adminCopy.downloadUrl,{headers:{Cookie:staff}});
+  assert.deepEqual(Buffer.from(await adminDownload.arrayBuffer()),original);
  }
+ const noCopies=await call('/api/admin/members/'+first.uid+'/releases','GET',undefined,staff);
+ assert.deepEqual(noCopies.data.releaseCopies,[]);
+ assert.equal((await call('/api/admin/members/unknown-member/releases','GET',undefined,staff)).status,404);
 
  assert.equal((await adminOp({action:'expense',eventId,amountCents:10000})).status,200);
  const analytics=(await view('analytics')).data.events.find(row=>row.id===eventId);

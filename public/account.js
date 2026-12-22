@@ -352,6 +352,17 @@ function ratingAlertMarkup(requests){
  </aside>`;
 }
 
+function signedReleaseTable(copies){
+ if(!copies.length)return '<p>No signed release forms yet.</p>';
+ const rows=[...copies].sort((a,b)=>String(b.signed_at).localeCompare(String(a.signed_at))||b.version-a.version).map(copy=>`<tr>
+  <td>${esc(brandText(copy.eventTitle))}</td>
+  <td>${esc(copy.title)} <small class="rating-event-date">Version ${esc(copy.version)}</small></td>
+  <td>${transactionTime(copy.signed_at)||'—'}</td>
+  <td><a href="${esc(copy.downloadUrl)}" download>Download PDF ↗</a></td>
+ </tr>`).join('');
+ return ledgerTable('Signed release forms',['Shoot','Release','Signed','Download'],rows);
+}
+
 function memberDashboard(requests,user,publicMember) {
  const upcoming=requests.filter(request=>isOpen(request.event))
   .sort((a,b)=>Date.parse(a.event.startsAt)-Date.parse(b.event.startsAt));
@@ -366,6 +377,7 @@ function memberDashboard(requests,user,publicMember) {
  const awaitingReview=upcoming.filter(request=>request.status==='pending'&&!request.automatic);
  const ratingDue=requests.filter(ratingsPending);
  const releaseDue=requests.filter(request=>request.release?.canSign&&!request.release.signed);
+ const signedReleases=requests.flatMap(request=>(request.releaseCopies??[]).map(copy=>({...copy,eventTitle:copy.eventTitle||request.event.title})));
  const next=confirmed[0],due=paymentDue[0],profile=user.profile??{};
  const firstName=profile.firstName||user.name?.trim().split(/\s+/)[0];
  return `<div class="panel-heading dashboard-heading"><h2>${firstName?`Welcome, ${esc(firstName)}`:'Welcome back'}</h2>
@@ -392,6 +404,9 @@ function memberDashboard(requests,user,publicMember) {
    ${next.event.location?`<p>${esc(next.event.location)}</p>`:''}
    <div class="dashboard-actions"><button type="button" class="quiet-button" data-view-request-status="${esc(next.id)}">View status</button>${next.invoiceQr?`<a class="quiet-button" href="#invoice/${encodeURIComponent(next.id)}">Open invoice</a>`:''}</div>`
    :'<p>You have no upcoming confirmed shoots.</p>'}
+ </section>
+ <section class="work-panel dashboard-panel"><div class="panel-heading"><h2>Signed release forms</h2><a class="quiet-button" href="#dashboard/releases">All release forms ↗</a></div>
+  ${signedReleaseTable(signedReleases)}
  </section>`;
 }
 function memberPayments(requests) {
@@ -1255,7 +1270,7 @@ function adminMembers(members) {
  <p id="admin-member-empty" hidden>No matching members.</p>
  <dialog id="admin-member-dialog" aria-labelledby="admin-member-dialog-title"></dialog>`:'<p>No member accounts yet.</p>'}</section>`;
 }
-function adminMemberProfile(user,ratings){
+function adminMemberProfile(user,ratings,releaseCopies){
  adminMemberRecords=new Map([[user.id,user]]);
  const average=ratings?.length?(ratings.reduce((sum,rating)=>sum+rating.half_stars,0)/(2*ratings.length)).toFixed(2):null;
  const rows=ratings?.map(rating=>`<tr>
@@ -1275,6 +1290,10 @@ function adminMemberProfile(user,ratings){
    <h3>Private ratings received</h3>
    <div class="member-average-rating"><strong>${average??'—'}</strong><span>/ 5 · ${ratings.length} ${ratings.length===1?'rating':'ratings'}</span></div>
    ${rows?ledgerTable('Individual attendee ratings',['Reviewer','Event attended','Rating','Work together again','Comment','Submitted'],rows):'<p>No ratings received yet.</p>'}
+  </section>`:''}
+  ${Array.isArray(releaseCopies)?`<section class="admin-member-releases">
+   <div class="panel-heading"><h3>Signed release forms</h3><span class="count-label">${releaseCopies.length} ${releaseCopies.length===1?'signed copy':'signed copies'}</span></div>
+   ${signedReleaseTable(releaseCopies)}
   </section>`:''}
   ${memberPortfolioContent(user)}
   <dialog id="admin-member-dialog" aria-labelledby="admin-member-dialog-title"></dialog>
@@ -2279,8 +2298,9 @@ async function renderAccountPage(hash){const version=++accountPageVersion;const 
    if(tabPage){
     const member=members.find(person=>person.id===decodeURIComponent(tabPage));
     if(!member)throw new Error('Member not found.');
-    const received=hasStaff('admin-operations')?await api('/api/admin/members/'+encodeURIComponent(member.id)+'/ratings'):null;
-    show(page('Member profile','SOUTHWEST SHOOT ADMIN',workspaceShell('members',adminMemberProfile(member,received?.ratings),true)),member.name);
+    const profilePath='/api/admin/members/'+encodeURIComponent(member.id);
+    const [received,releases]=hasStaff('admin-operations')?await Promise.all([api(profilePath+'/ratings'),api(profilePath+'/releases')]):[];
+    show(page('Member profile','SOUTHWEST SHOOT ADMIN',workspaceShell('members',adminMemberProfile(member,received?.ratings,releases?.releaseCopies),true)),member.name);
    }else show(page('Behind the <em>scenes.</em>','SOUTHWEST SHOOT ADMIN',workspaceShell('members',adminMembers(members),true)));
    return;
   }

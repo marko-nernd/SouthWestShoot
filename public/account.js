@@ -72,7 +72,7 @@ const checked=v=>v?'checked':'';
 const badge=s=>`<span class="status status-${esc(s)}">${esc(s)}</span>`;
 const staffLabels={'super-admin':'Super Admin',admin:'Admin',manager:'Manager',editor:'Editor'};
 const hasStaff=permission=>Boolean(currentUser?.staffPermissions?.includes(permission));
-const staffPagePermission=page=>({requests:'attendance','destination-travel':'travel','shoot-preview':'shoots','tester-invites':'admin-operations','settings/maintenance':'settings'})[page]||page||'overview';
+const staffPagePermission=page=>({requests:'attendance',operations:'admin-operations','destination-travel':'travel','shoot-preview':'shoots','tester-invites':'admin-operations','settings/maintenance':'settings'})[page]||page||'overview';
 const roleLabel=r=>r==='model'?'Model':r==='photographer'?'Photographer':'Administrator';
 const formMessage='<p class="form-message" role="status" aria-live="polite"></p>';
 function avatar(user,size=''){const p=user.profile||{};return p.avatar?`<img class="member-avatar ${size}" src="/media/${esc(p.avatar)}" alt="${esc(user.name)}">`:`<span class="member-avatar initials ${size}" aria-hidden="true">${esc(user.name?.split(' ').map(n=>n[0]).join('').slice(0,2).toUpperCase()||'SW')}</span>`;}
@@ -279,7 +279,7 @@ function invoiceQr(request) {
  if(!request.invoiceQr)return '';
  return `<figure class="transaction-qr">
   <img src="${esc(request.invoiceQr)}" alt="QR code to open this invoice" width="132" height="132" loading="lazy">
-  <figcaption>Scan to open your invoice. Sign-in is required.</figcaption>
+  <figcaption>Show this QR at shoot check-in or scan to open your invoice. Sign-in is required.</figcaption>
  </figure>`;
 }
 function transactionDetails(request) {
@@ -365,6 +365,7 @@ function memberDashboard(requests,user,publicMember) {
  });
  const awaitingReview=upcoming.filter(request=>request.status==='pending'&&!request.automatic);
  const ratingDue=requests.filter(ratingsPending);
+ const releaseDue=requests.filter(request=>request.release?.canSign&&!request.release.signed);
  const next=confirmed[0],due=paymentDue[0],profile=user.profile??{};
  const firstName=profile.firstName||user.name?.trim().split(/\s+/)[0];
  return `<div class="panel-heading dashboard-heading"><h2>${firstName?`Welcome, ${esc(firstName)}`:'Welcome back'}</h2>
@@ -381,6 +382,7 @@ function memberDashboard(requests,user,publicMember) {
   <a href="#dashboard/requests/ratings"${ratingDue.length?' class="ratings-available"':''}><span>RATINGS AVAILABLE</span><strong>${ratingDue.length}</strong></a>
  </div>
  ${ratingDue.some(ratingDueSoon)?ratingAlertMarkup(ratingDue):''}
+ ${releaseDue.length?`<aside class="rating-alert rating-alert-urgent"><div><strong>${releaseDue.length} ${releaseDue.length===1?'release form needs':'release forms need'} your signature</strong><p>Sign the release before your shoot to be ready for check-in.</p></div><a class="quiet-button" href="#dashboard/releases">View releases ↗</a></aside>`:''}
  ${due?`<section class="work-panel dashboard-panel"><h2>Payment due</h2><p>${esc(brandText(due.event.title))}</p>
   <div class="dashboard-actions">${requestPayment(due)}<button type="button" class="quiet-button" data-view-request-status="${esc(due.id)}">View status</button></div>
  </section>`:''}
@@ -700,6 +702,7 @@ function requestStatusDetails(request) {
   ${cancellation?`<p class="notice"><strong>Attendance cancelled.</strong> ${refundDue?`Refund requested for ${formatPrice(refundDue)}.`:'No refund balance remains.'}</p>`:''}
   ${cancellationQuote?`<button type="button" class="quiet-button danger" data-cancel-attendance="${esc(request.id)}" data-refund-cents="${cancellationQuote.remaining}">Cancel attendance</button>`:''}
   ${payment?.status==='pending'?`<button class="quiet-button" type="button" data-refresh-request="${esc(request.id)}">Refresh payment status</button>`:''}
+  ${request.release||request.checkinQr||request.checkedInAt?bookingOperations(request):''}
   ${shootRatingPanel(request)}`;
 }
 function requestStatusPage(request) {
@@ -819,6 +822,7 @@ function requestRows(requests,pendingOnly=false) {
     <td><div class="ledger-actions">
      ${completed||payment?.status==='paid'?'':requestPayment(request)}
      <button type="button" ${ratingsPending(request)?'data-open-request-rating':'data-view-request-status'}="${esc(request.id)}">${ratingsPending(request)?'Rate event &amp; attendees':'View status'} ↗</button>
+     ${!completed&&request.release&&!request.release.signed?`<a href="#invoice/${encodeURIComponent(request.id)}">Sign release ↗</a>`:''}
      ${!completed&&request.canWithdraw?`<button type="button" data-withdraw="${esc(request.id)}">Withdraw</button>`:''}
     </div></td></tr>`;
   }).join('');
@@ -1029,6 +1033,7 @@ function netCollected(payments, liveMode) {
 const adminPageIntro={
  'tester-invites':'Send a branded invitation to someone you want to help test the site.',
  overview:'Open the tools available to your staff account.',
+ operations:'Manage event check-in, waitlists, release forms, reminders, analytics, inactive accounts, and backups.',
  staff:'Manage staff accounts and assign access levels.',
  members:'Review new applications and manage member profiles, account status, and email verification.',
  'destination-travel':'Save flight, hotel, ride, and check-in details as a set. Choose that set in any Destination shoot.',
@@ -1048,9 +1053,9 @@ function workspaceShell(active,body,admin=false,current=active){
  const tabs=admin
   ? [['overview','Overview'],['staff','Staff access'],['members','Members & approvals'],['shoots','Manage shoots'],
    ...(!hasStaff('shoots')?[['destination-travel','Destination travel']]:[]),['requests','Attendance requests'],
-   ['payments','Payments'],['notifications','Notifications'],['website','Website content'],['media','Media'],
+   ['payments','Payments'],['operations','Operations'],['notifications','Notifications'],['website','Website content'],['media','Media'],
    ['settings','Settings'],['emails','Email templates'],['security','My password']]
-  : [['overview','Dashboard'],['profile','My profile'],['portfolio','Portfolio'],['requests','My shoot requests'],
+  : [['overview','Dashboard'],['profile','My profile'],['portfolio','Portfolio'],['requests','My shoot requests'],['waitlists','My waitlists'],['releases','Release forms'],
    ['payments','Payments'],['notifications','Notifications'],['security','Account settings']];
  const link=([id,label])=>{
   const href=admin?'admin/'+id:id==='overview'?'dashboard':'dashboard/'+id;
@@ -2169,6 +2174,10 @@ async function renderAccountPage(hash){const version=++accountPageVersion;const 
   return;
  }
  if(view==='invoice'){
+  if(currentUser.role==='admin'&&hasStaff('admin-operations')){
+   location.hash='admin/operations/check-in/-/'+encodeURIComponent(sub||'');
+   return;
+  }
   const {request}=await api('/api/my-requests/'+encodeURIComponent(sub||''));
   show(requestStatusPage(request));return;
  }
@@ -2190,13 +2199,14 @@ async function renderAccountPage(hash){const version=++accountPageVersion;const 
    show(ownProfilePreview(currentUser,member),'Public profile preview');
    return;
   }
-  const active=['profile','portfolio','requests','payments','notifications','security'].includes(sub)?sub:'overview';
+  const active=['profile','portfolio','requests','waitlists','releases','payments','notifications','security'].includes(sub)?sub:'overview';
   let content;
   if(active==='profile'){
    const {requests}=await api('/api/my-requests');
    content=ratingAlertMarkup(requests)+profileForm();
   }
   else if(active==='portfolio')content=portfolioPanel();
+  else if(active==='waitlists')content=memberWaitlistPanel((await api('/api/operations/waitlists')).entries);
   else if(active==='notifications'){
    const [data,{requests}]=await Promise.all([api('/api/notifications?page='+encodeURIComponent(tabPage||'1')),api('/api/my-requests')]);
    content=ratingAlertMarkup(requests)+notificationList(data);
@@ -2208,7 +2218,7 @@ async function renderAccountPage(hash){const version=++accountPageVersion;const 
     const {member}=currentUser.status==='approved'&&currentUser.profile?.published
      ?await api('/api/members/'+encodeURIComponent(currentUser.id)).catch(()=>({})):{};
     content=memberDashboard(requests,currentUser,member);
-   }else content=active==='payments'?memberPayments(requests):requestRows(requests,tabPage==='ratings');
+   }else content=active==='payments'?memberPayments(requests):active==='releases'?memberReleasePanel(requests):requestRows(requests,tabPage==='ratings');
   }
   show(page('Your creative <em>workspace.</em>','SOUTHWEST SHOOT',workspaceShell(active,content)));
   return;
@@ -2217,6 +2227,11 @@ async function renderAccountPage(hash){const version=++accountPageVersion;const 
   if(currentUser.role!=='admin'){show(page('Admin access <em>only.</em>','WORKSPACE ACCESS',`<section class="section"><p>Your member account cannot manage the website.</p><a class="button" href="#dashboard">Open my workspace ↗</a></section>`));return;}
   if(!hasStaff(staffPagePermission(sub))){
    show(page('Workspace access','SOUTHWEST SHOOT ADMIN',workspaceShell('overview','<section class="work-panel"><p>Your staff role does not have access to this page.</p><a class="quiet-button" href="#admin/overview">Open overview</a></section>',true)));
+   return;
+  }
+  if(sub==='operations'){
+   const content=await adminOperationsPage(tabPage,tabUser,detailPage);
+   show(page('Operations','SOUTHWEST SHOOT ADMIN',workspaceShell('operations',content,true)));
    return;
   }
   if(sub==='staff'){

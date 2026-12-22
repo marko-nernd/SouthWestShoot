@@ -692,3 +692,25 @@ td.rating-comment { min-width: 12rem; max-width: 22rem; white-space: pre-wrap; }
 .member-average-rating > strong { font-size: 32px; color: var(--orange); }
 .rating-event-date { display: block; color: var(--muted); }
 .admin-member-profile > .profile-cover { margin-top: 24px; }
+
+.operation-tabs { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:18px; }
+.operation-tabs a { border:1px solid var(--line); padding:10px 14px; font-size:13px; color:var(--muted); }
+.operation-tabs a[aria-current] { color:var(--orange); border-color:var(--orange); background:color-mix(in srgb,var(--orange) 10%,transparent); }
+.operation-picker { display:grid; gap:6px; margin:16px 0; max-width:420px; }
+.operation-picker select { min-width:0; background:var(--panel); border:1px solid var(--line); color:var(--paper); padding:12px; }
+.operation-summary { margin:12px 0; }
+.operation-summary strong { color:var(--orange); font-size:24px; }
+.operation-subtitle { margin:20px 0 12px; }
+.operations-form { max-width:640px; margin:12px 0 20px; }
+.operations-form .quiet-button { justify-self:start; }
+.admin-payment-table .operations-form { display:flex; gap:6px; align-items:center; margin:0; }
+.admin-payment-table .operations-form input { min-height:30px; width:105px; padding:5px; }
+.admin-payment-table .operations-form .form-message { max-width:160px; white-space:normal; }
+.checkin-focused { background:color-mix(in srgb,var(--orange) 16%,transparent); outline:1px solid var(--orange); }
+.release-text { white-space:pre-wrap; overflow-wrap:anywhere; border:1px solid var(--line); padding:16px; margin:12px 0; color:var(--paper); line-height:1.6; max-height:360px; overflow:auto; }
+.release-record { padding:12px; border:1px solid var(--line); margin:10px 0; }
+.release-record summary { cursor:pointer; }
+.booking-release { margin-top:20px; border-top:1px solid var(--line); padding-top:14px; }
+.operation-stats { grid-template-columns:repeat(auto-fit,minmax(145px,1fr)); }
+.operation-stats > div { padding:16px; display:grid; gap:8px; border:1px solid var(--line); background:var(--panel); }
+.operation-stats strong { font-size:26px; color:var(--orange); }

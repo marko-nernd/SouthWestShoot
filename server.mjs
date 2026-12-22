@@ -87,7 +87,7 @@ export async function createApp(options = {}) {
  });
  const server = http.createServer(app);
  server.requestTimeout = 30000;
- let cleanupTimer,checkoutTimer,inactivityTimer;
+ let cleanupTimer,checkoutTimer,inactivityTimer,operationsTimer,backupTimer;
  server.on('listening',()=>{
   void api.cleanupUploads();
   cleanupTimer=setInterval(api.cleanupUploads,60_000);
@@ -100,14 +100,24 @@ export async function createApp(options = {}) {
    inactivityTimer=setInterval(api.processInactiveMembers,60*60_000);
    inactivityTimer.unref();
   }
+  if(process.env.NODE_ENV==='production'){
+   void api.runOperations();
+   operationsTimer=setInterval(api.runOperations,60_000);
+   operationsTimer.unref();
+   void api.backupTick();
+   backupTimer=setInterval(api.backupTick,60*60_000);
+   backupTimer.unref();
+  }
  });
  server.on('close',()=>{
   clearInterval(cleanupTimer);
   clearInterval(checkoutTimer);
   clearInterval(inactivityTimer);
+  clearInterval(operationsTimer);
+  clearInterval(backupTimer);
   store.db.close();
  });
- return {server,store,processInactiveMembers:api.processInactiveMembers};
+ return {server,store,processInactiveMembers:api.processInactiveMembers,runOperations:api.runOperations,backupTick:api.backupTick};
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

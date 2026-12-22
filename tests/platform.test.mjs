@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import sharp from 'sharp';
 import {createApp} from '../server.mjs';
-import {hashPassword,id} from '../lib/auth.mjs';
+import {hashPassword,id,digest} from '../lib/auth.mjs';
 import {connectStore} from '../lib/store.mjs';
 import {addCalendarMonths,dayMilliseconds} from '../lib/member-lifecycle.mjs';
 process.env.DATABASE_URL=process.env.TEST_DATABASE_URL||'';
@@ -1683,3 +1683,88 @@ test('inactive members receive one warning and a full 90-day grace period and si
  assert.ok(await exists(newMember));
  for(const member of [returning,failed,newMember,staff,active])await app.store.run('DELETE FROM users WHERE id=?',member.uid);
 });
+
+test('event operations manage role waitlists, release versions, QR check-in, reminders, analytics and backups',async()=>{
+ const sessionFor=async uid=>{const token=id();await app.store.run('INSERT INTO sessions VALUES(?,?,?)',digest(token),uid,Date.now()+3600000);return 'sw_session='+token;};
+ const staff=await sessionFor((await app.store.one("SELECT id FROM users WHERE email='admin@example.test'")).id);
+ const hash=await hashPassword(password),now=new Date().toISOString();
+ const member=async(role,label)=>{
+  const uid=id(),address=uid+'@operations.example.test';
+  await app.store.run("INSERT INTO users(id,email,name,role,password,status,created) VALUES(?,?,?,?,?,'approved',?)",uid,address,label,role,hash,now);
+  return {uid,address,session:await sessionFor(uid)};
+ };
+ const first=await member('model','Booked Model'),next=await member('model','Waiting Model'),photographer=await member('photographer','Waiting Photographer'),bookedPhoto=await member('photographer','Booked Photographer');
+ const eventId=id(),event={id:eventId,title:'Operations Fixture',status:'published',category:'Studio',location:'Phoenix, AZ',
+  startsAt:new Date(Date.now()+hourForTest(20)).toISOString(),endsAt:new Date(Date.now()+hourForTest(24)).toISOString(),
+  capacity:2,modelSpots:1,photographerSpots:1,modelPriceCents:0,photographerPriceCents:0};
+ await app.store.run('INSERT INTO events VALUES(?,?)',eventId,JSON.stringify(event));
+ const book=async m=>call('/api/requests','POST',{eventId,prepareOnly:true},m.session);
+ const a=await book(first),b=await book(bookedPhoto);
+ assert.equal(a.status,201);assert.equal(b.status,201);
+ for(const m of [next,photographer])assert.equal((await call('/api/operations/waitlists','POST',{eventId},m.session)).status,201);
+ assert.equal((await call('/api/admin/operations?section=waitlists&event='+eventId,'GET',undefined,next.session)).status,403);
+ const adminOp=fields=>call('/api/admin/operations','POST',fields,staff);
+ const view=section=>call('/api/admin/operations?section='+section+'&event='+eventId,'GET',undefined,staff);
+ assert.equal((await view('waitlists')).data.waitlist.length,2);
+ // Release the model's existing reservation and offer that role only.
+ assert.equal((await call('/api/requests/'+a.data.requestId,'PATCH',{},first.session)).status,200);
+ await app.runOperations();
+ const waitlist=(await view('waitlists')).data.waitlist;
+ assert.equal(waitlist.find(row=>row.user_id===next.uid).status,'offered');
+ assert.equal(waitlist.find(row=>row.user_id===photographer.uid).status,'waiting');
+ assert.equal((await book(first)).status,400);
+ const accepted=await book(next);
+ assert.equal(accepted.status,201);
+ const bookingId=accepted.data.requestId;
+ assert.equal((await view('waitlists')).data.waitlist.find(row=>row.user_id===next.uid).status,'booked');
+ assert.equal((await adminOp({action:'release-save',eventId,title:'Fixture release',body:'Test release wording',enabled:true})).status,200);
+ assert.equal((await adminOp({action:'check-in',requestId:bookingId})).status,409);
+ const details=(await call('/api/my-requests/'+bookingId,'GET',undefined,next.session)).data.request;
+ assert.equal(details.release.signed,false);
+ assert.match(details.checkinQr,/check-in-qr/);
+ assert.equal((await call(details.checkinQr,'GET',undefined,next.session)).status,200);
+ assert.equal((await call(details.checkinQr,'GET',undefined,first.session)).status,404);
+ assert.equal((await call('/api/operations/release/'+bookingId,'POST',{version:details.release.version,signer:'Waiting Model',consent:true},next.session)).status,201);
+ assert.equal((await adminOp({action:'check-in',requestId:bookingId})).status,200);
+ assert.equal((await adminOp({action:'check-in',requestId:bookingId})).status,200);
+ assert.ok((await view('check-in')).data.attendees.find(row=>row.id===bookingId).checked_at);
+ assert.equal((await adminOp({action:'release-save',eventId,title:'Fixture release',body:'Updated release wording',enabled:true})).status,200);
+ const release=(await view('releases')).data;
+ assert.equal(release.signatures.length,1);
+ assert.equal(release.signatures[0].body,'Test release wording');
+ assert.equal(release.attendees.find(row=>row.id===bookingId).release.signed,false);
+ assert.equal((await adminOp({action:'expense',eventId,amountCents:10000})).status,200);
+ const analytics=(await view('analytics')).data.events.find(row=>row.id===eventId);
+ assert.equal(analytics.modelCount,1);
+ assert.equal(analytics.photographerCount,1);
+ assert.equal(analytics.expense,10000);
+ await app.runOperations();
+ const reminders=(await view('reminders')).data.deliveries;
+ assert.ok(reminders.some(row=>row.request_id===bookingId));
+ assert.ok(outgoing.some(message=>message.to.address===next.address&&message.subject.includes('spot opened up')));
+ const old=new Date(addCalendarMonths(Date.now(),-20)).toISOString();
+ await app.store.run('INSERT INTO user_logins VALUES(?,?) ON CONFLICT(user_id) DO UPDATE SET last_login_at=excluded.last_login_at',photographer.uid,old);
+ assert.equal((await adminOp({action:'inactive-pause',memberId:photographer.uid})).status,200);
+ await app.processInactiveMembers();
+ assert.equal(await app.store.one('SELECT * FROM account_inactivity_notices WHERE user_id=?',photographer.uid),undefined);
+ assert.equal((await view('inactive')).data.members.find(row=>row.id===photographer.uid).paused_at!=null,true);
+ assert.equal((await adminOp({action:'inactive-resume',memberId:photographer.uid})).status,200);
+ // A failed backup must be surfaced if any existing fixture has missing media.
+ const backup=await adminOp({action:'backup-now'});
+ assert.equal(backup.status,200,JSON.stringify(backup.data));
+ const files=(await view('backups')).data.backups;
+ assert.ok(files.some(file=>file.name===backup.data.name&&file.size>0));
+ assert.equal((await call('/api/admin/operations/backups/'+encodeURIComponent(backup.data.name),'GET',undefined,next.session)).status,403);
+ const downloaded=await fetch(base+'/api/admin/operations/backups/'+encodeURIComponent(backup.data.name),{headers:{Cookie:staff}});
+ assert.equal(downloaded.status,200);
+ assert.equal(downloaded.headers.get('content-type'),'application/gzip');
+ assert.ok((await downloaded.arrayBuffer()).byteLength>0);
+ const {execFile}=await import('node:child_process');
+ const {promisify}=await import('node:util');
+ const {stdout}=await promisify(execFile)('tar',['-xOzf',path.join(app.store.directory,'backups',backup.data.name),'database.json'],{maxBuffer:20*1024*1024});
+ const snapshot=JSON.parse(stdout);
+ assert.ok(snapshot.tables.event_checkins.some(row=>row.request_id===bookingId));
+ assert.ok(snapshot.tables.event_release_signatures.some(row=>row.request_id===bookingId));
+ assert.ok(snapshot.tables.users.some(row=>row.id===next.uid));
+});
+function hourForTest(hours){return hours*3_600_000;}

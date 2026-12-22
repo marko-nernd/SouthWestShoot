@@ -887,7 +887,7 @@ test('Developer groups the allowed admin links and shortcuts to the Settings mai
  const hrefs=markup=>[...markup.matchAll(/href="(#admin\/[^"]+)"/g)].map(([,href])=>href);
  const overview=render(['overview','api','admin-operations','activity','settings']);
  const [mainNav,developer]=overview.match(/<nav[^>]*>([\s\S]*?)<\/nav>/)[1].split('<details');
- assert.deepEqual(hrefs(mainNav),['#admin/overview','#admin/settings']);
+ assert.deepEqual(hrefs(mainNav),['#admin/overview','#admin/operations','#admin/settings']);
  assert.deepEqual(hrefs(developer),['#admin/api','#admin/tester-invites','#admin/activity','#admin/settings/maintenance']);
  const settings=render(['overview','settings'],'settings/maintenance');
  assert.match(settings,/<details class="workspace-developer" open>/);
@@ -1054,4 +1054,27 @@ test('draft checkout previews calculate each role without rendering a live Strip
   assert.match(html,/Preview only/);
   assert.doesNotMatch(html,/data-payment-form|data-stripe-checkout/);
  }
+});
+
+
+test('Operations exposes all seven admin tools and member release and waitlist controls',async()=>{
+ const account=readFileSync(new URL('../public/account.js',import.meta.url),'utf8');
+ const operations=readFileSync(new URL('../public/operations.js',import.meta.url),'utf8');
+ const context={document:{addEventListener(){}},escapeHTML:String,formatPrice:cents=>'$'+(cents/100).toFixed(2)};
+ const html=runInNewContext(account+'\n'+operations+`\n
+ currentUser={role:'admin',staffPermissions:['admin-operations','staff']};
+ const event={id:'event',title:'Fixture Shoot',startsAt:'2099-01-01T20:00:00Z'};
+ const data={events:[event],event,attendees:[{id:'booking',name:'Member',role:'model',release:{signed:false}}],focus:'booking'};
+ [adminOperationNav('check-in','event'),checkInPanel(data),
+  releaseAdminPanel({...data,form:{title:'Release',body:'Example',version:1,enabled:1},signatures:[]}),
+  bookingOperations({id:'booking',checkinQr:'/qr',release:{title:'Release',body:'Example',version:1,canSign:true,signed:false}}),
+  memberWaitlistPanel([{event,role:'model',status:'offered',offer_until:Date.now()+3600000}])]
+ `,context);
+ for(const label of ['QR Check-in','Waitlists','Release Forms','Reminders','Analytics','Inactive Accounts','Backups'])assert.ok(html[0].includes(label));
+ assert.match(html[1],/checkin-focused/);
+ assert.match(html[1],/data-operation-action="check-in"[^>]*disabled/);
+ assert.match(html[2],/data-operation-form="release-save"/);
+ assert.match(html[3],/data-operation-form="sign-release"/);
+ assert.match(html[3],/electronic signature/);
+ assert.match(html[4],/Claim spot/);
 });

@@ -333,9 +333,9 @@ const breadcrumbPages={
  'forgot-password':'Forgot password', reset:'Reset password', 'mobile-payment':'Return to the app', invoice:'Shoot request', checkout:'Checkout'
 };
 const workspaceBreadcrumbs={
- admin:{'tester-invites':'Tester invites',staff:'Staff access',members:'Members & approvals',shoots:'Manage shoots',requests:'Attendance requests',payments:'Payments',
+ admin:{operations:'Operations','tester-invites':'Tester invites',staff:'Staff access',members:'Members & approvals',shoots:'Manage shoots',requests:'Attendance requests',payments:'Payments',
   notifications:'Notifications',website:'Website content',media:'Media',settings:'Settings',emails:'Email templates',api:'API',activity:'Activity log',security:'My password'},
- dashboard:{profile:'My profile',preview:'Public profile preview',portfolio:'Portfolio',requests:'My shoot requests',payments:'Payments',
+ dashboard:{waitlists:'My waitlists',releases:'Release forms',profile:'My profile',preview:'Public profile preview',portfolio:'Portfolio',requests:'My shoot requests',payments:'Payments',
   notifications:'Notifications',security:'Account settings'}
 };
 function breadcrumbTrail(hash,title=''){
@@ -363,6 +363,7 @@ function breadcrumbTrail(hash,title=''){
    if(sub==='notifications'&&detail==='thread')crumbs.push(['Conversation']);
    if(view==='admin'&&sub==='members'&&detail)crumbs.push([title||'Member profile']);
    if(view==='dashboard'&&sub==='requests'&&detail==='ratings')crumbs.push(['Pending ratings']);
+   if(view==='admin'&&sub==='operations'&&detail)crumbs.push([({'check-in':'QR Check-in',waitlists:'Waitlists',releases:'Release Forms',reminders:'Reminders',analytics:'Analytics',inactive:'Inactive Accounts',backups:'Backups'})[detail]||'Operations']);
   }
  }else if(Object.hasOwn(breadcrumbPages,view)){
   if(view==='forgot-password'||view==='reset')crumbs.push([breadcrumbPages.login,'/#login']);
@@ -604,8 +605,10 @@ function shootPage(shoot,{preview=false}={}) {
   ? `<p>Past event. Dates and prices on this flyer are historical.</p><button class="button outline" data-inquire>Ask about future shoots ${arrow}</button>`
   : siteMaintenance?'<p class="notice">Bookings are paused during maintenance.</p>':!currentUser
    ? `${shootRolePrices(shoot)}<a class="button" href="/#signup">Register to Get a Spot ${arrow}</a>`
-   : `${!full&&!roleFull?shootVillaOption(shoot):''}
-    <button class="button" data-apply="${escapeHTML(shoot.id)}" ${full||roleFull?'disabled':''}>${full?'Shoot is full':roleFull?`${roleLabel(role)} spots are full`:`Request a Spot ${arrow}`}</button>
+   : `${shoot.waitlist?.status==='offered'?waitlistAction(shoot):''}
+    ${!full&&!roleFull?shootVillaOption(shoot):''}
+    ${(full||roleFull||shoot.waitlist?.status==='waiting')&&currentUser.status==='approved'&&['model','photographer'].includes(role)&&!currentUser.requiresEmailVerification?
+      waitlistAction(shoot):`<button class="button" data-apply="${escapeHTML(shoot.id)}" ${full||roleFull?'disabled':''}>${full?'Shoot is full':roleFull?`${roleLabel(role)} spots are full`:`Request a Spot ${arrow}`}</button>`}
     <div data-shoot-admission>${shootAdmission(shoot)}</div>`;
  return `<section class="section shoot-page">
   ${back}
@@ -621,7 +624,7 @@ function shootPage(shoot,{preview=false}={}) {
     ${shoot.description?`<p class="shoot-description">${brandHtml(shoot.description)}</p>`:''}
     ${beforeBookingSection(shoot)}
     ${destinationTravelSection(shoot)}
-    ${preview?'':adminDetails?`<section class="shoot-admin-details"><h2>Admin event details</h2><div data-shoot-admin-roster aria-live="polite">Loading attendees and payments…</div></section>`
+    ${preview?'':adminDetails?`<section class="shoot-admin-details"><h2>Admin event details</h2>${currentUser.staffPermissions?.includes('admin-operations')?`<a class="quiet-button" href="/#admin/operations/check-in/${encodeURIComponent(shoot.id)}">Open event operations ↗</a>`:''}<div data-shoot-admin-roster aria-live="polite">Loading attendees and payments…</div></section>`
      :`${open&&!shoot.alreadyAttending?shootAvailability(shoot):''}
       ${canSeeRosters?`<section class="shoot-member-roster"><h2 class="visually-hidden">Confirmed attendees</h2><div data-shoot-member-roster aria-live="polite">Loading confirmed attendees…</div></section>`:confirmedModelCircles(shoot)}`}
    </div>

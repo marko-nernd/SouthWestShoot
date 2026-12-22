@@ -11,6 +11,7 @@ import {addCalendarMonths,dayMilliseconds} from '../lib/member-lifecycle.mjs';
 process.env.DATABASE_URL=process.env.TEST_DATABASE_URL||'';
 let app,dir,base,admin,model,photographer,shoot,upload,modelId,photoId;
 const outgoing=[];
+let failReleaseMailFor;
 const mailOptions={
  username:"southwest@example.test",appPassword:"test only app password",
  createTransport(options){
@@ -19,6 +20,7 @@ const mailOptions={
   assert.equal(options.requireTLS,true);
   return {async sendMail(message){
    outgoing.push(message);
+   if(message.to.address===failReleaseMailFor&&message.attachments?.some(file=>file.contentType==='application/pdf'))throw Object.assign(new Error("Fixture release delivery error"),{code:"EENVELOPE"});
    if(["delivery-fails@example.test","security-delivery-fails@example.test","inactivity-fails@example.test"].includes(message.to.address))throw Object.assign(new Error("Fixture delivery error"),{code:"EENVELOPE"});
   }};
  }
@@ -1745,6 +1747,11 @@ test('event operations manage role waitlists, release versions, QR check-in, rem
   assert.equal((await adminOp({action:'release-default-save',role:template.role,title:template.title,body,enabled:true})).status,200);
  }
  assert.equal((await adminOp({action:'release-save',eventId,mode:'defaults',title:'Fixture release',body:'Updated release wording'})).status,200);
+ const originalLogo=(await call('/api/public')).data.settings.siteLogo;
+ const logo='data:image/png;base64,'+(await sharp({create:{width:96,height:48,channels:3,background:'#f67b25'}}).png().toBuffer()).toString('base64');
+ const uploaded=await call('/api/uploads','POST',{data:logo,purpose:'logo'},staff);
+ assert.equal(uploaded.status,201);
+ assert.equal((await call('/api/admin/settings','PATCH',{siteLogo:uploaded.data.url},staff)).status,200);
  const signedCopies=[];
  for(const [member,requestId,role,wording] of [[next,bookingId,'model',modelText],[bookedPhoto,b.data.requestId,'photographer',photoText]]){
   const current=(await call('/api/my-requests/'+requestId,'GET',undefined,member.session)).data.request.release;
@@ -1753,7 +1760,11 @@ test('event operations manage role waitlists, release versions, QR check-in, rem
   assert.equal(current.signed,false);
   const agreement={version:current.version,signer:role+' fixture signer',consent:true};
   assert.equal((await call('/api/operations/release/'+requestId,'POST',{...agreement,source:'event'},member.session)).status,409);
-  assert.equal((await call('/api/operations/release/'+requestId,'POST',{...agreement,source:role},member.session)).status,201);
+  if(role==='photographer')failReleaseMailFor=member.address;
+  const sign=()=>call('/api/operations/release/'+requestId,'POST',{...agreement,source:role},member.session);
+  const result=await sign();
+  assert.equal(result.status,201);
+  assert.equal(result.data.emailSent,role==='model');
   const signed=(await call('/api/my-requests/'+requestId,'GET',undefined,member.session)).data.request;
   assert.equal(signed.release.signed,true);
   const copy=signed.releaseCopies.find(item=>item.source===role);
@@ -1761,19 +1772,47 @@ test('event operations manage role waitlists, release versions, QR check-in, rem
   const download=await fetch(base+copy.downloadUrl,{headers:{Cookie:member.session}});
   assert.equal(download.status,200);
   assert.match(download.headers.get('content-disposition'),/^attachment; filename="signed-release-/);
-  const original=await download.text();
-  assert.ok(original.includes(agreement.signer));
-  assert.ok(original.includes('Operations Fixture'));
-  assert.ok(original.includes(wording.replace('<','&lt;').replace('>','&gt;')));
+  assert.equal(download.headers.get('content-type'),'application/pdf');
+  assert.match(download.headers.get('content-disposition'),/\.pdf"$/);
+  const original=Buffer.from(await download.arrayBuffer());
+  assert.match(original.toString('latin1'),/^%PDF-/);
+  assert.match(original.toString('latin1'),/\/Subtype \/Image/);
+  assert.match(original.toString('latin1'),/\/Width 96/);
+  const messages=()=>outgoing.filter(message=>message.to.address===member.address&&message.subject==='Your signed release for Operations Fixture'&&message.attachments?.some(file=>file.filename===download.headers.get('content-disposition').split('"')[1]));
+  assert.equal(messages().length,1);
+  assert.deepEqual(messages()[0].attachments.find(file=>file.contentType==='application/pdf').content,original);
+  const document=()=>app.store.one('SELECT * FROM event_release_documents WHERE request_id=? AND source=? AND version=?',requestId,role,current.version);
+  assert.equal(Boolean((await document()).sent_at),role==='model');
+  assert.equal((await sign()).status,201);
+  assert.equal(messages().length,1);
+  if(role==='photographer'){
+   failReleaseMailFor=undefined;
+   await app.store.run('UPDATE event_release_documents SET retry_after=0 WHERE request_id=? AND source=? AND version=?',requestId,role,current.version);
+   await app.runOperations();
+   assert.ok((await document()).sent_at);
+   assert.equal(messages().length,2);
+   assert.deepEqual(messages()[1].attachments.find(file=>file.contentType==='application/pdf').content,original);
+  }
+  const saved=await app.store.one('SELECT body,signer FROM event_default_release_signatures WHERE request_id=? AND role=? AND version=?',requestId,role,current.version);
+  assert.equal(saved.body,wording);
+  assert.equal(saved.signer,agreement.signer);
   assert.equal((await call(copy.downloadUrl,'GET',undefined,first.session)).status,404);
   assert.equal((await call(copy.downloadUrl,'GET')).status,401);
   signedCopies.push({member,copy,original});
  }
+ assert.equal((await call('/api/admin/settings','PATCH',{siteLogo:originalLogo},staff)).status,200);
  const history=(await view('releases')).data.signatures;
  assert.equal(history.length,3);
  assert.equal((await call(history[0].downloadUrl,'GET',undefined,next.session)).status,403);
  assert.equal((await call(history[0].downloadUrl,'GET',undefined,staff)).status,200);
- assert.equal((await call(release.signatures[0].downloadUrl,'GET',undefined,staff)).status,200);
+ // Older releases without a stored PDF can still be downloaded, with no retroactive email.
+ await app.store.run('DELETE FROM event_release_documents WHERE request_id=? AND source=? AND version=?',bookingId,'event',release.signatures[0].version);
+ const legacy=await fetch(base+release.signatures[0].downloadUrl,{headers:{Cookie:staff}});
+ assert.equal(legacy.headers.get('content-type'),'application/pdf');
+ assert.match(Buffer.from(await legacy.arrayBuffer()).toString('latin1'),/^%PDF-/);
+ const legacyPdf=await app.store.one('SELECT retry_after,sent_at FROM event_release_documents WHERE request_id=? AND source=? AND version=?',bookingId,'event',release.signatures[0].version);
+ assert.equal(legacyPdf.retry_after,null);
+ assert.equal(legacyPdf.sent_at,null);
  assert.equal((await adminOp({action:'release-default-save',role:'model',title:modelDefault.title,body:'Later model agreement',enabled:true})).status,200);
  const revised=(await call('/api/my-requests/'+bookingId,'GET',undefined,next.session)).data.request;
  assert.equal(revised.release.signed,false);
@@ -1784,7 +1823,7 @@ test('event operations manage role waitlists, release versions, QR check-in, rem
   assert.equal(current.release,null);
   assert.ok(current.releaseCopies.some(item=>item.downloadUrl===copy.downloadUrl));
   const download=await fetch(base+copy.downloadUrl,{headers:{Cookie:member.session}});
-  assert.equal(await download.text(),original);
+  assert.deepEqual(Buffer.from(await download.arrayBuffer()),original);
  }
 
  assert.equal((await adminOp({action:'expense',eventId,amountCents:10000})).status,200);
@@ -1820,6 +1859,7 @@ test('event operations manage role waitlists, release versions, QR check-in, rem
  assert.ok(snapshot.tables.event_checkins.some(row=>row.request_id===bookingId));
  assert.ok(snapshot.tables.event_release_signatures.some(row=>row.request_id===bookingId));
  assert.ok(snapshot.tables.event_default_release_signatures.some(row=>row.request_id===bookingId&&row.role==='model'));
+ assert.ok(snapshot.tables.event_release_documents.some(row=>row.request_id===bookingId&&row.source==='model'&&row.sent_at));
  assert.ok(snapshot.tables.users.some(row=>row.id===next.uid));
 });
 function hourForTest(hours){return hours*3_600_000;}

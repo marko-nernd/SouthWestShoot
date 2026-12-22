@@ -37,7 +37,7 @@ function waitlistPanel(data){
  </section>`;
 }
 function releaseCopyLinks(copies){
- return copies.length?`<ul class="release-copy-list">${copies.map(copy=>`<li><a href="${esc(copy.downloadUrl)}" download>Download signed copy ↗</a><small>${esc(copy.title)} · v${esc(copy.version)} · ${operationTime(copy.signed_at)}</small></li>`).join('')}</ul>`:'';
+ return copies.length?`<ul class="release-copy-list">${copies.map(copy=>`<li><a href="${esc(copy.downloadUrl)}" download>Download signed PDF ↗</a><small>${esc(copy.title)} · v${esc(copy.version)} · ${operationTime(copy.signed_at)}</small></li>`).join('')}</ul>`:'';
 }
 function releaseAdminPanel(data){
  const form=data.form??{},eventId=data.event?.id;
@@ -163,10 +163,10 @@ async function completeOperation(action,fields,element){
   return;
  }
  if(action==='sign-release'){
-  await api('/api/operations/release/'+encodeURIComponent(fields.requestId),'POST',{signer:fields.signer,consent:fields.consent,version:Number(fields.version),source:fields.source});
+  const result=await api('/api/operations/release/'+encodeURIComponent(fields.requestId),'POST',{signer:fields.signer,consent:fields.consent,version:Number(fields.version),source:fields.source});
   if($('#request-status-dialog')?.open)await showRequestStatus(fields.requestId);
   else await renderAccountPage(location.hash.slice(1));
-  notify('Release signed.');return;
+  notify(result.emailSent?'Release signed. A PDF copy was emailed to you.':result.emailConfigured?'Release signed. Download your PDF now. Email delivery will retry.':'Release signed. Your PDF is ready to download.');return;
  }
  await api('/api/admin/operations','POST',{action,...fields});
  await renderAccountPage(location.hash.slice(1));

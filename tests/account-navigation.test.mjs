@@ -1078,7 +1078,7 @@ test('Operations exposes all seven admin tools and member release and waitlist c
  assert.match(html[2],/Default photographer terms/);
  assert.match(html[2],/data-operation-form="release-default-save"/);
  assert.match(html[3],/data-source="model"/);
- assert.match(html[3],/Download signed copy/);
+ assert.match(html[3],/Download signed PDF/);
  assert.match(html[3],/data-operation-form="sign-release"/);
  assert.match(html[3],/electronic signature/);
  assert.match(html[4],/Claim spot/);

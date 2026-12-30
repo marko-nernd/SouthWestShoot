@@ -10,7 +10,11 @@ process.env.DATABASE_URL=process.env.TEST_DATABASE_URL||'';
 
 test('five failed passwords lock sign-in for 15 minutes across devices, with recovery and no password logging',async t=>{
  const dir=await mkdtemp(path.join(tmpdir(),'sw-sign-in-'));
- const app=await createApp({dataDir:dir,origin:'http://localhost:3000'});
+ const outgoing=[];
+ const app=await createApp({dataDir:dir,origin:'http://localhost:3000',mailOptions:{
+  username:'sender@example.test',appPassword:'test-only',
+  createTransport:()=>({async sendMail(message){outgoing.push(message);}})
+ }});
  t.after(async()=>{
   await new Promise(resolve=>app.server.close(resolve));
   await rm(dir,{recursive:true,force:true});
@@ -37,12 +41,19 @@ test('five failed passwords lock sign-in for 15 minutes across devices, with rec
  }
  assert.equal((await attempt(password)).status,200);
  assert.ok(!await state());
+ assert.equal(outgoing.length,0);
  const concurrent=await Promise.all(Array.from({length:5},()=>attempt(secret,address.toUpperCase())));
  assert.deepEqual(concurrent.map(r=>r.status).sort(),[401,401,401,401,429]);
  const blocked=concurrent.find(r=>r.status===429);
  assert.match(blocked.data.error,/15 minutes/);
  assert.ok(Number(blocked.retryAfter)>=895&&Number(blocked.retryAfter)<=900);
  assert.equal(blocked.cookie,null);
+ for(let i=0;i<100&&!outgoing.length;i++)await new Promise(resolve=>setTimeout(resolve,10));
+ assert.equal(outgoing.length,1);
+ assert.equal(outgoing[0].to.address,address);
+ assert.match(outgoing[0].text,/15 minutes/);
+ assert.match(outgoing[0].text,/#forgot-password/);
+ assert.ok(!outgoing[0].text.includes(secret));
  const lock=await state();
  assert.ok(Number(lock.expires)>Date.now()+895_000);
  assert.ok(Number(lock.expires)<=Date.now()+900_000);
@@ -56,6 +67,7 @@ test('five failed passwords lock sign-in for 15 minutes across devices, with rec
  await app.store.run('UPDATE login_failures SET expires=? WHERE address_hash=?',Date.now()-1,digest(address));
  assert.equal((await attempt(password)).status,200);
  assert.ok(!await state());
+ assert.equal(outgoing.length,1);
  for(let i=0;i<5;i++)assert.equal((await attempt()).status,i===4?429:401);
  const token=id();
  await app.store.run('INSERT INTO resets VALUES(?,?,?)',digest(token),uid,Date.now()+60000);

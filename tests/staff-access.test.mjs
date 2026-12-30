@@ -84,6 +84,15 @@ test('staff access supports three Admins, emailed setup, and Super Admin removal
  const [adminCookie,managerCookie,editorCookie]=await Promise.all([
   start('level-admin',first),start('level-manager',manager),start('level-editor',editor)
  ]);
+ const templates='/api/admin/email-templates';
+ const catalog=(await call(templates,'GET',undefined,admin)).data.templates;
+ for(const key of ['signInLocked','signInUnlocked']){
+  const entry=catalog.find(item=>item.id===key);
+  assert.ok(entry.tokens.includes('name'));
+  const {heading,body,action}=entry;
+  const saved=await call(templates+'/'+key,'PATCH',{heading,body,action,subject:'Custom '+key+' for {name}'},admin);
+  assert.equal(saved.status,200);
+ }
  const locks='/api/admin/lockouts';
  const getLocks=cookie=>call(locks,'GET',undefined,cookie);
  const alerts=async cookie=>(await call('/api/notifications/unread','GET',undefined,cookie)).data;
@@ -122,6 +131,11 @@ test('staff access supports three Admins, emailed setup, and Super Admin removal
  assert.equal((await call('/api/login','POST',{email:memberLock.email,password})).status,429);
  assert.equal((await unlock(adminCookie,modelId,until)).status,200);
  assert.equal((await unlock(adminCookie,modelId,until)).status,409);
+ const notices=()=>outgoing.filter(message=>message.subject.startsWith('Custom signInUnlocked for '));
+ for(let i=0;i<100&&notices().length<2;i++)await new Promise(resolve=>setTimeout(resolve,10));
+ assert.deepEqual(notices().map(message=>message.to.address).sort(),['model@example.test','owner@example.test']);
+ assert.ok(notices().every(message=>message.text.includes('/#login')));
+ for(const key of ['signInLocked','signInUnlocked'])assert.equal((await call(templates+'/'+key,'DELETE',undefined,admin)).status,200);
  assert.equal((await getLocks(admin)).data.accounts.length,0);
  assert.deepEqual((await alerts(adminCookie)).lockouts,{count:0,nextExpiryMs:0});
  assert.equal((await alerts(admin)).unread,ownerAlerts.unread);

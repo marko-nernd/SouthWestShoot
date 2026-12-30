@@ -4,7 +4,7 @@ import {mkdtemp,rm} from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import {createApp} from '../server.mjs';
-import {hashPassword,id} from '../lib/auth.mjs';
+import {hashPassword,id,digest} from '../lib/auth.mjs';
 
 process.env.DATABASE_URL='';
 const password='Pass2026';
@@ -84,6 +84,40 @@ test('staff access supports three Admins, emailed setup, and Super Admin removal
  const [adminCookie,managerCookie,editorCookie]=await Promise.all([
   start('level-admin',first),start('level-manager',manager),start('level-editor',editor)
  ]);
+ const locks='/api/admin/lockouts';
+ const getLocks=cookie=>call(locks,'GET',undefined,cookie);
+ const unlock=(cookie,userId,expires)=>call(locks,'POST',{userId,expires},cookie);
+ const until=Date.now()+900000;
+ for(const [address,count,expires] of [
+  ['model@example.test',5,until],['unknown@example.test',5,until],
+  ['owner@example.test',5,until],['level-editor@example.test',4,until],
+  ['level-manager@example.test',5,Date.now()-1]
+ ])await app.store.run('INSERT INTO login_failures VALUES(?,?,?)',digest(address),count,expires);
+ assert.equal((await getLocks('')).status,401);
+ for(const blocked of [model,managerCookie,editorCookie]){
+  assert.equal((await getLocks(blocked)).status,403);
+  assert.equal((await unlock(blocked,modelId,until)).status,403);
+ }
+ const adminLocks=await getLocks(adminCookie);
+ assert.equal(adminLocks.status,200);
+ assert.deepEqual(adminLocks.data.accounts.map(person=>person.id),[modelId]);
+ const memberLock=adminLocks.data.accounts[0];
+ assert.equal(memberLock.failures,5);
+ assert.equal(memberLock.expires,until);
+ assert.equal(memberLock.email,'model@example.test');
+ assert.ok(!JSON.stringify(memberLock).includes(digest(memberLock.email)));
+ assert.ok(!Object.hasOwn(memberLock,'password'));
+ assert.equal((await unlock(adminCookie,owner.id,until)).status,404);
+ assert.equal((await getLocks(admin)).data.accounts.length,2);
+ assert.equal((await unlock(admin,owner.id,until)).status,200);
+ assert.equal((await unlock(adminCookie,modelId,until-1)).status,409);
+ assert.equal((await call('/api/login','POST',{email:memberLock.email,password})).status,429);
+ assert.equal((await unlock(adminCookie,modelId,until)).status,200);
+ assert.equal((await unlock(adminCookie,modelId,until)).status,409);
+ assert.equal((await getLocks(admin)).data.accounts.length,0);
+ assert.equal((await call('/api/login','POST',{email:memberLock.email,password:'wrong'})).status,401);
+ await login(memberLock.email);
+ assert.ok(await app.store.one("SELECT 1 FROM audit WHERE action='sign-in.unlocked' AND actor=? AND detail=?",first.data.id,modelId));
  assert.equal((await call(endpoint,'GET',undefined,adminCookie)).status,403);
  assert.equal((await call(endpoint+'/'+manager.data.id,'DELETE',undefined,adminCookie)).status,403);
  assert.equal((await call(endpoint+'/'+owner.id,'DELETE',undefined,admin)).status,403);
@@ -112,6 +146,7 @@ test('staff access supports three Admins, emailed setup, and Super Admin removal
  assert.equal((await call(endpoint+'/'+editor.data.id,'PATCH',{level:'editor',enabled:true,pages:['members','payments']},admin)).status,200);
  assert.equal((await call('/api/v1/admin/session','GET',undefined,'',bearer)).status,401);
  const editedCookie=await login('level-editor@example.test');
+ assert.equal((await getLocks(editedCookie)).status,403);
  assert.equal((await call('/api/admin/members','GET',undefined,editedCookie)).status,200);
  assert.equal((await call('/api/admin/payments','GET',undefined,editedCookie)).status,200);
  assert.equal((await call('/api/admin/slides','GET',undefined,editedCookie)).status,403);

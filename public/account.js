@@ -37,7 +37,7 @@ async function refreshNotificationBadge(){
 const workspaceIcons={
  overview:'dashboard',staff:'shield',members:'users',shoots:'calendar','destination-travel':'suitcase',
  requests:'clipboard',payments:'card',notifications:'bell',website:'website',media:'images',
- settings:'settings',emails:'mail',security:'lock',profile:'profile',portfolio:'images',
+ settings:'settings',emails:'mail',security:'lock',lockouts:'lock',profile:'profile',portfolio:'images',
  api:'dev','tester-invites':'user-plus',activity:'activity','settings/maintenance':'tools','verify-email':'mail'
 };
 const menuLabel=(id,label)=>`<span class="icon-label">${uiIcon(workspaceIcons[id]||workspaceIcons.overview)}${label}</span>`;
@@ -72,7 +72,7 @@ const checked=v=>v?'checked':'';
 const badge=s=>`<span class="status status-${esc(s)}">${esc(s)}</span>`;
 const staffLabels={'super-admin':'Super Admin',admin:'Admin',manager:'Manager',editor:'Editor'};
 const hasStaff=permission=>Boolean(currentUser?.staffPermissions?.includes(permission));
-const staffPagePermission=page=>({requests:'attendance',operations:'admin-operations','destination-travel':'travel','shoot-preview':'shoots','tester-invites':'admin-operations','settings/maintenance':'settings'})[page]||page||'overview';
+const staffPagePermission=page=>({requests:'attendance',operations:'admin-operations',lockouts:'admin-operations','destination-travel':'travel','shoot-preview':'shoots','tester-invites':'admin-operations','settings/maintenance':'settings'})[page]||page||'overview';
 const roleLabel=r=>r==='model'?'Model':r==='photographer'?'Photographer':'Administrator';
 const formMessage='<p class="form-message" role="status" aria-live="polite"></p>';
 function avatar(user,size=''){const p=user.profile||{};return p.avatar?`<img class="member-avatar ${size}" src="/media/${esc(p.avatar)}" alt="${esc(user.name)}">`:`<span class="member-avatar initials ${size}" aria-hidden="true">${esc(user.name?.split(' ').map(n=>n[0]).join('').slice(0,2).toUpperCase()||'SW')}</span>`;}
@@ -1067,6 +1067,7 @@ function netCollected(payments, liveMode) {
   .reduce((total, payment) => total + payment.amount_cents - payment.refunded_cents, 0);
 }
 const adminPageIntro={
+ lockouts:'Five incorrect passwords lock sign-in for 15 minutes. Verify the person’s identity before unlocking. They can refresh the sign-in page to try again.',
  'tester-invites':'Send a branded invitation to someone you want to help test the site.',
  overview:'Open the tools available to your staff account.',
  operations:'Manage event check-in, waitlists, release forms, reminders, analytics, inactive accounts, and backups.',
@@ -1087,7 +1088,7 @@ const adminPageIntro={
 };
 function workspaceShell(active,body,admin=false,current=active){
  const tabs=admin
-  ? [['overview','Overview'],['staff','Staff access'],['members','Members & approvals'],['shoots','Manage shoots'],
+  ? [['overview','Overview'],['staff','Staff access'],['members','Members & approvals'],['lockouts','Sign-in lockouts'],['shoots','Manage shoots'],
    ...(!hasStaff('shoots')?[['destination-travel','Destination travel']]:[]),['requests','Attendance requests'],
    ['payments','Payments'],['operations','Operations'],['notifications','Notifications'],['website','Website content'],['media','Media'],
    ['settings','Settings'],['emails','Email templates'],['security','My password']]
@@ -1273,6 +1274,46 @@ function memberRoleCorrection(user) {
  </section>`;
 }
 let adminMemberRecords=new Map();
+function formatLockTime(seconds){
+ return `${Math.floor(seconds/60)}:${String(seconds%60).padStart(2,'0')}`;
+}
+function signInLockoutPanel({accounts}){
+ const rows=accounts.map(account=>`<tr data-lock-expires="${account.expires}">
+  <td><strong>${esc(account.name)}</strong></td>
+  <td>${esc(account.email)}</td>
+  <td>${esc(roleLabel(account.role))}</td>
+  <td>${account.failures}</td>
+  <td><strong class="lockout-clock"></strong></td>
+  <td><button type="button" class="quiet-button" data-unlock-login="${esc(account.id)}" aria-label="Unlock ${esc(account.name)}">Unlock</button></td>
+ </tr>`).join('');
+ return `<section class="work-panel" data-lockout-panel>
+  <div class="panel-heading"><h2>Locked accounts (<span data-lock-count>${accounts.length}</span>)</h2>
+   <button type="button" class="quiet-button" data-refresh-locks>Refresh</button></div>
+  <div data-lock-list>${rows?ledgerTable('Locked accounts',['Name','Email','Role','Failed attempts','Time left','Action'],rows):''}</div>
+  <p role="status" data-no-locks ${rows?'hidden':''}>No accounts are currently locked.</p>
+ </section>`;
+}
+function startLockoutClock(version,serverTime){
+ const panel=$('[data-lockout-panel]');
+ if(!panel)return;
+ const offset=serverTime-Date.now();
+ function tick(){
+  if(!panel.isConnected||accountPageVersion!==version)return;
+  const now=Date.now()+offset;
+  let count=0;
+  for(const row of panel.querySelectorAll('[data-lock-expires]')){
+   const left=Math.ceil((Number(row.dataset.lockExpires)-now)/1000);
+   if(left<=0){row.remove();continue;}
+   row.querySelector('.lockout-clock').textContent=formatLockTime(left);
+   count++;
+  }
+  panel.querySelector('[data-lock-count]').textContent=count;
+  panel.querySelector('[data-no-locks]').hidden=!!count;
+  panel.querySelector('[data-lock-list]').hidden=!count;
+  if(count)setTimeout(tick,1000);
+ }
+ tick();
+}
 function adminMembers(members) {
  adminMemberRecords=new Map(members.map(member=>[member.id,member]));
  const rows=members.map(user=>`<tr data-member-search="${esc([user.name,user.email,user.role,user.status].join(' ').toLowerCase())}" data-type="${esc(user.role)}" data-status="${esc(user.status)}">
@@ -2275,6 +2316,13 @@ async function renderAccountPage(hash){const version=++accountPageVersion;const 
    show(page('Workspace access','SOUTHWEST SHOOT ADMIN',workspaceShell('overview','<section class="work-panel"><p>Your staff role does not have access to this page.</p><a class="quiet-button" href="#admin/overview">Open overview</a></section>',true)));
    return;
   }
+  if(sub==='lockouts'){
+   const data=await api('/api/admin/lockouts');
+   if(version!==accountPageVersion)return;
+   show(page('Sign-in lockouts','SOUTHWEST SHOOT ADMIN',workspaceShell(sub,signInLockoutPanel(data),true)));
+   startLockoutClock(version,data.now);
+   return;
+  }
   if(sub==='operations'){
    const content=await adminOperationsPage(tabPage,tabUser,detailPage);
    show(page('Operations','SOUTHWEST SHOOT ADMIN',workspaceShell('operations',content,true)));
@@ -2498,7 +2546,7 @@ function waitForSignIn(form,seconds){
    form.querySelector('.form-message').textContent='';
    return;
   }
-  button.textContent=`Try again in ${Math.floor(left/60)}:${String(left%60).padStart(2,'0')}`;
+  button.textContent=`Try again in ${formatLockTime(left)}`;
   setTimeout(tick,1000);
  }
  tick();
@@ -2877,6 +2925,20 @@ document.addEventListener('submit',e=>{const form=e.target;if(!form.matches('[da
  });});
 async function accountAction(button,fn){if(button.disabled)return;button.disabled=true;try{await fn();}catch(e){notify(e.message,'danger');}finally{button.disabled=false;}}
 document.addEventListener('click',e=>{
+ const lockButton=e.target.closest('[data-refresh-locks],[data-unlock-login]');
+ if(lockButton){
+  void accountAction(lockButton,async()=>{
+   const userId=lockButton.dataset.unlockLogin;
+   if(userId){
+    const row=lockButton.closest('[data-lock-expires]');
+    if(!confirm(`Unlock sign-in for ${row.cells[1].textContent} now? They’ll still need their password.`))return;
+    await api('/api/admin/lockouts','POST',{userId,expires:Number(row.dataset.lockExpires)});
+    notify('Account unlocked. They can refresh the sign-in page and try again.');
+   }
+   if(location.hash==='#admin/lockouts')await renderAccountPage('admin/lockouts');
+  });
+  return;
+ }
  const eye=e.target.closest('[data-login-eye]');
  if(eye){toggleLoginPassword(eye);return;}
  const menu=$('[data-account-menu]');

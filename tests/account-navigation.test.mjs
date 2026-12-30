@@ -901,9 +901,10 @@ test('Developer groups the allowed admin links and shortcuts to the Settings mai
  const hrefs=markup=>[...markup.matchAll(/href="(#admin\/[^"]+)"/g)].map(([,href])=>href);
  const overview=render(['overview','api','admin-operations','activity','settings']);
  const [mainNav,developer]=overview.match(/<nav[^>]*>([\s\S]*?)<\/nav>/)[1].split('<details');
- assert.deepEqual(hrefs(mainNav),['#admin/overview','#admin/operations','#admin/settings']);
+ assert.deepEqual(hrefs(mainNav),['#admin/overview','#admin/lockouts','#admin/operations','#admin/settings']);
  assert.deepEqual(hrefs(developer),['#admin/api','#admin/tester-invites','#admin/activity','#admin/settings/maintenance']);
  const settings=render(['overview','settings'],'settings/maintenance');
+ assert.doesNotMatch(settings,/href="#admin\/lockouts"/);
  assert.match(settings,/<details class="workspace-developer" open>/);
  assert.match(settings,/href="#admin\/settings\/maintenance" aria-current="page"/);
  assert.match(settings,/id="admin-maintenance" class="work-panel" tabindex="-1"/);
@@ -1117,4 +1118,24 @@ test('the sign-in eye toggles only the current password and errors sit directly 
  assert.equal(input.type,'password');
  assert.equal(input.value,'Sample only');
  assert.equal(eye['aria-label'],'Show password');
+});
+
+test('the sign-in lockout panel escapes names and removes expired rows on the server clock',()=>{
+ const source=readFileSync(new URL('../public/account.js',import.meta.url),'utf8');
+ const row={dataset:{lockExpires:'901000'},querySelector:()=>clock,remove(){rows.length=0;}};
+ const clock={},rows=[row],count={},empty={},list={},elements={'[data-lock-count]':count,'[data-no-locks]':empty,'[data-lock-list]':list};
+ const root={isConnected:true,querySelector:selector=>elements[selector],querySelectorAll:()=>rows};
+ let time=5000,next;
+ const context={document:{addEventListener(){}},$:()=>root,escapeHTML:s=>String(s).replaceAll('<','&lt;'),
+  Date:{now:()=>time},setTimeout:fn=>{next=fn;},fixture:{accounts:[{name:'<creative>',id:'test',role:'model',email:'fixture@example.test',expires:901000,failures:5}]}};
+ const html=runInNewContext(source+'\nstartLockoutClock(accountPageVersion,1000); signInLockoutPanel(fixture)',context);
+ assert.match(html,/data-unlock-login="test"/);
+ assert.doesNotMatch(html,/<creative>/);
+ assert.equal(clock.textContent,'15:00');
+ assert.equal(count.textContent,1);
+ assert.equal(empty.hidden,true);
+ time+=899000;next();assert.equal(clock.textContent,'0:01');
+ time+=1000;next();assert.equal(count.textContent,0);
+ assert.equal(empty.hidden,false);
+ assert.equal(list.hidden,true);
 });

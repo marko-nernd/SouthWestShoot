@@ -747,3 +747,5 @@ td.rating-comment { min-width: 12rem; max-width: 22rem; white-space: pre-wrap; }
 .login-password input::-ms-reveal {display:none}
 .login-password .form-message {margin:0;font-size:14px;line-height:1.45}
 [data-login-cooldown] {opacity:.8;cursor:default}
+
+.lockout-clock{color:var(--orange);font-variant-numeric:tabular-nums;white-space:nowrap}

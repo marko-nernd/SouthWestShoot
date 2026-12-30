@@ -733,3 +733,17 @@ td.rating-comment { min-width: 12rem; max-width: 22rem; white-space: pre-wrap; }
 .studio-panel .form-grid{grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr))}
 
 .studio-panel [data-cancel-edit][hidden]{display:none}
+
+.login-password {display:grid;gap:8px;min-width:0}
+.login-password-control {position:relative}
+.platform-form .login-password-control input {display:block;width:100%;padding-right:52px}
+.login-eye {
+ position:absolute;right:1px;top:50%;transform:translateY(-50%);display:grid;place-items:center;
+ width:44px;height:42px;border:none;background:transparent;color:#c8cdc6;cursor:pointer;
+}
+.login-eye:hover,.login-eye:focus-visible,.login-password-control input[type="text"] + .login-eye {color:var(--orange)}
+.login-eye:focus-visible {outline:2px solid currentColor;outline-offset:-4px}
+.login-password-control input[type="password"] + .login-eye .eye-slash {display:none}
+.login-password input::-ms-reveal {display:none}
+.login-password .form-message {margin:0;font-size:14px;line-height:1.45}
+[data-login-cooldown] {opacity:.8;cursor:default}

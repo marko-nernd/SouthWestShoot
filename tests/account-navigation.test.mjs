@@ -1097,3 +1097,24 @@ test('Operations exposes all seven admin tools and member release and waitlist c
  assert.match(html[3],/electronic signature/);
  assert.match(html[4],/Claim spot/);
 });
+
+test('the sign-in eye toggles only the current password and errors sit directly below it',()=>{
+ const source=readFileSync(new URL('../public/account.js',import.meta.url),'utf8');
+ const context={document:{addEventListener(){}},escapeHTML:String};
+ const [page,toggle]=runInNewContext(source+'\n[authPage("login"),toggleLoginPassword]',context);
+ assert.match(page,/type="password" autocomplete="current-password"/);
+ assert.match(page,/type="button" data-login-eye aria-label="Show password"/);
+ assert.match(page,/aria-describedby="login-feedback"/);
+ assert.ok(page.indexOf('data-login-eye')<page.indexOf('id="login-feedback"'));
+ assert.ok(page.indexOf('id="login-feedback"')<page.indexOf('type="submit"'));
+ assert.equal((page.match(/class="form-message"/g)||[]).length,1);
+ const input={type:'password',value:'Sample only'};
+ const eye={form:{elements:{namedItem:key=>key==='password'?input:null}},setAttribute(k,v){this[k]=v;}};
+ toggle(eye);
+ assert.equal(input.type,'text');
+ assert.equal(eye['aria-label'],'Hide password');
+ toggle(eye);
+ assert.equal(input.type,'password');
+ assert.equal(input.value,'Sample only');
+ assert.equal(eye['aria-label'],'Show password');
+});

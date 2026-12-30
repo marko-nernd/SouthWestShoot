@@ -1,5 +1,5 @@
 let currentUser=null,accountPageVersion=0,adminData=null;
-async function api(url,method='GET',data){const response=await fetch(url,{method,credentials:'same-origin',headers:method==='GET'?{}:{'Content-Type':'application/json','X-SW-Request':'1'},...(data===undefined?{}:{body:JSON.stringify(data)})});const result=await response.json();if(!response.ok)throw Object.assign(new Error(result.error||'Request failed.'),{status:response.status});return result;}
+async function api(url,method='GET',data){const response=await fetch(url,{method,credentials:'same-origin',headers:method==='GET'?{}:{'Content-Type':'application/json','X-SW-Request':'1'},...(data===undefined?{}:{body:JSON.stringify(data)})});const result=await response.json();if(!response.ok)throw Object.assign(new Error(result.error||'Request failed.'),{status:response.status,retryAfter:Number(response.headers?.get('Retry-After'))});return result;}
 async function loadSession(){currentUser=(await api('/api/me')).user;}
 let notificationBadge={userId:null,count:0,ratings:0,dueSoon:0},notificationRequest=0;
 const canReadNotifications=user=>user&&!user.requiresEmailVerification&&!user.mustChangePassword&&(user.role!=='admin'||user.staffPermissions?.includes('notifications'));
@@ -189,7 +189,28 @@ function socialFields(profile) {
   field('X username','xHandle',profile.xHandle,'text','maxlength="16" autocapitalize="none" spellcheck="false" placeholder="@username"')+
   field('YouTube handle','youtubeHandle',profile.youtubeHandle,'text','maxlength="31" autocapitalize="none" spellcheck="false" placeholder="@username"');
 }
-function authPage(kind){const signup=kind==='signup';return `<section class="auth-layout"><div class="auth-story"><p class="eyebrow"><span class="dot"></span> THE ${esc(siteTitle())} COMMUNITY</p><h1>${signup?'Your people.<br>Your next <em>chapter.</em>':'Back to<br><em>creating.</em>'}</h1><p>${signup?'A space for models and photographers to connect, build a portfolio, and join the next shoot.':'Your profile, shoot requests, and creative connections. Right where you left them.'}</p><img src="assets/hero.jpg" alt="South Mountain, Arizona"><span>ROOTED IN ARIZONA. BUILT AROUND YOU.</span></div><div class="auth-card"><p class="eyebrow">${signup?'MAKE YOURSELF AT HOME':'WELCOME BACK'}</p><h2>${signup?'Join the community.':'Sign in.'}</h2><form class="platform-form" data-form="${kind}">${signup?`<div class="form-grid">${nameFields(undefined,true)}</div>${field('Referral code (optional)','referral',typeof location!=='undefined'&&location.search?new URLSearchParams(location.search).get('ref')||'':'','text','maxlength="60"')}`:''}${field('Email address','email','','email','autocomplete="email" required')}${signup?`<label>I’m joining as<select name="role" required><option value="model">Model</option><option value="photographer">Photographer</option></select></label>`:''}${field('Password','password','','password',`autocomplete="${signup?'new-password':'current-password'}" minlength="${signup?8:1}" maxlength="200" required`)}${signup?'<label class="check-label"><input type="checkbox" name="marketing"> Email me shoot offers and promotions</label><small>Use at least 8 characters. An admin reviews every new account.</small>':''}${formMessage}<button class="button" type="submit">${signup?'Create my account':'Sign in'} ↗</button></form><p class="auth-switch">${signup?'Already part of the community? <a href="#login">Sign in</a>':'New around here? <a href="#signup">Create an account</a>'}</p>${signup?'':`<p class="help-copy">Forgot your password? <a href="#forgot-password">Send a reset link</a>.</p>`}</div></section>`;}
+function loginPasswordField(){
+ return `<div class="login-password">
+  <label for="login-password">Password</label>
+  <div class="login-password-control">
+   <input id="login-password" name="password" type="password" autocomplete="current-password" maxlength="200" required aria-describedby="login-feedback">
+   <button class="login-eye" type="button" data-login-eye aria-label="Show password" title="Show password" aria-controls="login-password">
+    <svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8">
+     <path d="M2 12C4.6 6.8 8 4.5 12 4.5S19.4 6.8 22 12c-2.6 5.2-6 7.5-10 7.5S4.6 17.2 2 12Z"/>
+     <circle cx="12" cy="12" r="3.25"/><path class="eye-slash" d="M3 3l18 18"/>
+    </svg>
+   </button>
+  </div>
+  <p id="login-feedback" class="form-message" role="status" aria-live="polite" aria-atomic="true"></p>
+ </div>`;
+}
+function toggleLoginPassword(button){
+ const input=button.form.elements.namedItem('password');
+ const show=input.type==='password';
+ input.type=show?'text':'password';
+ button.setAttribute('aria-label',button.title=show?'Hide password':'Show password');
+}
+function authPage(kind){const signup=kind==='signup';return `<section class="auth-layout"><div class="auth-story"><p class="eyebrow"><span class="dot"></span> THE ${esc(siteTitle())} COMMUNITY</p><h1>${signup?'Your people.<br>Your next <em>chapter.</em>':'Back to<br><em>creating.</em>'}</h1><p>${signup?'A space for models and photographers to connect, build a portfolio, and join the next shoot.':'Your profile, shoot requests, and creative connections. Right where you left them.'}</p><img src="assets/hero.jpg" alt="South Mountain, Arizona"><span>ROOTED IN ARIZONA. BUILT AROUND YOU.</span></div><div class="auth-card"><p class="eyebrow">${signup?'MAKE YOURSELF AT HOME':'WELCOME BACK'}</p><h2>${signup?'Join the community.':'Sign in.'}</h2><form class="platform-form" data-form="${kind}">${signup?`<div class="form-grid">${nameFields(undefined,true)}</div>${field('Referral code (optional)','referral',typeof location!=='undefined'&&location.search?new URLSearchParams(location.search).get('ref')||'':'','text','maxlength="60"')}`:''}${field('Email address','email','','email','autocomplete="email" required')}${signup?`<label>I’m joining as<select name="role" required><option value="model">Model</option><option value="photographer">Photographer</option></select></label>`:''}${signup?field('Password','password','','password','autocomplete="new-password" minlength="8" maxlength="200" required'):loginPasswordField()}${signup?'<label class="check-label"><input type="checkbox" name="marketing"> Email me shoot offers and promotions</label><small>Use at least 8 characters. An admin reviews every new account.</small>':''}${signup?formMessage:''}<button class="button" type="submit">${signup?'Create my account':'Sign in'} ↗</button></form><p class="auth-switch">${signup?'Already part of the community? <a href="#login">Sign in</a>':'New around here? <a href="#signup">Create an account</a>'}</p>${signup?'':`<p class="help-copy">Forgot your password? <a href="#forgot-password">Send a reset link</a>.</p>`}</div></section>`;}
 function profileForm() {
  const p=currentUser.profile??{},model=currentUser.role==='model';
  return `<section class="work-panel"><div class="panel-heading"><div><p class="eyebrow">YOUR PUBLIC PROFILE</p><h2>Make your introduction.</h2></div><div data-profile-avatar>${avatar(currentUser)}</div></div>
@@ -2462,7 +2483,49 @@ async function leaveAccount(message,type='success') {
  if(location.hash==='#home')render();else location.hash='home';
  notify(message,type);
 }
-async function busyForm(form,fn){const button=$('button[type="submit"]',form)||$('button',form),message=$('.form-message',form);if(button.disabled)return;button.disabled=true;if(message)message.textContent='Saving…';try{await fn();}catch(e){if(message){message.textContent=e.message;message.classList.add('error-copy');}else notify(e.message,'danger');}finally{button.disabled=false;}}
+function waitForSignIn(form,seconds){
+ const button=form.querySelector('button[type="submit"]'),email=form.elements.namedItem('email');
+ const address=email.value.trim().toLowerCase(),until=Date.now()+seconds*1000;
+ const original=button.textContent;
+ button.dataset.loginCooldown='';
+ function tick(){
+  if(!form.isConnected)return;
+  const left=Math.ceil((until-Date.now())/1000);
+  if(left<=0||address!==email.value.trim().toLowerCase()){
+   button.disabled=false;
+   delete button.dataset.loginCooldown;
+   button.textContent=original;
+   form.querySelector('.form-message').textContent='';
+   return;
+  }
+  button.textContent=`Try again in ${Math.floor(left/60)}:${String(left%60).padStart(2,'0')}`;
+  setTimeout(tick,1000);
+ }
+ tick();
+}
+async function busyForm(form,fn){
+ const button=$('button[type="submit"]',form)||$('button',form),message=$('.form-message',form);
+ if(button.disabled)return;
+ const signingIn=form.dataset?.form==='login';
+ let locked=false;
+ button.disabled=true;
+ if(message){
+  message.classList.remove('error-copy');
+  message.textContent=signingIn?'Signing in…':'Saving…';
+ }
+ try{await fn();}
+ catch(e){
+  if(!message){notify(e.message,'danger');return;}
+  message.textContent=e.message;
+  message.classList.add('error-copy');
+  if(signingIn&&e.status===429&&e.retryAfter>0){
+   locked=true;
+   waitForSignIn(form,e.retryAfter);
+  }
+ }finally{
+  if(!locked)button.disabled=false;
+ }
+}
 document.addEventListener('submit',e=>{const form=e.target;if(!form.matches('[data-form]'))return;e.preventDefault();busyForm(form,async()=>{
  const formData=new FormData(form),data=Object.fromEntries(formData),kind=form.dataset.form;
  if(kind==='profile'||kind==='member-edit'){
@@ -2814,6 +2877,8 @@ document.addEventListener('submit',e=>{const form=e.target;if(!form.matches('[da
  });});
 async function accountAction(button,fn){if(button.disabled)return;button.disabled=true;try{await fn();}catch(e){notify(e.message,'danger');}finally{button.disabled=false;}}
 document.addEventListener('click',e=>{
+ const eye=e.target.closest('[data-login-eye]');
+ if(eye){toggleLoginPassword(eye);return;}
  const menu=$('[data-account-menu]');
  if(menu?.open&&(!menu.contains(e.target)||e.target.closest('.account-menu-panel a')))menu.open=false;
  const profile=e.target.closest('[data-shoot-profile]');

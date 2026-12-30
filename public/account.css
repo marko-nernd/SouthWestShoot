@@ -721,3 +721,15 @@ td.rating-comment { min-width: 12rem; max-width: 22rem; white-space: pre-wrap; }
 .release-copy-list { display:grid; gap:8px; list-style:none; padding:0; margin:10px 0; }
 .release-copy-list li { white-space:normal; }
 .release-copy-list small { display:block; font-size:.78rem; opacity:.8; margin-top:3px; }
+.studio-panel{display:grid;gap:1rem;min-width:0;margin-bottom:1.25rem}
+.studio-panel h3{margin:1rem 0 0;font-size:1.2rem}
+.studio-panel p{line-height:1.6;overflow-wrap:anywhere}
+.studio-panel select,.studio-panel input,.studio-panel textarea{max-width:100%;min-width:0}
+.studio-panel>label{display:grid;gap:.5rem}
+.studio-row{display:flex;align-items:center;flex-wrap:wrap;gap:.65rem;padding:.65rem 0;border-bottom:1px solid #ffffff25}
+.studio-row a:first-child{margin-right:auto}
+.studio-badge{background:#ff8026;color:#161a1a;display:inline-block;text-transform:uppercase;font-size:.8rem;letter-spacing:.05em;padding:.24em .55em;font-weight:700;vertical-align:middle;border-radius:1em}
+.studio-panel form{max-width:780px}
+.studio-panel .form-grid{grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr))}
+
+.studio-panel [data-cancel-edit][hidden]{display:none}

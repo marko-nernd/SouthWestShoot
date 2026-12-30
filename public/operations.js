@@ -1,4 +1,4 @@
-const operationTabs=[['check-in','QR Check-in'],['waitlists','Waitlists'],['releases','Release Forms'],['reminders','Reminders'],['analytics','Analytics'],['inactive','Inactive Accounts'],['backups','Backups']];
+const operationTabs=[['check-in','QR Check-in'],['waitlists','Waitlists'],['releases','Release Forms'],['reminders','Reminders'],['analytics','Profit & Analytics'],['schedule','Schedules'],['reliability','Reliability'],['referrals','Referrals'],['campaigns','Campaigns'],['tests','Test center'],['inactive','Inactive Accounts'],['backups','Backups']];
 const operationPath=(section,eventId)=>'#admin/operations/'+section+(eventId?'/'+encodeURIComponent(eventId):'');
 const operationTime=value=>value?transactionTime(typeof value==='number'||/^\d{12,}$/.test(String(value))?new Date(Number(value)).toISOString():value)||'—':'—';
 const operationButton=(label,action,attributes='',danger=false)=>`<button type="button" class="quiet-button ${danger?'danger':''}" data-operation-action="${action}" ${attributes}>${esc(label)}</button>`;
@@ -12,7 +12,7 @@ function operationEventPicker(section,data){
 }
 function adminOperationNav(section,eventId){
  return `<nav class="operation-tabs" aria-label="Operations">
-  ${operationTabs.filter(([key])=>key!=='backups'||hasStaff('staff')).map(([key,label])=>`<a href="${operationPath(key,['check-in','waitlists','releases'].includes(key)?eventId:null)}" ${key===section?'aria-current="page"':''}>${label}</a>`).join('')}
+  ${operationTabs.filter(([key])=>key!=='backups'||hasStaff('staff')).map(([key,label])=>`<a href="${operationPath(key,['check-in','waitlists','releases','schedule'].includes(key)?eventId:null)}" ${key===section?'aria-current="page"':''}>${label}</a>`).join('')}
  </nav>`;
 }
 function checkInPanel(data){
@@ -79,14 +79,16 @@ function reminderAdminPanel(data){
 function analyticsPanel(data){
  const events=data.events??[],sum=key=>events.reduce((total,event)=>total+Number(event[key]??0),0);
  const active=(data.members??[]).filter(member=>member.status==='approved').reduce((total,member)=>total+member.count,0);
- const stats=[['Approved creatives',active],['Confirmed bookings',sum('modelCount')+sum('photographerCount')],['Live net revenue',formatPrice(sum('gross')-sum('refunds'))],['Checked in',sum('checkins')]];
+ const costed=events.filter(row=>row.profit!=null);
+ const profit=costed.reduce((total,row)=>total+row.profit,0);
+ const stats=[['Recorded profit',costed.length?formatPrice(profit):'—'],['Approved creatives',active],['Confirmed bookings',sum('modelCount')+sum('photographerCount')],['Live net revenue',formatPrice(sum('gross')-sum('refunds'))],['Checked in',sum('checkins')]];
  const rows=events.map(event=>`<tr><td><a class="member-admin-link" href="/shoots/${encodeURIComponent(event.id)}">${esc(event.title)}</a></td><td>${event.modelCount}</td><td>${event.photographerCount}</td><td>${event.checkins}</td><td>${event.waitlist}</td>
   <td>${formatPrice(event.gross)}</td><td>${formatPrice(event.refunds)}</td><td>${formatPrice(event.testGross)}</td>
   <td>${operationForm('expense',`<input type="number" aria-label="Event expenses in USD" min="0" step=".01" name="amount" value="${event.expense===null?'':(event.expense/100).toFixed(2)}" required>`,'Save',`data-event-id="${esc(event.id)}"`)}</td>
-  <td>${event.expense===null?'—':formatPrice(event.gross-event.refunds-event.expense)}</td></tr>`);
+  <td>${event.expense===null?'—':formatPrice(event.profit)}</td><td>${event.margin==null?'—':event.margin.toFixed(1)+'%'}</td></tr>`);
  return `<section class="work-panel"><h2>Admin analytics</h2><div class="stat-grid operation-stats">${stats.map(([label,value])=>`<div><span>${label}</span><strong>${esc(value)}</strong></div>`).join('')}</div>
-  <p class="panel-intro">Live payments and refunds are shown separately from Stripe test payments. Enter actual event expenses to calculate estimated net proceeds.</p>
-  ${opsTable('Event analytics',['Shoot','Models','Photographers','Check-ins','Waitlist','Live gross','Refunds','Test gross','Expenses ($)','Net after expenses'],rows)}
+  <p class="panel-intro">Live payments and refunds are shown separately from Stripe test payments. Profit subtracts refunds and recorded expenses from live revenue. Include provider fees in expenses. Only shoots with saved expenses count toward recorded profit.</p>
+  ${opsTable('Event analytics',['Shoot','Models','Photographers','Check-ins','Waitlist','Live gross','Refunds','Test gross','Expenses ($)','Profit','Margin'],rows)}
  </section>`;
 }
 function inactiveAdminPanel(data){
@@ -111,6 +113,7 @@ function backupAdminPanel(data){
 }
 async function adminOperationsPage(section='check-in',eventId,bookingId){
  section=operationTabs.some(([key])=>key===section)?section:'check-in';
+ if(['schedule','reliability','referrals','campaigns','tests'].includes(section))return studioPanel(section,eventId);
  const query=new URLSearchParams({section,...(eventId&&eventId!=='-'?{event:eventId}:{}),...(bookingId?{booking:bookingId}:{})});
  const data=await api('/api/admin/operations?'+query);
  const panels={'check-in':checkInPanel,waitlists:waitlistPanel,releases:releaseAdminPanel,reminders:reminderAdminPanel,analytics:analyticsPanel,inactive:inactiveAdminPanel,backups:backupAdminPanel};
@@ -132,6 +135,8 @@ function memberReleasePanel(requests){
 function bookingOperations(request){
  const release=request.release,copies=request.releaseCopies??[];
  return `${request.checkedInAt?`<p class="notice">Checked in · ${operationTime(request.checkedInAt)}</p>`:''}
+  ${['apple','google'].filter(provider=>request.wallets?.[provider]).map(provider=>`<a class="quiet-button" href="/api/creative/pass/${provider}/${encodeURIComponent(request.id)}">Add to ${provider==='apple'?'Apple':'Google'} Wallet</a>`).join('')}
+  ${request.checkinQr?'<a class="quiet-button" href="/#dashboard/collaborations">Personal schedule & passes ↗</a>':''}
   ${request.checkinQr&&!request.invoiceQr?`<figure class="transaction-qr"><img src="${esc(request.checkinQr)}" alt="Check-in QR code" width="132" height="132"><figcaption>Show this QR at check-in.</figcaption></figure>`:''}
   ${release?`<section class="booking-release"><h3>${esc(release.title)}</h3>
    ${release.signed?`<p class="status status-approved">Signed · ${operationTime(release.signed_at)}</p><p>Signed by ${esc(release.signer)}</p>`:''}

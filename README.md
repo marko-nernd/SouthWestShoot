@@ -167,3 +167,15 @@ Open **Admin → Staff access** on the website or in the mobile administrator wo
 | Editor | Website copy, community content, slides, partner logos, and website media |
 
 The staff setup link expires in 60 minutes and can be used once. Staff access changes revoke that account’s current sessions. The browser and mobile APIs enforce the same permissions.
+
+## Bookings and creative tools
+
+The Express app creates its additional tables in the configured database at startup. Back up the database first and use the existing database and uploads settings. Run `npm ci` and `npm run build` before restarting. There is no manual import.
+
+- **Dashboard → Collaborations** shows confirmed bookings, the member's own sessions, saved profiles, invitations, invite links and promotion preferences. Collaboration history requires a mutual match and both check-ins. Staff award the public badge manually. Attendance scores stay in Operations.
+- **Admin → Manage shoots → Duplicate** creates a draft with the original dates, pricing, flyer, travel selection and shoot release. Review the dates before publishing. Bookings, individual assignments, transactions and signatures stay with the original.
+- **Admin → Operations** includes schedules, attendance, verification, referral rewards, profit, campaigns and the test center. Record no-shows after a shoot. A referral earns one credit when an approved invitee checks in. Provide the reward separately and record it under Referrals. Credits do not change checkout prices.
+- **Campaigns** uses the existing email configuration plus `CAMPAIGN_POSTAL_ADDRESS` for the footer. New and existing members must opt in. Preview the filtered recipient count before sending. Queue processing rechecks subscription and email address. Use the existing operations job for batches beyond the first 15. A failed attempt appears in campaign history.
+- **Wallet passes** use the existing invoice QR link. Check-in still validates the booking on the server. Set the public HTTPS origin and provider variables in SiteGround. Use PEM values with real line breaks or literal `\n`. Keep keys outside Git. The test center reports whether settings are present. Confirm actual installation and scanning on a device.
+  - [Apple Wallet](https://developer.apple.com/documentation/walletpasses/building-a-pass) requires the pass identifier, team, WWDR intermediate, certificate and signing key listed in `.env.example`. Set the password only for an encrypted key.
+  - [Google Wallet](https://developers.google.com/wallet/generic/web) needs a generic class ID including its issuer prefix and an authorized service account email and private key. Use a test account before enabling general access.

@@ -35,7 +35,12 @@ async function verifySignup(address) {
  assert.equal(response.status,200);
  assert.equal(response.data.signupVerified,true);
 }
-before(async()=>{dir=await mkdtemp(path.join(os.tmpdir(),'sw-platform-test-'));app=await createApp({dataDir:dir,origin:' https://southwestshoot.com/ ',additionalOrigins:'https://preview.example.test/',production:true,mailOptions});await new Promise(r=>app.server.listen(0,'127.0.0.1',r));base='http://127.0.0.1:'+app.server.address().port;const uid=id();await app.store.run("INSERT INTO users(id,email,name,role,password,status,created) VALUES(?,?,?,'admin',?,'approved',?)",uid,'admin@example.test','Admin',await hashPassword(password),new Date().toISOString());admin=await login('admin@example.test');});
+before(async()=>{dir=await mkdtemp(path.join(os.tmpdir(),'sw-platform-test-'));const originalAddress=process.env.CAMPAIGN_POSTAL_ADDRESS;
+ process.env.CAMPAIGN_POSTAL_ADDRESS='123 Fixture Rd, Tucson, AZ';
+ try{app=await createApp({dataDir:dir,origin:' https://southwestshoot.com/ ',additionalOrigins:'https://preview.example.test/',production:true,mailOptions});}finally{
+  if(originalAddress===undefined)delete process.env.CAMPAIGN_POSTAL_ADDRESS;
+  else process.env.CAMPAIGN_POSTAL_ADDRESS=originalAddress;
+ };await new Promise(r=>app.server.listen(0,'127.0.0.1',r));base='http://127.0.0.1:'+app.server.address().port;const uid=id();await app.store.run("INSERT INTO users(id,email,name,role,password,status,created) VALUES(?,?,?,'admin',?,'approved',?)",uid,'admin@example.test','Admin',await hashPassword(password),new Date().toISOString());admin=await login('admin@example.test');});
 after(async()=>{await new Promise(r=>app.server.close(r));const persisted=await connectStore(dir);assert.ok(await persisted.one('SELECT 1 FROM users WHERE email=?','admin@example.test'));assert.ok(await persisted.one('SELECT 1 FROM events WHERE id=?',shoot));await persisted.db.close();await rm(dir,{recursive:true,force:true});});
 test('public archive is seeded and database is not served as a static file',async()=>{const r=await call('/api/public');assert.equal(r.status,200);assert.equal(r.data.events.length,3);assert.ok(r.data.events.every(e=>e.status==='archived'));assert.equal((await call('/data/southwest.sqlite')).status,404);});
 test('public signup accepts eight characters, rejects seven, and creates pending members only',async()=>{assert.equal((await call('/api/signup','POST',{name:'Short password',email:'short@example.test',role:'model',password:'Seven77'})).status,400);assert.equal((await call('/api/signup','POST',{name:'Bad admin',email:'bad@example.test',role:'admin',password})).status,400);let r=await call('/api/signup','POST',{name:'Test Model',email:'model@example.test',role:'model',password});assert.equal(r.status,201);model=r.cookie;modelId=r.data.user.id;assert.equal(r.data.user.status,'pending');assert.equal(r.data.user.profile.published,true);assert.equal(r.data.user.password,undefined);r=await call('/api/signup','POST',{name:'Test Photographer',email:'photo@example.test',role:'photographer',password,published:false});assert.equal(r.data.user.profile.published,true);photographer=r.cookie;photoId=r.data.user.id;assert.equal((await call('/api/members')).data.members.length,0);await verifySignup('model@example.test');await verifySignup('photo@example.test');});
@@ -1880,3 +1885,136 @@ test('event operations manage role waitlists, release versions, QR check-in, rem
  assert.ok(snapshot.tables.users.some(row=>row.id===next.uid));
 });
 function hourForTest(hours){return hours*3_600_000;}
+
+test('creative workspace, private invitations, individual sessions and organizer controls',async()=>{
+ const session=async uid=>{
+  const token=id();
+  await app.store.run('INSERT INTO sessions VALUES(?,?,?)',digest(token),uid,Date.now()+3600000);
+  return 'sw_session='+token;
+ };
+ const staff=await session((await app.store.one("SELECT id FROM users WHERE email='admin@example.test'")).id);
+ const hash=await hashPassword(password),now=new Date().toISOString();
+ async function member(role){
+  const uid=id();
+  await app.store.run("INSERT INTO users(id,email,name,role,password,status,created,profile) VALUES(?,?,?,?,?,'approved',?,?)",uid,uid+'@workspace.example.test','Creative '+role,role,hash,now,JSON.stringify({published:true,location:'Tucson'}));
+  return {uid,session:await session(uid)};
+ }
+ const a=await member('model'),b=await member('photographer'),outside=await member('model');
+ const eventId=id(),date=new Date(Date.now()+864000000).toISOString().slice(0,10);
+ const event={id:eventId,title:'Creative test',status:'published',category:'Studio',image:'/assets/hero.jpg',location:'Phoenix',timeZone:'America/Phoenix',
+  startsAt:date+'T17:00:00.000Z',endsAt:date+'T21:00:00.000Z',schedule:[{date,startTime:'10:00',endTime:'14:00'}],
+  capacity:2,modelSpots:1,photographerSpots:1,priceCents:0,modelPriceCents:0,photographerPriceCents:0};
+ await app.store.run('INSERT INTO events VALUES(?,?)',eventId,JSON.stringify(event));
+ const uiSources=await Promise.all(['account','operations','studio'].map(name=>readFile(new URL('../public/'+name+'.js',import.meta.url),'utf8')));
+ const {runInNewContext}=await import('node:vm');
+ const ui=runInNewContext(uiSources.join('\n')+`
+ currentUser={role:'admin',staffPermissions:['admin-operations','staff']};
+ ({studioPanel,creativePanel})`,{
+  document:{addEventListener(){}},location:{origin:'https://example.test'},escapeHTML:String,formatPrice:String,
+  locationLabel:String,URLSearchParams,brandText:String,uiIcon:()=>'',siteTitle:()=> 'Southwest Shoot',
+  fetch:async route=>{
+   const response=await call(route,'GET',undefined,staff);
+   return {ok:response.status===200,status:response.status,json:async()=>response.data};
+  }
+ });
+ const studio=(route,input,who=staff)=>call('/api/admin/studio/'+route,input?'POST':'GET',input,who);
+ const workspace=(who,input)=>call('/api/creative/workspace',input?'POST':'GET',input,who.session);
+ const success=async promise=>{
+  const r=await promise;
+  assert.ok([200,201].includes(r.status),r.status+' '+JSON.stringify(r.data?.error));
+  return r.data;
+ };
+ const book=who=>success(call('/api/requests','POST',{eventId,prepareOnly:true},who.session));
+ const {requestId}=await book(a);
+ await book(b);
+ assert.equal((await studio('tests',undefined,a.session)).status,403);
+ const copy=(await success(studio('duplicate',{eventId}))).event;
+ assert.equal(copy.status,'draft');
+ assert.deepEqual(copy.schedule,event.schedule);
+ assert.equal((await success(studio('schedule?event='+copy.id))).attendees.length,0);
+ const roster=await success(studio('schedule?event='+eventId));
+ assert.equal(roster.attendees.length,2);
+ const slot={eventId,requestId,action:'slot',date,start:'10:30',end:'11:00',location:'Set 1',note:'Meet by door'};
+ await success(studio('schedule',slot));
+ assert.equal((await studio('schedule',slot)).status,409);
+ assert.equal((await success(workspace(a))).shoots[0].slots.length,1);
+ assert.equal((await success(workspace(b))).shoots[0].slots.length,0);
+ const pair={action:'pair',eventId,memberId:b.uid,state:'requested'};
+ assert.equal((await workspace(outside,pair)).status,403);
+ await success(workspace(a,pair));
+ const incoming=await success(workspace(b));
+ assert.equal(incoming.shoots[0].people[0].incoming,true);
+ assert.match(ui.creativePanel(incoming),/Accept/);
+ assert.match(ui.creativePanel(await success(workspace(a))),/Set 1/);
+ for(const section of ['schedule','campaigns','reliability','referrals','tests']){
+  const html=await ui.studioPanel(section,eventId);
+  assert.match(html,/studio-panel/);
+  assert.doesNotMatch(html,/undefined/);
+ }
+
+ assert.equal((await workspace(a,{...pair,state:'accepted'})).status,409);
+ await success(workspace(b,{...pair,memberId:a.uid,state:'accepted'}));
+ await success(workspace(a,{action:'favorite',memberId:b.uid,enabled:true}));
+ assert.equal((await success(workspace(a))).favorites[0].id,b.uid);
+ assert.equal((await success(workspace(b))).favorites.length,0);
+ await success(studio('reliability',{action:'badge',memberId:a.uid,enabled:true}));
+ assert.equal((await success(workspace(a))).verified,true);
+ assert.equal((await success(studio('reliability'))).members.find(m=>m.id===a.uid).score,null);
+ await success(workspace(a,{action:'marketing',enabled:true}));
+ const campaign={role:'model',location:'Tucson',past:'',subject:'Invitation',message:'Creative meetup',action:'preview'};
+ assert.equal((await success(studio('campaigns',campaign))).total,1);
+ await app.store.run('INSERT INTO creative_referrals(invitee,referrer) VALUES(?,?)',b.uid,outside.uid);
+ const invited=async()=>(await success(studio('referrals'))).rows.find(row=>row.invitee===b.uid);
+ assert.equal((await invited()).status,'pending');
+ await success(studio('schedule',{action:'remove-slot',eventId,slotId:(await success(workspace(a))).shoots[0].slots[0].id}));
+ assert.equal((await success(workspace(a))).shoots[0].slots.length,0);
+ const token=id();
+ await app.store.run('INSERT INTO creative_unsubscribes VALUES(?,?)',token,a.uid);
+ await success(call('/api/creative/unsubscribe','POST',{code:token}));
+ assert.equal((await success(workspace(a))).marketing,false);
+ assert.equal((await studio('tests',{action:'notification',memberId:a.uid})).status,400);
+ await success(studio('tests',{action:'notification',memberId:a.uid,confirm:true}));
+ assert.equal((await success(studio('tests',{action:'stripe'}))).status,'unconfigured');
+ await success(studio('tests',{action:'email'}));
+ assert.equal((await studio('campaigns',{...campaign,action:'send'})).status,409);
+ await success(workspace(a,{action:'marketing',enabled:true}));
+ const preview=await success(studio('campaigns',campaign));
+ const mailing={...campaign,action:'send',confirm:true,fingerprint:preview.fingerprint};
+ assert.equal((await studio('campaigns',{...mailing,message:'Edited after preview'})).status,409);
+ const sent=await success(studio('campaigns',mailing));
+ assert.equal(sent.queued,1);
+ let delivery;
+ for(let attempt=0;attempt<50;attempt++){
+  delivery=outgoing.find(msg=>msg.subject===campaign.subject&&msg.to.address===a.uid+'@workspace.example.test');
+  if(delivery)break;
+  await new Promise(resolve=>setTimeout(resolve,10));
+ }
+ assert.ok(delivery);
+ assert.match(delivery.text,/123 Fixture Rd/);
+ const optOut=delivery.text.match(/#unsubscribe\/([a-f0-9]{36})/)[1];
+ await success(call('/api/creative/unsubscribe','POST',{code:optOut}));
+ assert.equal((await success(studio('campaigns',campaign))).total,0);
+ const past={...event,startsAt:'2020-01-01T10:00:00.000Z',endsAt:'2020-01-01T14:00:00.000Z',schedule:[{date:'2020-01-01',startTime:'10:00',endTime:'14:00'}]};
+ await app.store.run('UPDATE events SET data=? WHERE id=?',JSON.stringify(past),eventId);
+ const mark={action:'missed',requestId,eventId};
+ await success(studio('schedule',mark));
+ const metrics=async()=>(await success(studio('reliability'))).members.find(m=>m.id===a.uid);
+ assert.equal((await metrics()).score,0);
+ await success(studio('schedule',{...mark,action:'clear'}));
+ assert.equal((await metrics()).score,null);
+ for(const booking of roster.attendees)await app.store.run('INSERT INTO event_checkins VALUES(?,?,?)',booking.id,now,(await app.store.one("SELECT id FROM users WHERE email='admin@example.test'")).id);
+ assert.equal((await invited()).status,'earned');
+ const reward={action:'redeem',memberId:b.uid,reward:'Studio print'};
+ await success(studio('referrals',reward));
+ assert.equal((await studio('referrals',reward)).status,409);
+ assert.equal((await success(workspace(outside))).referrals[0].reward,'Studio print');
+ assert.equal((await metrics()).score,100);
+ assert.equal((await success(workspace(a))).history[0].partners[0].id,b.uid);
+ assert.equal((await studio('schedule',mark)).status,409);
+ await success(workspace(a,{action:'marketing',enabled:false}));
+ assert.equal((await success(studio('campaigns',campaign))).total,0);
+ for(const name of ['tests','campaigns','referrals'])await success(studio(name));
+ const pdf=await fetch(base+'/api/admin/studio/sample-pdf',{headers:{cookie:staff}});
+ assert.equal(pdf.status,200);
+ assert.equal((await pdf.text()).slice(0,4),'%PDF');
+});

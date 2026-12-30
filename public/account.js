@@ -44,7 +44,7 @@ const menuLabel=(id,label)=>`<span class="icon-label">${uiIcon(workspaceIcons[id
 function accountMenu(user) {
  const links=user.requiresEmailVerification?[['#verify-email','Verify email']]:user.role==='admin'
   ? [['#admin','Admin dashboard'],['#admin/security','My password']]
-  : [['#dashboard','Dashboard'],['#dashboard/profile','My profile'],['#dashboard/requests','My shoot requests'],['#dashboard/payments','My payments']];
+  : [['#dashboard','Dashboard'],['#dashboard/collaborations','Collaborations'],['#dashboard/profile','My profile'],['#dashboard/requests','My shoot requests'],['#dashboard/payments','My payments']];
  const showInbox=canReadNotifications(user);
  return `<details class="account-menu" data-account-menu>
   <summary>${avatar(user)}<span>Account</span>${showInbox?unreadBadge(user):''}${showInbox&&user.role!=='admin'?ratingAlertBadge(user):''}<span class="account-menu-caret" aria-hidden="true">⌄</span></summary>
@@ -189,7 +189,7 @@ function socialFields(profile) {
   field('X username','xHandle',profile.xHandle,'text','maxlength="16" autocapitalize="none" spellcheck="false" placeholder="@username"')+
   field('YouTube handle','youtubeHandle',profile.youtubeHandle,'text','maxlength="31" autocapitalize="none" spellcheck="false" placeholder="@username"');
 }
-function authPage(kind){const signup=kind==='signup';return `<section class="auth-layout"><div class="auth-story"><p class="eyebrow"><span class="dot"></span> THE ${esc(siteTitle())} COMMUNITY</p><h1>${signup?'Your people.<br>Your next <em>chapter.</em>':'Back to<br><em>creating.</em>'}</h1><p>${signup?'A space for models and photographers to connect, build a portfolio, and join the next shoot.':'Your profile, shoot requests, and creative connections. Right where you left them.'}</p><img src="assets/hero.jpg" alt="South Mountain, Arizona"><span>ROOTED IN ARIZONA. BUILT AROUND YOU.</span></div><div class="auth-card"><p class="eyebrow">${signup?'MAKE YOURSELF AT HOME':'WELCOME BACK'}</p><h2>${signup?'Join the community.':'Sign in.'}</h2><form class="platform-form" data-form="${kind}">${signup?`<div class="form-grid">${nameFields(undefined,true)}</div>`:''}${field('Email address','email','','email','autocomplete="email" required')}${signup?`<label>I’m joining as<select name="role" required><option value="model">Model</option><option value="photographer">Photographer</option></select></label>`:''}${field('Password','password','','password',`autocomplete="${signup?'new-password':'current-password'}" minlength="${signup?8:1}" maxlength="200" required`)}${signup?'<small>Use at least 8 characters. An admin reviews every new account.</small>':''}${formMessage}<button class="button" type="submit">${signup?'Create my account':'Sign in'} ↗</button></form><p class="auth-switch">${signup?'Already part of the community? <a href="#login">Sign in</a>':'New around here? <a href="#signup">Create an account</a>'}</p>${signup?'':`<p class="help-copy">Forgot your password? <a href="#forgot-password">Send a reset link</a>.</p>`}</div></section>`;}
+function authPage(kind){const signup=kind==='signup';return `<section class="auth-layout"><div class="auth-story"><p class="eyebrow"><span class="dot"></span> THE ${esc(siteTitle())} COMMUNITY</p><h1>${signup?'Your people.<br>Your next <em>chapter.</em>':'Back to<br><em>creating.</em>'}</h1><p>${signup?'A space for models and photographers to connect, build a portfolio, and join the next shoot.':'Your profile, shoot requests, and creative connections. Right where you left them.'}</p><img src="assets/hero.jpg" alt="South Mountain, Arizona"><span>ROOTED IN ARIZONA. BUILT AROUND YOU.</span></div><div class="auth-card"><p class="eyebrow">${signup?'MAKE YOURSELF AT HOME':'WELCOME BACK'}</p><h2>${signup?'Join the community.':'Sign in.'}</h2><form class="platform-form" data-form="${kind}">${signup?`<div class="form-grid">${nameFields(undefined,true)}</div>${field('Referral code (optional)','referral',typeof location!=='undefined'&&location.search?new URLSearchParams(location.search).get('ref')||'':'','text','maxlength="60"')}`:''}${field('Email address','email','','email','autocomplete="email" required')}${signup?`<label>I’m joining as<select name="role" required><option value="model">Model</option><option value="photographer">Photographer</option></select></label>`:''}${field('Password','password','','password',`autocomplete="${signup?'new-password':'current-password'}" minlength="${signup?8:1}" maxlength="200" required`)}${signup?'<label class="check-label"><input type="checkbox" name="marketing"> Email me shoot offers and promotions</label><small>Use at least 8 characters. An admin reviews every new account.</small>':''}${formMessage}<button class="button" type="submit">${signup?'Create my account':'Sign in'} ↗</button></form><p class="auth-switch">${signup?'Already part of the community? <a href="#login">Sign in</a>':'New around here? <a href="#signup">Create an account</a>'}</p>${signup?'':`<p class="help-copy">Forgot your password? <a href="#forgot-password">Send a reset link</a>.</p>`}</div></section>`;}
 function profileForm() {
  const p=currentUser.profile??{},model=currentUser.role==='model';
  return `<section class="work-panel"><div class="panel-heading"><div><p class="eyebrow">YOUR PUBLIC PROFILE</p><h2>Make your introduction.</h2></div><div data-profile-avatar>${avatar(currentUser)}</div></div>
@@ -1070,7 +1070,7 @@ function workspaceShell(active,body,admin=false,current=active){
    ...(!hasStaff('shoots')?[['destination-travel','Destination travel']]:[]),['requests','Attendance requests'],
    ['payments','Payments'],['operations','Operations'],['notifications','Notifications'],['website','Website content'],['media','Media'],
    ['settings','Settings'],['emails','Email templates'],['security','My password']]
-  : [['overview','Dashboard'],['profile','My profile'],['portfolio','Portfolio'],['requests','My shoot requests'],['waitlists','My waitlists'],['releases','Release forms'],
+  : [['overview','Dashboard'],['collaborations','Collaborations'],['profile','My profile'],['portfolio','Portfolio'],['requests','My shoot requests'],['waitlists','My waitlists'],['releases','Release forms'],
    ['payments','Payments'],['notifications','Notifications'],['security','Account settings']];
  const link=([id,label])=>{
   const href=admin?'admin/'+id:id==='overview'?'dashboard':'dashboard/'+id;
@@ -1116,7 +1116,7 @@ function memberCard(u) {
  return `<a href="${profileHref(u)}" class="creative-card creative-card-member" aria-label="View profile of ${esc(u.name)}, ${roleLabel(u.role)}">
   <div class="creative-image">
    ${u.profile.avatar?`<img src="/media/${esc(u.profile.avatar)}" alt="" loading="lazy">`:`<span class="creative-initials" aria-hidden="true">${esc(u.name.slice(0,1))}</span>`}
-   <div class="creative-card-identity"><h3>${esc(u.name)}</h3><p>${roleLabel(u.role)}</p></div>
+   <div class="creative-card-identity"><h3>${esc(u.name)}${u.verified?' <span class="studio-badge" title="Verified member" aria-label="Verified member">✓</span>':''}</h3><p>${roleLabel(u.role)}</p></div>
    <span class="creative-card-action" aria-hidden="true">View profile ↗</span>
   </div>
  </a>`;
@@ -1169,7 +1169,9 @@ function memberProfileContent(u,includePortfolio=true) {
 }
 function memberProfile(u) {
  return page(u.blurred?'Creative profile':esc(u.name),u.blurred?'SOUTHWEST SHOOT':'MEET THE CREATIVE',
-  `<section class="section profile-page">${memberProfileContent(u)}</section>`);
+  `<section class="section profile-page">${u.verified?'<span class="studio-badge">✓ Verified member</span>':''}
+   ${typeof u.favorite==='boolean'?`<button class="quiet-button" data-creative="favorite" data-member-id="${esc(u.id)}" data-enabled="${!u.favorite}">${u.favorite?'Remove favorite':'Save favorite'}</button>`:''}
+   ${memberProfileContent(u)}</section>`);
 }
 function ownProfilePreview(user,publicMember) {
  return page(esc(user.name),'PUBLIC PROFILE PREVIEW',`<section class="section profile-page">
@@ -1540,7 +1542,7 @@ function adminShoots({events,removedDrafts=[]}) {
   <td>${adminSpotSummary(event)}</td>
   <td>Models ${admissionLabel(admissionPrice(event,'model'))} · Photographers ${admissionLabel(admissionPrice(event,'photographer'))}</td>
   <td>${badge(event.status)}</td>
-  <td><div class="ledger-actions"><button type="button" data-edit-event="${esc(event.id)}" aria-label="Edit ${esc(brandText(event.title))}">Edit ↗</button>
+  <td><div class="ledger-actions"><button type="button" data-studio="duplicate" data-event-id="${esc(event.id)}">Duplicate</button><button type="button" data-edit-event="${esc(event.id)}" aria-label="Edit ${esc(brandText(event.title))}">Edit ↗</button>
    ${event.status==='draft'?`<a class="quiet-button" href="#admin/shoot-preview/${encodeURIComponent(event.id)}" aria-label="Preview ${esc(brandText(event.title))}">Preview ↗</a>
    <button type="button" data-remove-draft="${esc(event.id)}" aria-label="Remove ${esc(brandText(event.title))}">Remove</button>`:''}
    ${event.ratingsAvailable&&hasStaff('admin-operations')?`<a class="quiet-button" href="${shootUrl(event.id)}">View ratings ↗</a>`:''}
@@ -2144,6 +2146,9 @@ async function renderAccountPage(hash){const version=++accountPageVersion;const 
   }
   return;
  }
+ if(view==='unsubscribe'){
+  show(page('Email preferences','PROMOTIONS',`<section class="section"><button class="button" data-creative="unsubscribe" data-code="${esc(sub||'')}">Unsubscribe from promotions</button></section>`));return;
+ }
  if(view==='verify-email'){
   if(!sub){
    if(currentUser&&!currentUser.requiresEmailVerification){location.hash=currentUser.role==='admin'?'admin':'dashboard';return;}
@@ -2218,12 +2223,13 @@ async function renderAccountPage(hash){const version=++accountPageVersion;const 
    show(ownProfilePreview(currentUser,member),'Public profile preview');
    return;
   }
-  const active=['profile','portfolio','requests','waitlists','releases','payments','notifications','security'].includes(sub)?sub:'overview';
+  const active=['collaborations','profile','portfolio','requests','waitlists','releases','payments','notifications','security'].includes(sub)?sub:'overview';
   let content;
   if(active==='profile'){
    const {requests}=await api('/api/my-requests');
    content=ratingAlertMarkup(requests)+profileForm();
   }
+  else if(active==='collaborations')content=currentUser.status==='approved'?creativePanel(await api('/api/creative/workspace')):'<p>Collaborations open after approval.</p>';
   else if(active==='portfolio')content=portfolioPanel();
   else if(active==='waitlists')content=memberWaitlistPanel((await api('/api/operations/waitlists')).entries);
   else if(active==='notifications'){
@@ -2557,6 +2563,7 @@ document.addEventListener('submit',e=>{const form=e.target;if(!form.matches('[da
   return;
  }
  if(kind==='signup'||kind==='login'){
+  if(kind==='signup')data.marketing=formData.has('marketing');
   const result=await api('/api/'+kind,'POST',data);
   currentUser=result.user;
   await loadPublic().catch(()=>{priceRole=null;});

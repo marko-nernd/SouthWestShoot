@@ -363,7 +363,7 @@ function breadcrumbTrail(hash,title=''){
    if(sub==='notifications'&&detail==='thread')crumbs.push(['Conversation']);
    if(view==='admin'&&sub==='members'&&detail)crumbs.push([title||'Member profile']);
    if(view==='dashboard'&&sub==='requests'&&detail==='ratings')crumbs.push(['Pending ratings']);
-   if(view==='admin'&&sub==='operations'&&detail)crumbs.push([({'check-in':'QR Check-in',waitlists:'Waitlists',releases:'Release Forms',reminders:'Reminders',analytics:'Analytics',inactive:'Inactive Accounts',backups:'Backups'})[detail]||'Operations']);
+   if(view==='admin'&&sub==='operations'&&detail)crumbs.push([({'check-in':'QR Check-in',waitlists:'Waitlists',releases:'Release Forms',reminders:'Reminders',analytics:'Profit & Analytics',schedule:'Schedules',reliability:'Reliability',referrals:'Referrals',campaigns:'Campaigns',tests:'Test center',inactive:'Inactive Accounts',backups:'Backups'})[detail]||'Operations']);
   }
  }else if(Object.hasOwn(breadcrumbPages,view)){
   if(view==='forgot-password'||view==='reset')crumbs.push([breadcrumbPages.login,'/#login']);
@@ -385,11 +385,11 @@ function render(){stopStripeCheckout();
 const profilePath=location.pathname?.match(/^\/(model|photographer)\/([^/]+)\/?$/);
 const shootPath=location.pathname?.match(/^\/shoots\/([A-Za-z0-9_-]+)\/?$/);
 const shoot=shootPath?events.find(event=>event.id===shootPath[1]):null;
-const hash=location.hash.slice(1)||(profilePath?'member':shootPath?'shoot':'home'),next=hash.split('/')[0];route=['home','shoot','shoots','about','saved','login','signup','dashboard','admin','members','member','reset','forgot-password','verify-email','confirm-email-change','invoice','checkout','support','mobile-payment'].includes(next)?next:'home';
+const hash=location.hash.slice(1)||(profilePath?'member':shootPath?'shoot':'home'),next=hash.split('/')[0];route=['home','shoot','shoots','about','saved','login','signup','dashboard','admin','members','member','reset','forgot-password','verify-email','unsubscribe','confirm-email-change','invoice','checkout','support','mobile-payment'].includes(next)?next:'home';
 updateAccountHeader();
 renderBreadcrumbs(route===next?hash:route,shoot?.title?brandText(shoot.title):'');
 if(route==='member'&&profilePath&&!location.hash)void renderNamedProfile(profilePath[1],profilePath[2]);
-else if(['login','signup','dashboard','admin','members','member','reset','forgot-password','verify-email','confirm-email-change','invoice','checkout','support'].includes(route)){renderAccountPage(hash);}
+else if(['login','signup','dashboard','admin','members','member','reset','forgot-password','verify-email','unsubscribe','confirm-email-change','invoice','checkout','support'].includes(route)){renderAccountPage(hash);}
 else {main.innerHTML=route==='mobile-payment'?`<section class="page-heading"><h1>Return to the app</h1>
  <p>Open the Southwest Shoot app and check your booking for the latest payment status.</p></section>`:route==='shoot'?shootPage(shoot):route==='home'?home():route==='shoots'||route==='saved'?shoots(route==='saved'):`<section class="page-heading"><p class="eyebrow"><span class="dot"></span> ROOTED IN THE SOUTHWEST</p><h1>Make work.<br><em>Make connections.</em></h1><p>A creative community for people who would rather be out making something.</p></section>${community()}${cta()}`;
 if(route==='shoot'&&shoot){

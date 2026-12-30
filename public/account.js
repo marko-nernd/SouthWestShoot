@@ -1,7 +1,7 @@
 let currentUser=null,accountPageVersion=0,adminData=null;
 async function api(url,method='GET',data){const response=await fetch(url,{method,credentials:'same-origin',headers:method==='GET'?{}:{'Content-Type':'application/json','X-SW-Request':'1'},...(data===undefined?{}:{body:JSON.stringify(data)})});const result=await response.json();if(!response.ok)throw Object.assign(new Error(result.error||'Request failed.'),{status:response.status,retryAfter:Number(response.headers?.get('Retry-After'))});return result;}
 async function loadSession(){currentUser=(await api('/api/me')).user;}
-let notificationBadge={userId:null,count:0,ratings:0,dueSoon:0},notificationRequest=0;
+let notificationBadge={userId:null,count:0,ratings:0,dueSoon:0,locked:0},notificationRequest=0;
 const canReadNotifications=user=>user&&!user.requiresEmailVerification&&!user.mustChangePassword&&(user.role!=='admin'||user.staffPermissions?.includes('notifications'));
 function unreadBadge(user) {
  const count=notificationBadge.userId===user.id?notificationBadge.count:0;
@@ -11,12 +11,30 @@ function ratingAlertBadge(user){
  const count=notificationBadge.userId===user.id?notificationBadge.ratings:0;
  return `<span class="notification-count rating-alert-count" data-rating-alert-count ${count?'':'hidden'} aria-label="${count} shoots with ratings pending">${count>99?'99+':count}</span>`;
 }
+let lockBadgeTimeout;
+function lockoutBadge(user,summary=false){
+ const n=notificationBadge.userId===user.id?notificationBadge.locked:0;
+ return `<span class="notification-count lockout-alert" data-lockout-badge ${n?'':'hidden'} aria-label="${n} locked ${n===1?'account':'accounts'}">${summary?uiIcon('lock'):''}<span>${n>99?'99+':n}</span></span>`;
+}
+function refreshLockBadge(count,nextExpiryMs){
+ if(lockBadgeTimeout)clearTimeout(lockBadgeTimeout);
+ notificationBadge.locked=count;
+ for(const badge of $$('[data-lockout-badge]')){
+  badge.querySelector('span').textContent=count>99?'99+':count;
+  badge.hidden=!count;
+  badge.setAttribute('aria-label',count+' locked '+(count===1?'account':'accounts'));
+ }
+ for(const link of $$('[data-lockout-alert]'))link.hidden=!count;
+ if(count&&nextExpiryMs>0){
+  lockBadgeTimeout=setTimeout(()=>{if(!document.hidden)void refreshNotificationBadge();},nextExpiryMs+50);
+ }
+}
 async function refreshNotificationBadge(){
  const user=currentUser;
  if(!canReadNotifications(user))return;
  const request=++notificationRequest;
  try{
-  const {unread,ratingAlerts}=await api('/api/notifications/unread');
+  const {unread,ratingAlerts,lockouts}=await api('/api/notifications/unread');
   if(currentUser?.id!==user.id||request!==notificationRequest)return;
   notificationBadge={userId:user.id,count:unread,ratings:ratingAlerts?.pending??0,dueSoon:ratingAlerts?.dueSoon??0};
   for(const badge of $$('[data-unread-count]')){
@@ -24,6 +42,7 @@ async function refreshNotificationBadge(){
    badge.hidden=!unread;
    badge.setAttribute('aria-label',unread+' unread notification'+(unread===1?'':'s'));
   }
+  if(user.role==='admin'&&user.staffPermissions?.includes('admin-operations'))refreshLockBadge(lockouts?.count??0,lockouts?.nextExpiryMs);
   const {ratings,dueSoon}=notificationBadge;
   for(const badge of $$('[data-rating-alert-count]')){
    badge.textContent=ratings>99?'99+':ratings;
@@ -46,10 +65,12 @@ function accountMenu(user) {
   ? [['#admin','Admin dashboard'],['#admin/security','My password']]
   : [['#dashboard','Dashboard'],['#dashboard/collaborations','Collaborations'],['#dashboard/profile','My profile'],['#dashboard/requests','My shoot requests'],['#dashboard/payments','My payments']];
  const showInbox=canReadNotifications(user);
+ const showLocks=showInbox&&user.role==='admin'&&user.staffPermissions?.includes('admin-operations');
  return `<details class="account-menu" data-account-menu>
-  <summary>${avatar(user)}<span>Account</span>${showInbox?unreadBadge(user):''}${showInbox&&user.role!=='admin'?ratingAlertBadge(user):''}<span class="account-menu-caret" aria-hidden="true">⌄</span></summary>
+  <summary>${avatar(user)}<span>Account</span>${showInbox?unreadBadge(user):''}${showLocks?lockoutBadge(user,true):''}${showInbox&&user.role!=='admin'?ratingAlertBadge(user):''}<span class="account-menu-caret" aria-hidden="true">⌄</span></summary>
   <nav class="account-menu-panel" aria-label="Account">
    ${showInbox?`<a href="#${user.role==='admin'?'admin':'dashboard'}/notifications" class="account-notification-link">${menuLabel('notifications','Notifications')}${unreadBadge(user)}</a>`:''}
+   ${showLocks?`<a href="#admin/lockouts" class="account-notification-link" data-lockout-alert ${notificationBadge.userId===user.id&&notificationBadge.locked?'':'hidden'}>${menuLabel('lockouts','Sign-in lockouts')}${lockoutBadge(user)}</a>`:''}
    ${showInbox&&user.role!=='admin'?`<a href="#dashboard/requests/ratings" data-rating-alert-link ${notificationBadge.userId===user.id&&notificationBadge.ratings?'':'hidden'}>${menuLabel('requests','Ratings pending')}${ratingAlertBadge(user)}</a>`:''}
    ${links.map(([href,label])=>`<a href="${href}">${menuLabel(href.split('/').at(1)||href.slice(1),label)}</a>`).join('')}
    <button type="button" data-logout>${uiIcon('logout')}Sign out</button>
@@ -62,7 +83,10 @@ function updateAccountHeader() {
  if(contact)contact.href='mailto:'+siteSettings.contactEmail;
  const actions=$('#account-actions');
  if(actions)actions.innerHTML=currentUser?accountMenu(currentUser):'<a class="account-nav" href="#login">Sign in</a><a class="button small" href="#signup">Join us ↗</a>';
- if(currentUser?.id!==notificationBadge.userId)notificationBadge={userId:null,count:0,ratings:0,dueSoon:0};
+ if(currentUser?.id!==notificationBadge.userId){
+  if(lockBadgeTimeout)clearTimeout(lockBadgeTimeout);
+  notificationBadge={userId:null,count:0,ratings:0,dueSoon:0,locked:0};
+ }
  void refreshNotificationBadge();
 }
 const esc=v=>escapeHTML(v);
@@ -2321,6 +2345,7 @@ async function renderAccountPage(hash){const version=++accountPageVersion;const 
    if(version!==accountPageVersion)return;
    show(page('Sign-in lockouts','SOUTHWEST SHOOT ADMIN',workspaceShell(sub,signInLockoutPanel(data),true)));
    startLockoutClock(version,data.now);
+   refreshLockBadge(data.accounts.length,data.accounts.length?data.accounts[0].expires-data.now:0);
    return;
   }
   if(sub==='operations'){
@@ -2933,6 +2958,7 @@ document.addEventListener('click',e=>{
     const row=lockButton.closest('[data-lock-expires]');
     if(!confirm(`Unlock sign-in for ${row.cells[1].textContent} now? They’ll still need their password.`))return;
     await api('/api/admin/lockouts','POST',{userId,expires:Number(row.dataset.lockExpires)});
+    void refreshNotificationBadge();
     notify('Account unlocked. They can refresh the sign-in page and try again.');
    }
    if(location.hash==='#admin/lockouts')await renderAccountPage('admin/lockouts');
@@ -2943,6 +2969,11 @@ document.addEventListener('click',e=>{
  if(eye){toggleLoginPassword(eye);return;}
  const menu=$('[data-account-menu]');
  if(menu?.open&&(!menu.contains(e.target)||e.target.closest('.account-menu-panel a')))menu.open=false;
+ if(e.target.closest('[data-lockout-alert]')&&location.hash==='#admin/lockouts'&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&!e.altKey){
+  e.preventDefault();
+  void renderAccountPage('admin/lockouts');
+  return;
+ }
  const profile=e.target.closest('[data-shoot-profile]');
  if(profile&&e.button===0&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&!e.altKey){
   e.preventDefault();

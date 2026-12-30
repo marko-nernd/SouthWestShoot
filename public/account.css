@@ -749,3 +749,10 @@ td.rating-comment { min-width: 12rem; max-width: 22rem; white-space: pre-wrap; }
 [data-login-cooldown] {opacity:.8;cursor:default}
 
 .lockout-clock{color:var(--orange);font-variant-numeric:tabular-nums;white-space:nowrap}
+
+.account-menu-panel [data-lockout-alert][hidden]{display:none}
+.account-menu .account-notification-link[data-lockout-alert]{white-space:nowrap}
+.account-menu summary > .lockout-alert,.account-menu-panel .lockout-alert{
+ background:#ffb9a1;color:#401604;display:inline-flex;align-items:center;justify-content:center;gap:3px;
+}
+.account-menu summary > .lockout-alert svg{width:13px;height:13px;flex:none}

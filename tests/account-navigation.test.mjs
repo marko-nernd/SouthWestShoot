@@ -1139,3 +1139,23 @@ test('the sign-in lockout panel escapes names and removes expired rows on the se
  assert.equal(empty.hidden,false);
  assert.equal(list.hidden,true);
 });
+
+test('the admin account menu keeps lockouts separate from the unread inbox',async()=>{
+ const source=readFileSync(new URL('../public/account.js',import.meta.url),'utf8');
+ const context={document:{addEventListener(){}},escapeHTML:String,avatar:()=>'',
+  fetch:async()=>({ok:true,json:async()=>({unread:3,lockouts:{count:2,nextExpiryMs:4000}})}),
+  $$:()=>[],clearTimeout(){},setTimeout:()=>0};
+ const [active,empty,limited,member]=await runInNewContext(source+`
+ (async()=>{
+  currentUser={role:'admin',id:'test',staffPermissions:['notifications','admin-operations']};
+  await refreshNotificationBadge();
+  const active=accountMenu(currentUser);
+  refreshLockBadge(0,0);
+  return [active,accountMenu(currentUser),accountMenu({...currentUser,staffPermissions:['notifications']}),accountMenu({role:'model',id:'member'})];
+ })()`,context);
+ assert.match(active,/href="#admin\/lockouts"[^>]*data-lockout-alert [^>]*>.*Sign-in lockouts/);
+ assert.match(active,/aria-label="2 locked accounts"/);
+ assert.match(active,/aria-label="3 unread notifications"/);
+ assert.match(empty,/data-lockout-alert hidden/);
+ for(const menu of [limited,member])assert.doesNotMatch(menu,/data-lockout-alert|data-lockout-badge/);
+});

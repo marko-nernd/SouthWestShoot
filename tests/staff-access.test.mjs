@@ -86,6 +86,7 @@ test('staff access supports three Admins, emailed setup, and Super Admin removal
  ]);
  const locks='/api/admin/lockouts';
  const getLocks=cookie=>call(locks,'GET',undefined,cookie);
+ const alerts=async cookie=>(await call('/api/notifications/unread','GET',undefined,cookie)).data;
  const unlock=(cookie,userId,expires)=>call(locks,'POST',{userId,expires},cookie);
  const until=Date.now()+900000;
  for(const [address,count,expires] of [
@@ -98,6 +99,13 @@ test('staff access supports three Admins, emailed setup, and Super Admin removal
   assert.equal((await getLocks(blocked)).status,403);
   assert.equal((await unlock(blocked,modelId,until)).status,403);
  }
+ const ownerAlerts=await alerts(admin);
+ assert.equal(ownerAlerts.lockouts.count,2);
+ assert.ok(ownerAlerts.lockouts.nextExpiryMs>0&&ownerAlerts.lockouts.nextExpiryMs<=900000);
+ assert.deepEqual(Object.keys(ownerAlerts.lockouts).sort(),['count','nextExpiryMs']);
+ assert.equal((await alerts(adminCookie)).lockouts.count,1);
+ assert.equal((await alerts(managerCookie)).lockouts,undefined);
+ assert.equal((await alerts(model)).lockouts,undefined);
  const adminLocks=await getLocks(adminCookie);
  assert.equal(adminLocks.status,200);
  assert.deepEqual(adminLocks.data.accounts.map(person=>person.id),[modelId]);
@@ -115,6 +123,8 @@ test('staff access supports three Admins, emailed setup, and Super Admin removal
  assert.equal((await unlock(adminCookie,modelId,until)).status,200);
  assert.equal((await unlock(adminCookie,modelId,until)).status,409);
  assert.equal((await getLocks(admin)).data.accounts.length,0);
+ assert.deepEqual((await alerts(adminCookie)).lockouts,{count:0,nextExpiryMs:0});
+ assert.equal((await alerts(admin)).unread,ownerAlerts.unread);
  assert.equal((await call('/api/login','POST',{email:memberLock.email,password:'wrong'})).status,401);
  await login(memberLock.email);
  assert.ok(await app.store.one("SELECT 1 FROM audit WHERE action='sign-in.unlocked' AND actor=? AND detail=?",first.data.id,modelId));

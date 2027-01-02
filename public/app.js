@@ -335,8 +335,8 @@ const breadcrumbPages={
 const workspaceBreadcrumbs={
  admin:{lockouts:'Sign-in lockouts',operations:'Operations','tester-invites':'Tester invites',staff:'Staff access',members:'Members & approvals',shoots:'Manage shoots',requests:'Attendance requests',payments:'Payments',
   notifications:'Notifications',website:'Website content',media:'Media',settings:'Settings',emails:'Email templates',api:'API',activity:'Activity log',security:'My password'},
- dashboard:{waitlists:'My waitlists',releases:'Release forms',profile:'My profile',preview:'Public profile preview',portfolio:'Portfolio',requests:'My shoot requests',payments:'Payments',
-  notifications:'Notifications',security:'Account settings'}
+ dashboard:{waitlists:'My waitlists',releases:'Release forms',profile:'My profile',preview:'Public profile preview',portfolio:'Manage photos',requests:'My Shoots',payments:'Payments',
+  collaborations:'Collaborations',notifications:'Messages',security:'Account settings'}
 };
 function breadcrumbTrail(hash,title=''){
  const [view,sub,detail]=hash.split('/');
@@ -362,12 +362,14 @@ function breadcrumbTrail(hash,title=''){
    if(view==='admin'&&sub==='settings'&&detail==='maintenance')crumbs.push(['Maintenance Mode']);
    if(sub==='notifications'&&detail==='thread')crumbs.push(['Conversation']);
    if(view==='admin'&&sub==='members'&&detail)crumbs.push([title||'Member profile']);
-   if(view==='dashboard'&&sub==='requests'&&detail==='ratings')crumbs.push(['Pending ratings']);
+   if(view==='dashboard'&&sub==='requests'&&['ratings','pending','past'].includes(detail)){
+    crumbs.push([{ratings:'Pending ratings',pending:'Pending',past:'Past'}[detail]]);
+   }
    if(view==='admin'&&sub==='operations'&&detail)crumbs.push([({'check-in':'QR Check-in',waitlists:'Waitlists',releases:'Release Forms',reminders:'Reminders',analytics:'Profit & Analytics',schedule:'Schedules',reliability:'Reliability',referrals:'Referrals',campaigns:'Campaigns',tests:'Test center',inactive:'Inactive Accounts',backups:'Backups'})[detail]||'Operations']);
   }
  }else if(Object.hasOwn(breadcrumbPages,view)){
   if(view==='forgot-password'||view==='reset')crumbs.push([breadcrumbPages.login,'/#login']);
-  if(view==='invoice'||view==='checkout')crumbs.push(['My shoot requests','/#dashboard/requests']);
+  if(view==='invoice'||view==='checkout')crumbs.push(['My Shoots','/#dashboard/requests']);
   crumbs.push([breadcrumbPages[view]]);
  }
  return crumbs;
@@ -400,7 +402,7 @@ if(route==='shoot'&&shoot){
 }
 if(['shoots','saved'].includes(route)){$('#event-search').value=search;renderEvents();}}
 $$('[data-route]').forEach(a=>{if(a.dataset.route===(route==='shoot'?'shoots':route))a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');});
-$('#mobile-nav').hidden=true;$('.menu-toggle').setAttribute('aria-expanded','false');updateCount();document.title=`${{home:'Create something out here.',shoot:brandText(shoot?.title)||'Shoot unavailable',shoots:'The shoots',about:'Our community',saved:'Saved shoots',members:'Meet the creatives',member:'Creative profile',login:'Sign in',signup:'Join the community',dashboard:'My workspace',admin:'Admin workspace',reset:'Reset password','forgot-password':'Forgot password','verify-email':'Verify email', 'confirm-email-change':'Confirm email change',invoice:'Shoot request',checkout:'Checkout',support:'Support','mobile-payment':'Return to the app'}[route]} — ${siteTitle()}`;
+$('#mobile-nav').hidden=true;$('.menu-toggle').setAttribute('aria-expanded','false');updateCount();document.title=`${{home:'Create something out here.',shoot:brandText(shoot?.title)||'Shoot unavailable',shoots:'The shoots',about:'Our community',saved:'Saved shoots',members:'Meet the creatives',member:'Creative profile',login:'Sign in',signup:'Join the community',dashboard:'Dashboard',admin:'Admin workspace',reset:'Reset password','forgot-password':'Forgot password','verify-email':'Verify email', 'confirm-email-change':'Confirm email change',invoice:'Shoot request',checkout:'Checkout',support:'Support','mobile-payment':'Return to the app'}[route]} — ${siteTitle()}`;
 startPartnerCarousel();
 startHeroCarousel();
 if(route==='home'&&!matchMedia('(prefers-reduced-motion: reduce)').matches)playHero();}
@@ -600,8 +602,8 @@ function shootPage(shoot,{preview=false}={}) {
  const action=admin?'':shoot.ratingRequestId
   ? `<p class="notice shoot-attendance-status"><strong>Ratings are open</strong><br>Rate the event and other attendees. <button type="button" class="text-button rating-entry-button" data-open-request-rating="${escapeHTML(shoot.ratingRequestId)}">Rate event &amp; attendees ↗</button></p>`
   : shoot.alreadyAttending
-  ? '<p class="notice shoot-attendance-status"><strong>Already attending</strong><br>Your spot is confirmed. <a href="/#dashboard/requests">My shoot requests</a></p>'
-  : shoot.bookingCancelled?'<p class="notice shoot-attendance-status"><strong>Attendance cancelled</strong><br><a href="/#dashboard/requests">View refund status</a></p>':!open
+  ? '<p class="notice shoot-attendance-status"><strong>Already attending</strong><br>Your spot is confirmed. <a href="/#dashboard/requests">My Shoots</a></p>'
+  : shoot.bookingCancelled?'<p class="notice shoot-attendance-status"><strong>Attendance cancelled</strong><br><a href="/#dashboard/payments">View refund status</a></p>':!open
   ? `<p>Past event. Dates and prices on this flyer are historical.</p><button class="button outline" data-inquire>Ask about future shoots ${arrow}</button>`
   : siteMaintenance?'<p class="notice">Bookings are paused during maintenance.</p>':!currentUser
    ? `${shootRolePrices(shoot)}<a class="button" href="/#signup">Register to Get a Spot ${arrow}</a>`

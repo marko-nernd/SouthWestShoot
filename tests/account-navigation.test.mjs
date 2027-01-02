@@ -226,16 +226,19 @@ test('member shoot requests separate upcoming and past shoots with private ratin
   past('past-next-day','Just completed shoot','2022-01-01T17:00:00Z',{ratingOpensNextDay:true}),
   {...past('past-unavailable','Unpaid past shoot','2020-02-01T17:00:00Z',{}),payment:null,status:'declined'}
  ];
- const {html,empty,filtered,allDone}=runInNewContext(source+'\n({html:requestRows(requests),empty:requestRows([]),filtered:requestRows(requests,true),allDone:requestRows([],true)})',{
+ const {upcoming,pending,history,empty,filtered,allDone}=runInNewContext(source+`
+  ({upcoming:requestRows(requests),pending:requestRows(requests,'pending'),history:requestRows(requests,'past'),
+    empty:requestRows([])+requestRows([],'past'),filtered:requestRows(requests,'ratings'),allDone:requestRows([],'ratings')})`,{
   document:{addEventListener(){}},escapeHTML:String,formatPrice:cents=>'$'+(cents/100).toFixed(2),requests
  });
- const [upcoming,history]=html.split('<h2>Past shoots</h2>');
  assert.match(upcoming,/<h2>Upcoming shoots<\/h2>/);
  assert.match(upcoming,/<table class="admin-payment-table">/);
- assert.match(upcoming,/href="#checkout\/held-model">Pay \$53\.75/);
- assert.match(upcoming,/data-view-request-status="held-model">View status/);
+ assert.match(pending,/href="#checkout\/held-model">Pay \$53\.75/);
+ assert.match(pending,/data-view-request-status="held-model">View status/);
  assert.match(upcoming,/data-withdraw="future-free"/);
- assert.ok(upcoming.indexOf('First upcoming shoot')<upcoming.indexOf('Desert shoot'));
+ assert.match(upcoming,/First upcoming shoot/);
+ assert.doesNotMatch(upcoming,/Desert shoot/);
+ assert.doesNotMatch(pending,/First upcoming shoot/);
  assert.doesNotMatch(upcoming,/data-request-rating-status|Old rated shoot/);
  assert.match(history,/<th scope="col">Ratings<\/th>/);
  assert.match(history,/<span class="status status-approved request-rating" data-request-rating-status="past-paid">Submitted<\/span>/);
@@ -250,7 +253,7 @@ test('member shoot requests separate upcoming and past shoots with private ratin
  assert.match(empty,/No upcoming shoots/);
  assert.match(empty,/No past shoots/);
  assert.match(filtered,/Past shoots with pending ratings/);
- assert.match(filtered,/All shoot requests/);
+ assert.match(filtered,/All shoots/);
  assert.match(filtered,/Pending attendee ratings/);
  assert.doesNotMatch(filtered,/Upcoming shoots|Old rated shoot|Unpaid past shoot|Just completed shoot|Expired shoot/);
  assert.match(allDone,/No ratings pending/);
@@ -621,7 +624,7 @@ test('member sign-in opens the dashboard and the header menu offers sign out',as
   set hash(value){this.value='#'+value.replace(/^#/,'');}
  };
  const context={
-  main,location,member,
+  main,location,member,events:[],
   document:{addEventListener(event,handler){listeners.set(event,handler);}},
   fetch:async path=>({ok:true,json:async()=>path==='/api/login'?{user:member}
    :path==='/api/members/demo'?{member:{...member,profileUrl:'/photographer/jamie-example'}}:{requests:[]}}),
@@ -659,35 +662,60 @@ test('member sign-in opens the dashboard and the header menu offers sign out',as
  assert.match(main.innerHTML,/href="\/photographer\/jamie-example" target="_blank" rel="noopener noreferrer">View Profile/);
 });
 
+test('member navigation groups related tools and suggests available shoots by location and role',()=>{
+ const source=readFileSync(new URL('../public/account.js',import.meta.url),'utf8');
+ const context={document:{addEventListener(){}},escapeHTML:String,isOpen:event=>event.status==='published'};
+ const {memberNav,memberWorkspace,recommendedShoots,profileProgress}=runInNewContext(source+`
+  currentUser={role:'model',id:'example',name:'Test',status:'approved'};
+  ({memberNav,memberWorkspace,recommendedShoots,profileProgress})`,context);
+ const event={status:'published',location:'Phoenix, AZ',startsAt:'2099-01-01'};
+ const catalog=[{...event,id:'far',location:'Denver, CO'},{...event,id:'booked'},{...event,id:'draft',status:'draft'},
+  {...event,id:'local',availability:{modelFull:true}},{...event,id:'near',location:'Mesa, AZ',availability:{photographerFull:true}}];
+ for(const role of ['model','photographer']){
+  const user={id:'example',role,profile:{location:event.location}};
+  const picks=recommendedShoots(catalog,[{status:'approved',event:{id:'booked'}}],user);
+  assert.deepEqual(picks.map(item=>item.id),[role==='model'?'near':'local','far']);
+  assert.match(memberNav(user),/Dashboard.*My Shoots.*Discover.*Creatives.*Messages.*Payments.*My Profile/);
+  assert.match(profileProgress(user),role==='model'?/Height/:/Camera brand/);
+ }
+ assert.match(memberWorkspace('security',''),/Edit profile.*Manage photos.*Account settings/);
+ assert.match(memberWorkspace('notifications',''),/Inbox.*Collaborations/);
+ assert.match(memberWorkspace('requests',''),/Upcoming.*Pending.*Past.*Waitlists.*Releases/);
+});
+
 test('member dashboard highlights the next confirmed shoot, its invoice, and unpaid reservations',()=>{
  const source=readFileSync(new URL('../public/account.js',import.meta.url),'utf8');
  const event=(id,title,startsAt)=>({id,title,startsAt,status:'published',location:'Phoenix, AZ'});
- const user={name:'Jamie Example',status:'approved',profile:{published:true,avatar:'photo'}};
+ const user={name:'Jamie Example',role:'model',status:'approved',profile:{published:true,avatar:'photo'}};
  const requests=[
   {id:'late',status:'approved',admissionCents:0,event:event('late-shoot','Later shoot','2099-08-01')},
-  {id:'paid',status:'approved',admissionCents:5000,invoiceQr:'/qr',payment:{status:'paid',amount_cents:5000,refunded_cents:0},event:event('next-shoot','Desert studio','2099-04-01')},
+  {id:'paid',status:'approved',admissionCents:5000,checkinQr:'/pass',invoiceQr:'/qr',release:{canSign:true,signed:false},payment:{status:'paid',amount_cents:5000,refunded_cents:0},event:event('next-shoot','Desert studio','2099-04-01')},
   {id:'unpaid',status:'pending',automatic:true,paymentsEnabled:true,admissionCents:2500,payment:{status:'pending',amount_cents:2813},event:event('unpaid-shoot','Poolside shoot','2099-03-01')},
   {id:'cancelled',status:'withdrawn',admissionCents:0,event:event('cancelled-shoot','Cancelled shoot','2099-01-01'),
    releaseCopies:[{eventTitle:'Original shoot title',title:'Earlier release',version:1,signed_at:'2020-01-01T10:00:00Z',downloadUrl:'/api/operations/release-copy/cancelled/event/1'}]},
   {id:'past',status:'approved',ratingSubmitted:false,event:event('past-shoot','Past shoot','2020-01-01'),
    releaseCopies:[{title:'Participation release',version:1,signed_at:'2020-01-02T10:00:00Z',downloadUrl:'/api/operations/release-copy/past/model/1'}]}
  ];
- const [html,emptyRatings]=runInNewContext(source+'\n[memberDashboard(requests,user),memberDashboard(requests.filter(request=>request.id!=="past"),user)]',{
+ const [html,emptyRatings]=runInNewContext(source+'\ncurrentUser=user;[memberDashboard(requests,user),memberDashboard(requests.filter(request=>request.id!=="past"),user)]',{
   user,requests,document:{addEventListener(){}},escapeHTML:String,
   isOpen:event=>event.status==='published'&&Date.parse(event.startsAt)>Date.now(),
   eventScheduleMarkup:()=>'<time>April 1</time>',formatPrice:cents=>'$'+(cents/100).toFixed(2)
  });
- assert.match(html,/UPCOMING CONFIRMED SHOOTS<\/span><strong>2/);
- assert.match(html,/PAYMENTS TO FINISH<\/span><strong>1/);
- assert.match(html,/REQUESTS AWAITING REVIEW<\/span><strong>0<\/strong><\/a>\s*<a href="#dashboard\/requests\/ratings" class="ratings-available"><span>RATINGS AVAILABLE<\/span><strong>1/);
- assert.doesNotMatch(html,/<h2>Ratings available<\/h2>/);
- assert.match(emptyRatings,/<a href="#dashboard\/requests\/ratings"><span>RATINGS AVAILABLE<\/span><strong>0/);
- assert.doesNotMatch(emptyRatings,/class="ratings-available"/);
+ assert.match(html,/My next shoot/);
+ assert.match(html,/In \d+ days/);
+ assert.match(html,/Show QR pass/);
+ assert.match(html,/src="\/pass"/);
+ assert.match(html,/Action required/);
+ assert.match(html,/href="#invoice\/paid">Sign release/);
+ assert.match(html,/data-open-request-rating="past"/);
+ assert.doesNotMatch(emptyRatings,/Rate shoot/);
+ assert.match(html,/Profile completion/);
+ assert.match(html,/17%/);
  assert.match(html,/href="#checkout\/unpaid">Pay \$28\.13/);
  assert.match(html,/href="\/shoots\/next-shoot">Desert studio/);
  assert.match(html,/href="#invoice\/paid">Open invoice/);
  assert.doesNotMatch(html,/<h2>Your profile<\/h2>/);
- assert.match(html,/class="dashboard-header-actions">[\s\S]*?View Profile[\s\S]*?Edit Profile[\s\S]*?Manage Photos[\s\S]*?Browse Shoots/);
+ assert.match(html,/View Profile[\s\S]*?Edit Profile[\s\S]*?Manage Photos/);
  assert.match(html,/Signed release forms/);
  assert.match(html,/All release forms/);
  assert.match(html,/href="\/api\/operations\/release-copy\/past\/model\/1" download/);

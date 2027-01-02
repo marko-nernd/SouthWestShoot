@@ -50,29 +50,38 @@ async function refreshNotificationBadge(){
    badge.setAttribute('aria-label',ratings+' shoots with ratings pending'+(dueSoon?', '+dueSoon+' due within 14 days':''));
    badge.classList.toggle('rating-alert-urgent',dueSoon>0);
   }
-  for(const link of $$('[data-rating-alert-link]'))link.hidden=!ratings;
  }catch{}
 }
 const workspaceIcons={
- overview:'dashboard',staff:'shield',members:'users',shoots:'calendar','destination-travel':'suitcase',
+ discover:'compass',creatives:'users',overview:'dashboard',staff:'shield',members:'users',shoots:'calendar','destination-travel':'suitcase',
  requests:'clipboard',payments:'card',notifications:'bell',website:'website',media:'images',
  settings:'settings',emails:'mail',security:'lock',lockouts:'lock',profile:'profile',portfolio:'images',
  api:'dev','tester-invites':'user-plus',activity:'activity','settings/maintenance':'tools','verify-email':'mail'
 };
 const menuLabel=(id,label)=>`<span class="icon-label">${uiIcon(workspaceIcons[id]||workspaceIcons.overview)}${label}</span>`;
+const memberLinks=[
+ ['overview','Dashboard','#dashboard'],['requests','My Shoots','#dashboard/requests'],
+ ['discover','Discover','#shoots'],['creatives','Creatives','#members'],
+ ['notifications','Messages','#dashboard/notifications'],['payments','Payments','#dashboard/payments'],
+ ['profile','My Profile','#dashboard/profile']
+];
+function memberNav(user,active){
+ return memberLinks.map(([key,label,href])=>{
+  const count=key==='notifications'?unreadBadge(user):key==='requests'?ratingAlertBadge(user):'';
+  return `<a href="${href}"${active===key?' aria-current="page"':''}>${menuLabel(key,label)}${count}</a>`;
+ }).join('');
+}
 function accountMenu(user) {
- const links=user.requiresEmailVerification?[['#verify-email','Verify email']]:user.role==='admin'
-  ? [['#admin','Admin dashboard'],['#admin/security','My password']]
-  : [['#dashboard','Dashboard'],['#dashboard/collaborations','Collaborations'],['#dashboard/profile','My profile'],['#dashboard/requests','My shoot requests'],['#dashboard/payments','My payments']];
+ const links=user.requiresEmailVerification?[['#verify-email','Verify email']]:[['#admin','Admin dashboard'],['#admin/security','My password']];
+ const member=user.role!=='admin'&&!user.requiresEmailVerification;
  const showInbox=canReadNotifications(user);
  const showLocks=showInbox&&user.role==='admin'&&user.staffPermissions?.includes('admin-operations');
  return `<details class="account-menu" data-account-menu>
   <summary>${avatar(user)}<span>Account</span>${showInbox?unreadBadge(user):''}${showLocks?lockoutBadge(user,true):''}${showInbox&&user.role!=='admin'?ratingAlertBadge(user):''}<span class="account-menu-caret" aria-hidden="true">⌄</span></summary>
   <nav class="account-menu-panel" aria-label="Account">
-   ${showInbox?`<a href="#${user.role==='admin'?'admin':'dashboard'}/notifications" class="account-notification-link">${menuLabel('notifications','Notifications')}${unreadBadge(user)}</a>`:''}
+   ${showInbox&&!member?`<a href="#admin/notifications" class="account-notification-link">${menuLabel('notifications','Notifications')}${unreadBadge(user)}</a>`:''}
    ${showLocks?`<a href="#admin/lockouts" class="account-notification-link" data-lockout-alert ${notificationBadge.userId===user.id&&notificationBadge.locked?'':'hidden'}>${menuLabel('lockouts','Sign-in lockouts')}${lockoutBadge(user)}</a>`:''}
-   ${showInbox&&user.role!=='admin'?`<a href="#dashboard/requests/ratings" data-rating-alert-link ${notificationBadge.userId===user.id&&notificationBadge.ratings?'':'hidden'}>${menuLabel('requests','Ratings pending')}${ratingAlertBadge(user)}</a>`:''}
-   ${links.map(([href,label])=>`<a href="${href}">${menuLabel(href.split('/').at(1)||href.slice(1),label)}</a>`).join('')}
+   ${member?memberNav(user):links.map(([href,label])=>`<a href="${href}">${menuLabel(href.split('/').at(1)||href.slice(1),label)}</a>`).join('')}
    <button type="button" data-logout>${uiIcon('logout')}Sign out</button>
   </nav>
  </details>`;
@@ -81,6 +90,20 @@ function updateAccountHeader() {
  updateFooterSocialIcons();
  const contact=$('footer a[href^="mailto:"]');
  if(contact)contact.href='mailto:'+siteSettings.contactEmail;
+ const isMember=currentUser&&currentUser.role!=='admin'&&!currentUser.requiresEmailVerification;
+ const homeLink=$('.desktop-nav [data-route="home"]'),shootsLink=$('.desktop-nav [data-route="shoots"]');
+ if(homeLink&&shootsLink){
+  homeLink.textContent=isMember?'Home':'Discover';
+  shootsLink.textContent=isMember?'Discover':'The shoots';
+ }
+ const mobile=$('#mobile-nav');
+ if(mobile){
+  mobile.innerHTML=isMember
+   ?memberNav(currentUser)+'<a href="#about">Our community</a><button type="button" data-logout class="icon-label">'+uiIcon('logout')+'Sign out</button>'
+   :`<a href="#home">Discover</a><a href="#shoots">The shoots</a><a href="#members">Models &amp; photographers</a><a href="#about">Our community</a>
+     ${currentUser?`<a href="${currentUser.requiresEmailVerification?'#verify-email':'#admin'}">${currentUser.requiresEmailVerification?'Verify email':'Admin dashboard'}</a>`:'<a href="#login">Sign in</a>'}
+     <a href="#saved">Saved shoots</a>`;
+ }
  const actions=$('#account-actions');
  if(actions)actions.innerHTML=currentUser?accountMenu(currentUser):'<a class="account-nav" href="#login">Sign in</a><a class="button small" href="#signup">Join us ↗</a>';
  if(currentUser?.id!==notificationBadge.userId){
@@ -408,51 +431,129 @@ function signedReleaseTable(copies){
  return ledgerTable('Signed release forms',['Shoot','Release','Signed','Download'],rows);
 }
 
-function memberDashboard(requests,user,publicMember) {
- const upcoming=requests.filter(request=>isOpen(request.event))
+function confirmedBooking(request){
+ if(request.status!=='approved'||request.cancellation)return false;
+ const payment=request.payment;
+ return payment?payment.status==='paid'&&(payment.refunded_cents??0)<payment.amount_cents:!request.admissionCents;
+}
+function eventPass(request){
+ if(!request.checkinQr||!confirmedBooking(request)||request.isPastShoot)return '';
+ return `<button type="button" class="button small" data-event-pass>Show QR pass</button>
+  <template><section class="member-pass">
+   <p class="eyebrow">My event pass</p><h2 id="request-status-title">${esc(brandText(request.event.title))}</h2>
+   <img src="${esc(request.checkinQr)}" width="260" height="260" alt="Check-in QR code">
+   <strong>${esc(currentUser.name)}</strong>
+   <p>${request.checkedInAt?'Checked in':'Show this code at check-in'}</p>
+   ${request.release?.canSign&&!request.release.signed?' <p>Sign your release before check-in.</p>':''}
+  </section></template>`;
+}
+function shootCountdown(event){
+ const start=Date.parse(event.startsAt),now=Date.now();
+ const dateOnly=/^\d{4}-\d{2}-\d{2}$/.test(event.startsAt);
+ if(!dateOnly&&start<=now)return 'In progress';
+ const day=new Intl.DateTimeFormat('sv-SE',{timeZone:event.timeZone||'America/Phoenix',year:'numeric',month:'2-digit',day:'2-digit'});
+ const startDay=dateOnly?event.startsAt:day.format(start);
+ const days=(Date.parse(startDay)-Date.parse(day.format(now)))/86_400_000;
+ return days<0?'In progress':days===0?'Today':days===1?'Tomorrow':`In ${days} days`;
+}
+function nextShootCard(request){
+ if(!request)return `<section class="member-panel member-empty">
+  <div><h2>My next shoot</h2><p>You have no upcoming confirmed shoots.</p></div>
+  <a class="button small" href="#shoots">Browse shoots ↗</a></section>`;
+ const {event}=request,url='/shoots/'+encodeURIComponent(event.id);
+ return `<section class="member-panel next-shoot">
+  ${event.image?`<a class="next-flyer" href="${url}"><img src="${esc(asset(event.image))}" alt="${esc(brandText(event.title))} flyer"></a>`:''}
+  <div class="next-info">
+   <div class="next-label"><span class="eyebrow">My next shoot</span><strong>${shootCountdown(event)}</strong></div>
+   <h2><a href="${url}">${esc(brandText(event.title))}</a></h2>
+   <span class="booking-confirmed">✓ ${request.checkedInAt?'Checked in':'Confirmed'}</span>
+   <div class="next-meta">${uiIcon('calendar')}<div>${eventScheduleMarkup(event)}</div></div>
+   ${event.location?`<div class="next-meta">${uiIcon('pin')}${esc(event.location)}</div>`:''}
+   <div class="dashboard-actions">
+    ${eventPass(request)}
+    <button type="button" class="quiet-button" data-view-request-status="${esc(request.id)}">View booking</button>
+    ${request.invoiceQr?`<a class="member-link" href="#invoice/${encodeURIComponent(request.id)}">Open invoice</a>`:''}
+    ${event.category==='Destination'?`<a class="member-link" href="${url}">Travel details ↗</a>`:''}
+   </div>
+  </div></section>`;
+}
+function memberTasks(requests){
+ const rows=[];
+ for(const request of requests){
+  const {payment,event}=request;
+  const title=esc(brandText(event.title));
+  if(!request.cancellation&&(!payment||payment.status==='pending'||payment.status==='expired'&&!request.automatic)&&isOpen(event)){
+   const action=requestPayment(request);
+   if(action)rows.push(`<li><div><small>Payment</small>${title}</div>${action}</li>`);
+  }
+  if(request.release?.canSign&&!request.release.signed){
+   rows.push(`<li><div><small>Release form</small>${title}</div><a class="quiet-button" href="#invoice/${encodeURIComponent(request.id)}">Sign release</a></li>`);
+  }
+  if(ratingsPending(request)){
+   rows.push(`<li><div><small>Rating${request.ratingDueOn?' · '+esc(ratingDeadline(request)):''}</small>${title}</div>
+    <button type="button" class="quiet-button" data-open-request-rating="${esc(request.id)}">Rate shoot</button></li>`);
+  }
+ }
+ if(!rows.length)return '';
+ return `<section class="member-panel member-tasks"><h2>Action required</h2>
+  <ul>${rows.join('')}</ul></section>`;
+}
+function profileProgress(user,publicMember){
+ const p=user.profile??{};
+ const fields=[
+  ['Profile photo',p.avatar,'portfolio'],['Location',p.location],['Bio',p.bio?.trim()],
+  ['Specialties',p.specialtyList?.length||p.specialties],['Portfolio photo',p.portfolio?.length,'portfolio'],
+  user.role==='model'?['Height',p.height||p.heightFeet]:['Camera brand',p.cameraBrand||p.camera]
+ ];
+ const missing=fields.filter(([,value])=>!value);
+ const percent=Math.round(100*(fields.length-missing.length)/fields.length);
+ return `<section class="member-panel member-progress">
+  <div><h2>Profile completion</h2><strong>${percent}%</strong></div>
+  <progress value="${percent}" max="100" aria-label="Profile completion"></progress>
+  ${missing.length?`<p>Still to add</p><ul>${missing.map(([label,,target])=>`<li><a href="#dashboard/${target||'profile'}">${label} ↗</a></li>`).join('')}</ul>`:'<p>All six profile items are complete.</p>'}
+  <div class="dashboard-actions">
+   <a class="member-link" href="${esc(publicMember?.profileUrl||'/#dashboard/preview')}" target="_blank" rel="noopener noreferrer">View Profile ↗</a>
+   <a class="member-link" href="#dashboard/profile">Edit Profile</a>
+   <a class="member-link" href="#dashboard/portfolio">Manage Photos</a>
+  </div></section>`;
+}
+function recommendedShoots(catalog,requests,user){
+ const reserved=new Set(requests.filter(r=>['approved','pending'].includes(r.status)).map(r=>r.event.id));
+ const [city,state]=String(user.profile?.location||'').toLowerCase().split(',').map(s=>s.trim());
+ const rank=event=>{
+  const parts=String(event.location||'').toLowerCase().split(',').map(s=>s.trim());
+  if(city&&parts.includes(city)&&(!state||parts.includes(state)))return 2;
+  return state&&parts.includes(state)?1:0;
+ };
+ return catalog.filter(event=>isOpen(event)&&!reserved.has(event.id)&&!event.alreadyAttending&&!event.bookingCancelled
+  &&!event.availability?.[user.role+'Full']&&!['waiting','offered'].includes(event.waitlist?.status))
+  .sort((a,b)=>rank(b)-rank(a)||Date.parse(a.startsAt)-Date.parse(b.startsAt)).slice(0,3);
+}
+function memberDashboard(requests,user,publicMember,catalog=[]){
+ const active=requests.filter(({event,isPastShoot})=>event.status==='published'&&
+  !(isPastShoot??(Date.parse(event.endsAt||event.startsAt)<=Date.now())))
   .sort((a,b)=>Date.parse(a.event.startsAt)-Date.parse(b.event.startsAt));
- const confirmed=upcoming.filter(request=>request.status==='approved'&&(request.payment
-  ?request.payment.status==='paid'&&request.payment.refunded_cents<request.payment.amount_cents
-  :!request.admissionCents));
- const paymentDue=upcoming.filter(request=>{
-  const amount=request.payment?.amount_cents??request.admissionCents;
-  return amount>0&&(!request.payment||request.payment.status==='pending')&&
-   (request.status==='approved'||(request.automatic&&request.status==='pending'));
- });
- const awaitingReview=upcoming.filter(request=>request.status==='pending'&&!request.automatic);
- const ratingDue=requests.filter(ratingsPending);
- const releaseDue=requests.filter(request=>request.release?.canSign&&!request.release.signed);
- const signedReleases=requests.flatMap(request=>(request.releaseCopies??[]).map(copy=>({...copy,eventTitle:copy.eventTitle||request.event.title})));
- const next=confirmed[0],due=paymentDue[0],profile=user.profile??{};
- const firstName=profile.firstName||user.name?.trim().split(/\s+/)[0];
- return `<div class="panel-heading dashboard-heading"><h2>${firstName?`Welcome, ${esc(firstName)}`:'Welcome back'}</h2>
-  <div class="dashboard-header-actions">
-   <a class="quiet-button" href="${esc(publicMember?.profileUrl||'/#dashboard/preview')}" target="_blank" rel="noopener noreferrer">View Profile ↗</a>
-   <a class="quiet-button" href="#dashboard/profile">Edit Profile</a>
-   <a class="quiet-button" href="#dashboard/portfolio">Manage Photos</a>
-   <a class="button small" href="#shoots">Browse Shoots ↗</a>
-  </div></div>
- <div class="stat-grid dashboard-stats">
-  <a href="#dashboard/requests"><span>UPCOMING CONFIRMED SHOOTS</span><strong>${confirmed.length}</strong></a>
-  <a href="#dashboard/payments"><span>PAYMENTS TO FINISH</span><strong>${paymentDue.length}</strong></a>
-  <a href="#dashboard/requests"><span>REQUESTS AWAITING REVIEW</span><strong>${awaitingReview.length}</strong></a>
-  <a href="#dashboard/requests/ratings"${ratingDue.length?' class="ratings-available"':''}><span>RATINGS AVAILABLE</span><strong>${ratingDue.length}</strong></a>
- </div>
- ${ratingDue.some(ratingDueSoon)?ratingAlertMarkup(ratingDue):''}
- ${releaseDue.length?`<aside class="rating-alert rating-alert-urgent"><div><strong>${releaseDue.length} ${releaseDue.length===1?'release form needs':'release forms need'} your signature</strong><p>Sign the release before your shoot to be ready for check-in.</p></div><a class="quiet-button" href="#dashboard/releases">View releases ↗</a></aside>`:''}
- ${due?`<section class="work-panel dashboard-panel"><h2>Payment due</h2><p>${esc(brandText(due.event.title))}</p>
-  <div class="dashboard-actions">${requestPayment(due)}<button type="button" class="quiet-button" data-view-request-status="${esc(due.id)}">View status</button></div>
- </section>`:''}
- <section class="work-panel dashboard-panel"><h2>Next shoot</h2>
-  ${next?`<h3><a href="/shoots/${encodeURIComponent(next.event.id)}">${esc(brandText(next.event.title))}</a></h3>
-   <div>${eventScheduleMarkup(next.event)}</div>
-   ${next.event.location?`<p>${esc(next.event.location)}</p>`:''}
-   <div class="dashboard-actions"><button type="button" class="quiet-button" data-view-request-status="${esc(next.id)}">View status</button>${next.invoiceQr?`<a class="quiet-button" href="#invoice/${encodeURIComponent(next.id)}">Open invoice</a>`:''}</div>`
-   :'<p>You have no upcoming confirmed shoots.</p>'}
- </section>
- <section class="work-panel dashboard-panel"><div class="panel-heading"><h2>Signed release forms</h2><a class="quiet-button" href="#dashboard/releases">All release forms ↗</a></div>
-  ${signedReleaseTable(signedReleases)}
- </section>`;
+ const next=active.find(confirmedBooking);
+ const reviewing=active.filter(request=>request.status==='pending'&&!request.automatic).length;
+ const recommendations=recommendedShoots(catalog,requests,user);
+ const signed=requests.flatMap(request=>(request.releaseCopies??[]).map(copy=>({...copy,eventTitle:copy.eventTitle||request.event.title})));
+ const firstName=user.profile?.firstName||user.name?.trim().split(/\s+/)[0];
+ return `<div class="member-dashboard">
+  <header class="member-welcome"><h1>${firstName?`Welcome, ${esc(firstName)}`:'Welcome back'}</h1>
+   ${reviewing?`<a class="member-link" href="#dashboard/requests/pending">${reviewing} awaiting review ↗</a>`:
+    '<a class="member-link" href="#dashboard/requests">My Shoots ↗</a>'}</header>
+  ${nextShootCard(next)}
+  <div class="member-summary">${memberTasks(requests)}${profileProgress(user,publicMember)}</div>
+  ${recommendations.length?`<section class="member-discover">
+   <div class="panel-heading"><h2>Upcoming shoots for you</h2><a class="member-link" href="#shoots">View all ↗</a></div>
+   <div class="member-picks">${recommendations.map(event=>`<a href="/shoots/${encodeURIComponent(event.id)}">
+    ${event.image?`<img src="${esc(asset(event.image))}" alt="" loading="lazy">`:''}
+    <div><small>${esc(eventDate(event))}</small><strong>${esc(brandText(event.title))}</strong><span>${esc(event.location)}</span></div>
+   </a>`).join('')}</div>
+  </section>`:''}
+  ${signed.length?`<details class="member-panel member-documents"><summary>Signed release forms (${signed.length})</summary>
+   ${signedReleaseTable(signed)}<a class="member-link" href="#dashboard/releases">All release forms ↗</a></details>`:''}
+ </div>`;
 }
 function memberPayments(requests) {
  const transactions=requests.filter(request=>request.payment).sort((a,b)=>Date.parse(b.payment.created)-Date.parse(a.payment.created));
@@ -772,7 +873,7 @@ function requestStatusPage(request) {
   <h2>${esc(brandText(request.event.title))}</h2>
   ${requestStatusDetails(request)}
   <div class="invoice-links"><a class="text-button" href="#dashboard/payments">My payments ↗</a>
-  <a class="text-button" href="#dashboard/requests">My shoot requests ↗</a></div>
+  <a class="text-button" href="#dashboard/requests">My Shoots ↗</a></div>
  </section>`);
 }
 function requestAttendees(request) {
@@ -868,12 +969,16 @@ function requestRatingStatus(request) {
  if(pending)return `<button type="button" class="status status-pending request-rating" data-request-rating-status="${esc(request.id)}" data-open-request-rating="${esc(request.id)}" aria-label="Pending — open rating form">Pending</button>`;
  return `<span class="status status-${tone} request-rating" data-request-rating-status="${esc(request.id)}">${label}</span>`;
 }
-function requestRows(requests,pendingOnly=false) {
+function requestRows(requests,view='upcoming') {
+ const pendingOnly=view==='ratings';
+ const pending=view==='pending';
+ const closed=request=>request.isPastShoot||request.cancellation||['declined','withdrawn'].includes(request.status);
  const shootDate=request=>Date.parse(request.event.startsAt||request.event.endsAt||request.event.year);
- const upcoming=requests.filter(request=>!request.isPastShoot).sort((a,b)=>shootDate(a)-shootDate(b));
- const past=requests.filter(request=>request.isPastShoot&&(!pendingOnly||ratingsPending(request))).sort((a,b)=>shootDate(b)-shootDate(a));
+ const upcoming=requests.filter(request=>!closed(request)&&confirmedBooking(request)!==pending)
+  .sort((a,b)=>shootDate(a)-shootDate(b));
+ const past=requests.filter(request=>closed(request)&&(!pendingOnly||ratingsPending(request))).sort((a,b)=>shootDate(b)-shootDate(a));
  const table=(bookings,completed)=>{
-  const title=completed?(pendingOnly?'Past shoots with pending ratings':'Past shoots'):'Upcoming shoots';
+  const title=pendingOnly?'Past shoots with pending ratings':completed?'Past shoots':pending?'Pending requests':'Upcoming shoots';
   const rows=bookings.map(request=>{
    const {event,payment}=request;
    const paymentStatus=payment?paymentLabel(payment):request.admissionCents===0?'Free':'—';
@@ -882,16 +987,17 @@ function requestRows(requests,pendingOnly=false) {
     <td><div class="ledger-actions">
      ${completed||payment?.status==='paid'?'':requestPayment(request)}
      <button type="button" ${ratingsPending(request)?'data-open-request-rating':'data-view-request-status'}="${esc(request.id)}">${ratingsPending(request)?'Rate event &amp; attendees':'View status'} ↗</button>
-     ${!completed&&request.release&&!request.release.signed?`<a href="#invoice/${encodeURIComponent(request.id)}">Sign release ↗</a>`:''}
+     ${completed?'':eventPass(request)}
+     ${!completed&&request.release?.canSign&&!request.release.signed?`<a href="#invoice/${encodeURIComponent(request.id)}">Sign release ↗</a>`:''}
      ${!completed&&request.canWithdraw?`<button type="button" data-withdraw="${esc(request.id)}">Withdraw</button>`:''}
     </div></td></tr>`;
   }).join('');
   const columns=['Shoot date','Event','Booking','Payment',...(completed?['Ratings']:[]),'Actions'];
-  return `<section class="work-panel">${pendingOnly?`<div class="panel-heading"><h2>${title}</h2><a class="quiet-button" href="#dashboard/requests">All shoot requests ↗</a></div>`:`<h2>${title}</h2>`}
-   ${rows?ledgerTable(title,columns,rows):pendingOnly?'<p>You’re all caught up. No ratings pending.</p>':`<p>No ${completed?'past':'upcoming'} shoots.</p>${!completed&&!requests.length?'<a href="#shoots" class="text-button">Explore shoots ↗</a>':''}`}
+  return `<section class="work-panel">${pendingOnly?`<div class="panel-heading"><h2>${title}</h2><a class="quiet-button" href="#dashboard/requests">All shoots ↗</a></div>`:`<h2>${title}</h2>`}
+   ${rows?ledgerTable(title,columns,rows):pendingOnly?'<p>You’re all caught up. No ratings pending.</p>':`<p>No ${completed?'past shoots':pending?'pending requests':'upcoming shoots'}.</p>${!completed&&!requests.length?'<a href="#shoots" class="text-button">Explore shoots ↗</a>':''}`}
   </section>`;
  };
- return pendingOnly?table(past,true):table(upcoming,false)+table(past,true);
+ return pendingOnly||view==='past'?table(past,true):table(upcoming,false);
 }
 function adminUserLink(id,role,name) {
  if(!id||id.startsWith('deleted-'))return esc(name);
@@ -1046,7 +1152,7 @@ function adminPayments(data) {
 }
 function notificationList(data,admin=false){
  const base=`#${admin?'admin':'dashboard'}/notifications`;
- return `<section class="work-panel"><h2>${admin?'Conversations':'Notifications'}</h2>
+ return `<section class="work-panel"><h2>${admin?'Conversations':'Messages'}</h2>
   ${data.messages.length?`<div class="notification-list">${data.messages.map(item=>{
    const unread=Number(item.unread_replies)||(!admin&&!item.read_at);
    return `<a class="notification-message notification-thread-link" href="${base}/thread/${encodeURIComponent(item.id)}">
@@ -1054,14 +1160,14 @@ function notificationList(data,admin=false){
      <span class="notification-state">${unread?(admin?'New reply':'New'):''}</span></span>
     <span class="notification-meta">${admin?esc(item.recipient):esc(siteTitle())} · ${transactionTime(item.latest||item.created)}</span>
    </a>`;
-  }).join('')}</div>`:`<p class="panel-intro">${admin?'Messages you send will appear here.':'No notifications yet.'}</p>`}
+  }).join('')}</div>`:`<p class="panel-intro">${admin?'Messages you send will appear here.':'No messages yet.'}</p>`}
   ${adminPagination('Notification pages',data.page,data.pages,n=>base+'/'+n)}
  </section>`;
 }
 function notificationConversation({thread,replies},admin){
  const base=`#${admin?'admin':'dashboard'}/notifications`;
  const messages=[{author_role:'admin',message:thread.message,created:thread.created},...replies];
- return `<section class="work-panel"><a class="text-button" href="${base}">← All notifications</a>
+ return `<section class="work-panel"><a class="text-button" href="${base}">← ${admin?'All notifications':'Inbox'}</a>
   <h2>${esc(thread.subject)}</h2>
   ${admin?`<p class="panel-intro">With ${adminUserLink(thread.recipient_id,thread.role,thread.recipient)}</p>`:''}
   <ol class="notification-conversation">${messages.map(message=>`<li class="notification-body">
@@ -1110,30 +1216,54 @@ const adminPageIntro={
  activity:'See who made the latest updates and open a person’s full activity history.',
  security:'Change your admin password and manage verification for your email address.'
 };
+function memberWorkspace(active,body){
+ const sections=[
+  [['requests','Upcoming'],['requests/pending','Pending'],['requests/past','Past'],['waitlists','Waitlists'],['releases','Releases']],
+  [['notifications','Inbox'],['collaborations','Collaborations']],
+  [['profile','Edit profile'],['portfolio','Manage photos'],['security','Account settings']]
+ ];
+ const group=sections.find(items=>items.some(([key])=>key===active));
+ const selected=group?.[0][0]??active;
+ const sectionName=memberLinks.find(([key])=>key===selected)[1];
+ const tabs=group?`<nav class="member-tabs" aria-label="${sectionName}">
+  ${group.map(([key,label])=>`<a href="#dashboard/${key}"${active===key?' aria-current="page"':''}>${label}${key==='requests/past'?ratingAlertBadge(currentUser):''}</a>`).join('')}
+  ${selected==='profile'?'<a href="#dashboard/preview" target="_blank" rel="noopener">View profile ↗</a>':''}
+ </nav>`:'';
+ return `<section class="workspace member-workspace">
+  <aside class="workspace-nav">
+   <div class="workspace-person">${avatar(currentUser)}<div><strong>${esc(currentUser.name)}</strong><span>${roleLabel(currentUser.role)}</span></div></div>
+   <nav aria-label="Member workspace">${memberNav(currentUser,selected)}</nav>
+   <button data-logout class="icon-label">${uiIcon('logout')}Sign out</button>
+  </aside>
+  <div class="workspace-main">
+   ${active==='overview'?'':`<h1 class="visually-hidden">${sectionName}</h1>`}
+   ${currentUser.status==='pending'?'<div class="notice">Your membership is awaiting approval. You can edit your profile and add photos while you wait.</div>':''}
+   ${tabs}${body}
+  </div>
+ </section>`;
+}
 function workspaceShell(active,body,admin=false,current=active){
- const tabs=admin
-  ? [['overview','Overview'],['staff','Staff access'],['members','Members & approvals'],['lockouts','Sign-in lockouts'],['shoots','Manage shoots'],
+ if(!admin)return memberWorkspace(active,body);
+ const tabs=[['overview','Overview'],['staff','Staff access'],['members','Members & approvals'],['lockouts','Sign-in lockouts'],['shoots','Manage shoots'],
    ...(!hasStaff('shoots')?[['destination-travel','Destination travel']]:[]),['requests','Attendance requests'],
    ['payments','Payments'],['operations','Operations'],['notifications','Notifications'],['website','Website content'],['media','Media'],
-   ['settings','Settings'],['emails','Email templates'],['security','My password']]
-  : [['overview','Dashboard'],['collaborations','Collaborations'],['profile','My profile'],['portfolio','Portfolio'],['requests','My shoot requests'],['waitlists','My waitlists'],['releases','Release forms'],
-   ['payments','Payments'],['notifications','Notifications'],['security','Account settings']];
+   ['settings','Settings'],['emails','Email templates'],['security','My password']];
  const link=([id,label])=>{
-  const href=admin?'admin/'+id:id==='overview'?'dashboard':'dashboard/'+id;
+  const href='admin/'+id;
   const selected=current===id?' aria-current="page"':id==='shoots'&&active==='destination-travel'?' aria-current="location"':'';
   return `<a href="#${href}"${selected}>${menuLabel(id,label)}<span aria-hidden="true">↗</span></a>`;
  };
  const visible=([id])=>hasStaff(staffPagePermission(id));
- const tools=admin?[
+ const tools=[
   ['api','API'],['tester-invites','Tester Invites'],['activity','Activity Log'],['settings/maintenance','Maintenance Mode']
- ].filter(visible):[];
+ ].filter(visible);
  const developer=tools.length?`<details class="workspace-developer"${tools.some(([id])=>id===current)?' open':''}>
   <summary>${uiIcon('dev')}Developer</summary><div class="workspace-developer-links">${tools.map(link).join('')}</div>
  </details>`:'';
- return `<section class="workspace"><aside class="workspace-nav"><div class="workspace-person">${avatar(currentUser)}<strong>${esc(currentUser.name)}</strong><span>${admin?esc(staffLabels[currentUser.staffLevel]||roleLabel(currentUser.role)):roleLabel(currentUser.role)}</span>${admin?'':badge(currentUser.status)}</div>
-  <nav aria-label="${admin?'Admin':'Member'} workspace">${tabs.filter(tab=>!admin||visible(tab)).map(link).join('')}${developer}</nav>
+ return `<section class="workspace"><aside class="workspace-nav"><div class="workspace-person">${avatar(currentUser)}<strong>${esc(currentUser.name)}</strong><span>${esc(staffLabels[currentUser.staffLevel]||roleLabel(currentUser.role))}</span></div>
+  <nav aria-label="Admin workspace">${tabs.filter(visible).map(link).join('')}${developer}</nav>
   <button data-logout class="quiet-button icon-label">${uiIcon('logout')}Sign out</button></aside>
-  <div class="workspace-main">${admin?`<p class="admin-page-intro">${adminPageIntro[active]}</p>`:''}${currentUser.status==='pending'?'<div class="notice">Your account is awaiting admin review. You can prepare your profile and portfolio while you wait.</div>':''}${body}</div></section>`;
+  <div class="workspace-main"><p class="admin-page-intro">${adminPageIntro[active]}</p>${body}</div></section>`;
 }
 const socialIcons={
  instagram:'<rect x="3" y="3" width="18" height="18" rx="5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor"/>',
@@ -1167,7 +1297,7 @@ function memberCard(u) {
   </div>
  </a>`;
 }
-function directory(members){return page('Find your <em>people.</em>','MODELS & PHOTOGRAPHERS',`<section class="section light directory-section"><div class="toolbar"><div class="filters" aria-label="Filter members"><button class="chip active" data-member-role="all" aria-pressed="true">Everyone</button><button class="chip" data-member-role="model" aria-pressed="false">Models</button><button class="chip" data-member-role="photographer" aria-pressed="false">Photographers</button></div>${currentUser?'<label><span class="visually-hidden">Search creatives</span><input class="search" id="member-search" type="search" placeholder="Search name or location…"></label>':'<a class="text-button" href="#login">Sign in to view profiles ↗</a>'}</div><div class="creative-grid" id="member-results">${members.length?members.map(memberCard).join(''):'<div class="empty"><h2>Make the first introduction.</h2><p>Approved members appear here when they choose to publish their profiles.</p><a href="#signup" class="button">Join the community ↗</a></div>'}</div></section>`,`Meet the models and photographers behind the work. Find your next creative connection.`);}
+function directory(members){return page('Find your <em>people.</em>','MODELS & PHOTOGRAPHERS',`<section class="section light directory-section"><div class="toolbar"><div class="filters" aria-label="Filter members"><button class="chip active" data-member-role="all" aria-pressed="true">Everyone</button><button class="chip" data-member-role="model" aria-pressed="false">Models</button><button class="chip" data-member-role="photographer" aria-pressed="false">Photographers</button></div>${currentUser?'<label><span class="visually-hidden">Search creatives</span><input class="search" id="member-search" type="search" placeholder="Search name or location…"></label>':'<a class="text-button" href="#login">Sign in to view profiles ↗</a>'}</div>${currentUser?.status==='approved'&&currentUser.role!=='admin'?'<a class="text-button creative-saved" href="#dashboard/collaborations">Favorites &amp; collaborations ↗</a>':''}<div class="creative-grid" id="member-results">${members.length?members.map(memberCard).join(''):'<div class="empty"><h2>Make the first introduction.</h2><p>Approved members appear here when they choose to publish their profiles.</p><a href="#signup" class="button">Join the community ↗</a></div>'}</div></section>`,`Meet the models and photographers behind the work. Find your next creative connection.`);}
 let directoryMembers=[],directoryRole='all';
 function filterMembers(){const query=$('#member-search')?.value.toLowerCase()??'';const rows=directoryMembers.filter(u=>(directoryRole==='all'||u.role===directoryRole)&&[u.name,u.profile.location,u.profile.specialties].filter(Boolean).join(' ').toLowerCase().includes(query));$('#member-results').innerHTML=rows.length?rows.map(memberCard).join(''):'<div class="empty"><h2>No matches yet.</h2><p>Try another name, location, or role.</p></div>';}
 function profileStatCards(stats) {
@@ -2295,7 +2425,8 @@ async function renderAccountPage(hash){const version=++accountPageVersion;const 
     ((view==='admin'&&currentUser.role==='admin')||(view==='dashboard'&&currentUser.role!=='admin'))){
   const admin=currentUser.role==='admin',path='/api/notifications/'+encodeURIComponent(tabUser);
   const data=await api(path);
-  show(page('Notifications','SOUTHWEST SHOOT',workspaceShell(sub,notificationConversation(data,admin),admin)));
+  const thread=workspaceShell(sub,notificationConversation(data,admin),admin);
+  show(admin?page('Notifications','SOUTHWEST SHOOT',thread):thread);
   if(version===accountPageVersion){
    api(path,'PATCH',{through:data.replies.at(-1)?.id}).then(refreshNotificationBadge).catch(()=>{});
   }
@@ -2328,10 +2459,12 @@ async function renderAccountPage(hash){const version=++accountPageVersion;const 
    if(active==='overview'){
     const {member}=currentUser.status==='approved'&&currentUser.profile?.published
      ?await api('/api/members/'+encodeURIComponent(currentUser.id)).catch(()=>({})):{};
-    content=memberDashboard(requests,currentUser,member);
-   }else content=active==='payments'?memberPayments(requests):active==='releases'?memberReleasePanel(requests):requestRows(requests,tabPage==='ratings');
+    content=memberDashboard(requests,currentUser,member,events);
+   }else content=active==='payments'?memberPayments(requests):active==='releases'?memberReleasePanel(requests):requestRows(requests,tabPage||'upcoming');
   }
-  show(page('Your creative <em>workspace.</em>','SOUTHWEST SHOOT',workspaceShell(active,content)));
+  const section=active==='requests'&&['past','ratings','pending'].includes(tabPage)
+   ?'requests/'+(tabPage==='ratings'?'past':tabPage):active;
+  show(workspaceShell(section,content));
   return;
  }
  if(view==='admin'){
@@ -2980,6 +3113,10 @@ document.addEventListener('click',e=>{
   void openShootProfile(profile.dataset.shootProfile,profile.hasAttribute('data-admin-preview'));
   return;
  }
+ if(e.target.closest('#mobile-nav a')){
+  $('#mobile-nav').hidden=true;
+  $('.menu-toggle').setAttribute('aria-expanded','false');
+ }
  const usageLink=e.target.closest('[data-media-usage-link]');
  if(usageLink)usageLink.closest('dialog')?.close();
  const b=e.target.closest('button');if(!b)return;
@@ -3210,6 +3347,13 @@ document.addEventListener('click',e=>{
   updatePartnerMoves($('[data-partner-rows]',form));
   $('[data-add-partner]',form).focus();
  }
+ if(b.matches('[data-event-pass]')){
+  const dialog=$('#request-status-dialog');
+  delete dialog.dataset.requestId;
+  $('[data-request-status-content]',dialog).replaceChildren(b.nextElementSibling.content.cloneNode(true));
+  dialog.showModal();
+  return;
+ }
  if(b.matches('[data-view-request-status]'))accountAction(b,()=>showRequestStatus(b.dataset.viewRequestStatus));
  if(b.matches('[data-open-request-rating]'))accountAction(b,()=>showRequestStatus(b.dataset.openRequestRating,true));
  if(b.matches('[data-rating-skip],[data-rating-review-skipped],[data-rating-preview-next],[data-rating-preview-reset]')){
@@ -3299,8 +3443,8 @@ document.addEventListener('click',e=>{
  }
 });
 document.addEventListener('close',e=>{
- if(e.target.id==='request-status-dialog'&&location.hash==='#dashboard/requests/ratings'&&$('[data-rating-complete]',e.target)){
-  void renderAccountPage('dashboard/requests/ratings');
+ if(e.target.id==='request-status-dialog'&&location.hash.startsWith('#dashboard')&&$('[data-rating-complete]',e.target)){
+  void renderAccountPage(location.hash.slice(1));
  }
 },true);
 document.addEventListener('toggle',e=>{
